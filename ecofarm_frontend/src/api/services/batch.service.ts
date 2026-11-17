@@ -5,13 +5,20 @@ import type {
   ActivateBatchRequest,
   ActivateResponse,
   AnchorStatus,
+  Batch,
+  BatchCreateInput,
+  BatchDetail,
+  BatchListParams,
+  CursorPageResponse,
   ExportQrParams,
   ExtraQrRequest,
   ExtraQrResponse,
   ProofBundle,
   PublicTrace,
   VerifyResult,
+  WorkerSummary,
 } from '@/api/types/batch'
+import { catalogService } from '@/api/services/catalog.service'
 
 export const batchService = {
   activateBatch: (batchId: number, data: ActivateBatchRequest) =>
@@ -37,4 +44,43 @@ export const batchService = {
 
   verifyTrace: (code: string) =>
     axios.post<VerifyResult>(`${API_V1}/block-chain/public/trace/${code}/verify`),
+
+  listBatches: (params: BatchListParams) =>
+    axios
+      .get<ApiResponse<CursorPageResponse<Batch>>>(`${API_V1}/batches`, { params })
+      .then((r) => r.data.data),
+
+  getBatch: (id: number) =>
+    axios.get<ApiResponse<BatchDetail>>(`${API_V1}/batches/${id}`).then((r) => r.data.data),
+
+  createBatch: (input: BatchCreateInput) =>
+    axios.post<ApiResponse<BatchDetail>>(`${API_V1}/batches`, input).then((r) => r.data.data),
+
+  addWorkers: (batchId: number, userIds: number[]) =>
+    axios
+      .post<ApiResponse<boolean>>(`${API_V1}/batches/${batchId}/workers`, { userIds })
+      .then((r) => r.data.data),
+
+  removeWorkers: (batchId: number, userIds: number[]) =>
+    axios
+      .delete<ApiResponse<boolean>>(`${API_V1}/batches/${batchId}/workers`, { data: { userIds } })
+      .then((r) => r.data.data),
+
+  listWorkers: (params?: { lastIndex?: number }) =>
+    axios
+      .get<ApiResponse<CursorPageResponse<WorkerSummary>>>(`${API_V1}/batches/workers`, { params })
+      .then((r) => r.data.data),
+
+  listAssignedWorkers: (batchId: number, params?: { lastIndex?: number }) =>
+    axios
+      .get<ApiResponse<CursorPageResponse<WorkerSummary>>>(`${API_V1}/batches/${batchId}/workers`, {
+        params,
+      })
+      .then((r) => r.data.data),
+
+  listGreenhouses: () =>
+    catalogService.listGreenhouses({ page: 0, size: 100 }).then((r) => r.data.data.content),
+
+  listVarieties: () =>
+    catalogService.listVarieties({ page: 0, size: 100 }).then((r) => r.data.data.content),
 }
