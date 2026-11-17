@@ -1,25 +1,33 @@
-version: '3.8'
-
 services:
+  # ==========================================
+  # POSTGRESQL 16
+  # ==========================================
   postgres:
-    image: postgres:13
+    image: postgres:16
     container_name: ecopostgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ecofarm_db
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: 123456
+      POSTGRES_PASSWORD: "123456"
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres16_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d ecofarm_db"]
       interval: 5s
+      timeout: 5s
       retries: 10
+      start_period: 10s
 
+  # ==========================================
+  # BESU NODE 1 - BOOTNODE / VALIDATOR
+  # ==========================================
   besu-node-1:
     image: hyperledger/besu:26.11.0
     container_name: besu-node-1
+    restart: unless-stopped
     volumes:
       - ./block_chain/genesis.json:/opt/besu/genesis.json:ro
       - ./block_chain/node-data-1:/opt/besu/data
@@ -39,9 +47,13 @@ services:
       besu_net:
         ipv4_address: 172.28.0.11
 
+  # ==========================================
+  # BESU NODE 2
+  # ==========================================
   besu-node-2:
     image: hyperledger/besu:26.11.0
     container_name: besu-node-2
+    restart: unless-stopped
     volumes:
       - ./block_chain/genesis.json:/opt/besu/genesis.json:ro
       - ./block_chain/node-data-2:/opt/besu/data
@@ -62,9 +74,13 @@ services:
       besu_net:
         ipv4_address: 172.28.0.12
 
+  # ==========================================
+  # BESU NODE 3
+  # ==========================================
   besu-node-3:
     image: hyperledger/besu:26.11.0
     container_name: besu-node-3
+    restart: unless-stopped
     volumes:
       - ./block_chain/genesis.json:/opt/besu/genesis.json:ro
       - ./block_chain/node-data-3:/opt/besu/data
@@ -85,9 +101,13 @@ services:
       besu_net:
         ipv4_address: 172.28.0.13
 
+  # ==========================================
+  # BESU NODE 4
+  # ==========================================
   besu-node-4:
     image: hyperledger/besu:26.11.0
     container_name: besu-node-4
+    restart: unless-stopped
     volumes:
       - ./block_chain/genesis.json:/opt/besu/genesis.json:ro
       - ./block_chain/node-data-4:/opt/besu/data
@@ -108,6 +128,9 @@ services:
       besu_net:
         ipv4_address: 172.28.0.14
 
+# ==========================================
+# NETWORKS
+# ==========================================
 networks:
   besu_net:
     driver: bridge
@@ -116,5 +139,12 @@ networks:
       config:
         - subnet: 172.28.0.0/16
 
+# ==========================================
+# VOLUMES
+# ==========================================
 volumes:
   postgres_data:
+    name: ecofarm_backend_postgres_data
+
+  postgres16_data:
+    name: ecofarm_backend_postgres16_data
