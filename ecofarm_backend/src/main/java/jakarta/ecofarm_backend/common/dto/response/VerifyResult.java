@@ -19,6 +19,14 @@ public class VerifyResult {
     Long blockNumber;
     Long anchoredAt;
     String explorerUrl;
+    String signature;
+    String signatureAlg;
+    String chain;
+    Integer chainId;
+    String contractAddress;
+    Integer confirmations;
+    Integer requiredConfirmations;
+    Long snapshotId;
     boolean recalled;
     long checkedAt;
     String message;

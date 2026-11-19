@@ -23,6 +23,9 @@ public class BlockchainConfig {
     private Integer requiredConfirmations = 12;
     // public key của tài khoản giao dịch gửi lên polygon
     private String publicAccountKey = EnvConfig.getKey("PUBLIC_ACCOUNT_KEY");
+    // Base URL for building explorer links (prefix of the tx hash)
+    private String privateExplorerUrl = EnvConfig.getKey("PRIVATE_EXPLORER_URL", "http://localhost:8545/tx/");
+    private String publicExplorerUrl = EnvConfig.getKey("PUBLIC_EXPLORER_URL", "https://amoy.polygonscan.com/tx/");
 
     public String getPrivateRpcEndpoint() { return privateRpcEndpoint; }
     public void setPrivateRpcEndpoint(String privateRpcEndpoint) { this.privateRpcEndpoint = privateRpcEndpoint; }
@@ -41,5 +44,21 @@ public class BlockchainConfig {
     public Integer getRequiredConfirmations() { return requiredConfirmations; }
     public void setRequiredConfirmations(Integer requiredConfirmations) { this.requiredConfirmations = requiredConfirmations; }
     public String getPublicAccountKey(){return publicAccountKey; }
-    public void setPublicAccountKey(String privateAccountKey){this.publicAccountKey=publicAccountKey;}
+    public void setPublicAccountKey(String publicAccountKey){this.publicAccountKey=publicAccountKey;}
+    public String getPrivateExplorerUrl() { return privateExplorerUrl; }
+    public void setPrivateExplorerUrl(String privateExplorerUrl) { this.privateExplorerUrl = privateExplorerUrl; }
+    public String getPublicExplorerUrl() { return publicExplorerUrl; }
+    public void setPublicExplorerUrl(String publicExplorerUrl) { this.publicExplorerUrl = publicExplorerUrl; }
+
+    /** Build the full public-chain explorer link for a transaction hash. */
+    public String publicTxUrl(String txHash) { return explorerTxUrl(publicExplorerUrl, txHash); }
+
+    /** Build the full private-chain explorer link for a transaction hash. */
+    public String privateTxUrl(String txHash) { return explorerTxUrl(privateExplorerUrl, txHash); }
+
+    private static String explorerTxUrl(String base, String txHash) {
+        if (txHash == null) return null;
+        if (base == null || base.isBlank()) return txHash;
+        return base.endsWith("/") ? base + txHash : base + "/" + txHash;
+    }
 }

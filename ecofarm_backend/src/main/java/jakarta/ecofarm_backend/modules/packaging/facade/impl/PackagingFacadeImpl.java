@@ -1,12 +1,16 @@
 package jakarta.ecofarm_backend.modules.packaging.facade.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ecofarm_backend.common.dto.ActorContext;
 import jakarta.ecofarm_backend.common.dto.request.ActivateBatchRequest;
+import jakarta.ecofarm_backend.common.dto.request.ExportQrLabelsRequest;
 import jakarta.ecofarm_backend.common.dto.request.ExtraQrRequest;
 import jakarta.ecofarm_backend.common.dto.response.ActivateResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.ExtraQrResponse;
 import jakarta.ecofarm_backend.common.dto.response.PackageResponse;
+import jakarta.ecofarm_backend.common.dto.response.QrLabelResponse;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
@@ -24,13 +28,14 @@ import jakarta.ecofarm_backend.infrastructure.persistence.repository.AuditLogRep
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.MerkleSnapshotRepository;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
+import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
+import jakarta.ecofarm_backend.infrastructure.service.QrSigningService;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.PackageRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QrCodeRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.UserRepository;
 import jakarta.ecofarm_backend.modules.packaging.facade.PackagingFacade;
-import jakarta.ecofarm_backend.modules.packaging.service.MerkleTreeService;
-import jakarta.ecofarm_backend.modules.packaging.service.QrLabelExportService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -38,14 +43,18 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.web3j.crypto.Hash;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @ApplicationScoped
 public class PackagingFacadeImpl implements PackagingFacade {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Pattern APP_QR_CODE = Pattern.compile("^[0-9A-Za-z]{24}$");
 
     @Inject
     private BatchRepository batchRepository;
@@ -81,6 +90,9 @@ public class PackagingFacadeImpl implements PackagingFacade {
     private QrLabelExportService qrLabelExportService;
 
     @Inject
+    private QrSigningService qrSigningService;
+
+    @Inject
     private BlockchainConfig blockchainConfig;
 
     @Inject
@@ -89,22 +101,15 @@ public class PackagingFacadeImpl implements PackagingFacade {
 
     @Override
     @Transactional
-    public BaseResponse<ActivateResponse> activateBatch(
-            Long batchId,
-            ActivateBatchRequest request,
-            Long actorId,
-            String actorName,
-            String ipAddr) {
+    public BaseResponse<ActivateResponse> activateBatch(Long batchId, ActivateBatchRequest request, ActorContext actor) {
 
         Batch batch = batchRepository.findById(batchId);
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        if (request.getVersion() != null && batch.getVersion() != null
-                && !request.getVersion().equals(batch.getVersion())) {
-            throw new ConflictException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT,
-                    List.of("Expected version " + batch.getVersion() + " but got " + request.getVersion()));
+        if (request.getVersion() != null && batch.getVersion() != null && !request.getVersion().equals(batch.getVersion())) {
+            throw new ConflictException(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, List.of("Expected version " + batch.getVersion() + " but got " + request.getVersion()));
         }
 
         List<CultivationEvent> events = cultivationEventRepository.findByBatchIdOrderBySeqAsc(batchId);
@@ -116,178 +121,116 @@ public class PackagingFacadeImpl implements PackagingFacade {
         long now = System.currentTimeMillis();
 
         // 1. Tạo Package
-        PackageEntity pkg = new PackageEntity();
-        pkg.setBatch(batch);
-        pkg.setPackageCode("PKG-" + (batch.getBatchCode() != null ? batch.getBatchCode() : batchId) + "-" + now);
-        pkg.setUnitCount(request.getUnitCount());
-        pkg.setPackedBy(userRepository.findById(actorId).orElse(null));
-        pkg.setPackedAt(now);
+        PackageEntity pkg = PackageEntity.builder().batch(batch).packageCode("PKG-" + (batch.getBatchCode() != null ? batch.getBatchCode() : batchId) + "-" + now).unitCount(request.getUnitCount()).packedBy(userRepository.findById(actor.actorId()).orElse(null)).packedAt(now).build();
         packageRepository.persist(pkg);
 
         // 2. Dựng Merkle tree & lưu MerkleSnapshot
         MerkleTreeService.MerkleResult merkle = merkleTreeService.buildTree(batch.getSaltEnc(), events);
-        MerkleSnapshot snapshot = new MerkleSnapshot();
-        snapshot.setBatch(batch);
-        snapshot.setMerkleRoot(merkle.merkleRoot());
-        snapshot.setLeafCount(merkle.leafHashes().size());
+        MerkleSnapshot snapshot = MerkleSnapshot.builder().batch(batch).merkleRoot(merkle.merkleRoot()).leafCount(merkle.leafHashes().size()).build();
         snapshotRepository.persist(snapshot);
         snapshotRepository.updateLeavesJson(snapshot.getId(), merkle.leavesJson());
 
         // 3. Chuyển lô sang ANCHORING
-        batch.setStatus("ANCHORING");
+        batch.setStatus(BatchStatus.ANCHORING.name());
         batch.setActivatedAt(now);
+        batch.setPublishPublic(Boolean.TRUE.equals(request.getPublishPublic()));
         batchRepository.merge(batch);
 
-        // 4. Tạo Anchor PENDING
-        Anchor anchor = new Anchor();
-        anchor.setSnapshot(snapshot);
-        anchor.setChainId(blockchainConfig.getPublicChainId());
-        anchorRepository.persist(anchor);
+        // 4. Chỉ tạo Anchor public khi lô được chọn công khai lên Polygon.
+        //    Lô private-only sẽ nhận anchor Besu (chainId 1337) từ worker.
+        if (batch.isPublishPublic()) {
+            Anchor anchor = Anchor.builder().snapshot(snapshot).chainId(blockchainConfig.getPublicChainId()).build();
+            anchorRepository.persist(anchor);
+        }
 
         // 5. Tạo OutboxEvent finalizeBatch trong cùng transaction
         String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batchId);
         String batchIdHash = Hash.sha3String(batchKey);
         int nextSeq = outboxEventService.findNextSeqByBatchIdHash(batchIdHash);
         String eventPayload = buildFinalizePayload(batch, snapshot, pkg, merkle.merkleRoot());
-        OutboxEvent outbox = OutboxEvent.builder()
-                .batchIdHash(batchIdHash)
-                .seq(nextSeq)
-                .eventData(eventPayload)
-                .status(OutboxEvent.OutboxStatus.PENDING)
-                .attempts(0)
-                .build();
+        OutboxEvent outbox = OutboxEvent.builder().batchIdHash(batchIdHash).seq(nextSeq).eventData(eventPayload).status(OutboxEvent.OutboxStatus.PENDING).attempts(0).build();
         outboxEventService.persist(outbox);
 
         // 6. Ghi AuditLog
-        auditLogRepository.persist(buildAuditLog(
-                actorId,
-                "BATCH_ACTIVATE",
-                "batches",
-                batchId,
-                toJson(Map.of(
-                        "packageId", pkg.getId(),
-                        "packageCode", pkg.getPackageCode(),
-                        "unitCount", pkg.getUnitCount(),
-                        "snapshotId", snapshot.getId(),
-                        "merkleRoot", merkle.merkleRoot(),
-                        "leafCount", merkle.leafHashes().size(),
-                        "outboxId", outbox.getId()
-                )),
-                ipAddr
-        ));
+        auditLogRepository.persist(buildAuditLog(actor.actorId(), "BATCH_ACTIVATE", "batches", batchId, toJson(Map.of("packageId", pkg.getId(), "packageCode", pkg.getPackageCode(), "unitCount", pkg.getUnitCount(), "snapshotId", snapshot.getId(), "merkleRoot", merkle.merkleRoot(), "leafCount", merkle.leafHashes().size(), "outboxId", outbox.getId())), actor.ipAddr()));
 
-        PackageResponse pkgResp = PackageResponse.builder()
-                .id(pkg.getId())
-                .batchId(pkg.getBatch() != null ? pkg.getBatch().getId() : null)
-                .packageCode(pkg.getPackageCode())
-                .unitCount(pkg.getUnitCount())
-                .packedBy(pkg.getPackedBy() != null ? pkg.getPackedBy().getId() : null)
-                .packedAt(pkg.getPackedAt())
-                .build();
+        PackageResponse pkgResp = PackageResponse.builder().id(pkg.getId()).batchId(pkg.getBatch() != null ? pkg.getBatch().getId() : null).packageCode(pkg.getPackageCode()).unitCount(pkg.getUnitCount()).packedBy(pkg.getPackedBy() != null ? pkg.getPackedBy().getId() : null).packedAt(pkg.getPackedAt()).build();
 
-        ActivateResponse response = ActivateResponse.builder()
-                .batchId(batchId)
-                .status(batch.getStatus())
-                .packageInfo(pkgResp)
-                .snapshotId(snapshot.getId())
-                .merkleRoot(merkle.merkleRoot())
-                .leafCount(merkle.leafHashes().size())
-                .statusUrl("/api/v1/block-chain/batches/" + batchId + "/anchor-status")
-                .build();
+        ActivateResponse response = ActivateResponse.builder().batchId(batchId).status(batch.getStatus()).packageInfo(pkgResp).snapshotId(snapshot.getId()).merkleRoot(merkle.merkleRoot()).leafCount(merkle.leafHashes().size()).statusUrl("/api/v1/block-chain/batches/" + batchId + "/anchor-status").build();
 
         return BaseResponse.build(response);
     }
 
     @Override
     @Transactional
-    public byte[] exportQrLabels(
-            Long batchId,
-            boolean reprint,
-            Integer fromSerial,
-            Integer toSerial,
-            String format,
-            Long actorId,
-            String actorName,
-            String ipAddr) {
+    public byte[] exportQrLabels(Long batchId, ExportQrLabelsRequest request, ActorContext actor) {
+
+        boolean reprint = request.isReprint();
+        Integer fromSerial = request.getFromSerial();
+        Integer toSerial = request.getToSerial();
+        String format = request.getFormat();
 
         Batch batch = batchRepository.findById(batchId);
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        if (!"ACTIVE".equalsIgnoreCase(batch.getStatus())) {
-            throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE,
-                    List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE'"));
+        if (!BatchStatus.ACTIVE.name().equalsIgnoreCase(batch.getStatus())) {
+            throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE, List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE'"));
         }
 
         PackageEntity pkg = packageRepository.findLatestByBatchId(batchId);
         if (pkg == null) {
             throw new EntityNotFoundException(ErrorCode.PACKAGE_NOT_FOUND);
         }
+        int unitCount = pkg.getUnitCount() != null ? pkg.getUnitCount() : 0;
 
-        if (fromSerial != null && fromSerial < 1
-                || toSerial != null && toSerial < 1
-                || (fromSerial != null && toSerial != null && fromSerial > toSerial)) {
-            throw new ConflictException(ErrorCode.INVALID_SERIAL_RANGE,
-                    List.of("Invalid serial range: fromSerial=" + fromSerial + ", toSerial=" + toSerial));
+        if (fromSerial != null && fromSerial < 1 || toSerial != null && toSerial < 1 || (fromSerial != null && toSerial != null && fromSerial > toSerial)) {
+            throw new ConflictException(ErrorCode.INVALID_SERIAL_RANGE, List.of("Invalid serial range: fromSerial=" + fromSerial + ", toSerial=" + toSerial));
         }
 
         long now = System.currentTimeMillis();
         int existingCount = qrCodeRepository.countByPackageId(pkg.getId());
+        // Số tem trong package phải khớp số trái; nếu lệch thì chặn xuất để
+        // không phát hành sai số lượng tem (ví dụ extra QR / tem bị xoá).
+        requireQrCountMatches(existingCount, unitCount);
+        MerkleSnapshot snapshot = requireSignableSnapshot(batchId);
         List<QrCode> codesToPrint;
 
         if (existingCount == 0) {
-            int unitCount = pkg.getUnitCount() != null ? pkg.getUnitCount() : 0;
-            List<QrCode> generated = generateSerialBatch(pkg, 1, unitCount, "PRINTED", now);
+            List<QrCode> generated = generateSerialBatch(batch, pkg, snapshot, 1, unitCount, "PRINTED", now);
             codesToPrint = filterByRange(generated, fromSerial, toSerial);
 
-            auditLogRepository.persist(buildAuditLog(
-                    actorId,
-                    "QR_GENERATED",
-                    "packages",
-                    pkg.getId(),
-                    toJson(Map.of(
-                            "batchId", batchId,
-                            "unitCount", unitCount,
-                            "printedCount", codesToPrint.size(),
-                            "format", normalizeFormat(format)
-                    )),
-                    ipAddr
-            ));
+            auditLogRepository.persist(buildAuditLog(actor.actorId(), "QR_GENERATED", "packages", pkg.getId(), toJson(Map.of("batchId", batchId, "unitCount", unitCount, "printedCount", codesToPrint.size(), "format", normalizeFormat(format))), actor.ipAddr()));
         } else {
-            if (!reprint) {
-                throw new ConflictException(ErrorCode.QR_ALREADY_GENERATED,
-                        List.of("QR codes already generated (" + existingCount + " labels). Pass reprint=true to reprint."));
-            }
-
             codesToPrint = qrCodeRepository.findByPackageIdOrderBySerialAsc(pkg.getId(), fromSerial, toSerial);
             if (codesToPrint.isEmpty()) {
-                throw new ConflictException(ErrorCode.INVALID_SERIAL_RANGE,
-                        List.of("No QR codes found in serial range"));
+                throw new ConflictException(ErrorCode.INVALID_SERIAL_RANGE, List.of("No QR codes found in serial range"));
+            }
+
+            // Tem do màn hình xem trước sinh ra có status GENERATED: lần in đầu
+            // tiên không tính là reprint và không bị chặn bởi QR_ALREADY_GENERATED.
+            boolean firstPrint = !reprint && codesToPrint.stream().allMatch(qr -> "GENERATED".equalsIgnoreCase(qr.getStatus()));
+
+            if (!reprint && !firstPrint) {
+                throw new ConflictException(ErrorCode.QR_ALREADY_GENERATED, List.of("QR codes already generated (" + existingCount + " labels). Pass reprint=true to reprint."));
             }
 
             for (QrCode qr : codesToPrint) {
-                int currentReprints = qr.getReprintCount() != null ? qr.getReprintCount() : 0;
-                qr.setReprintCount(currentReprints + 1);
+                boolean codeRewritten = ensureScannableCode(qr);
+                if (!firstPrint) {
+                    int currentReprints = qr.getReprintCount() != null ? qr.getReprintCount() : 0;
+                    qr.setReprintCount(currentReprints + 1);
+                }
+                if (codeRewritten || qr.getSignedPayload() == null || qr.getSignature() == null) {
+                    applySignature(qr, batch, snapshot, now);
+                }
                 qr.setStatus("PRINTED");
                 qr.setPrintedAt(now);
                 qrCodeRepository.merge(qr);
             }
 
-            auditLogRepository.persist(buildAuditLog(
-                    actorId,
-                    "QR_REPRINT",
-                    "packages",
-                    pkg.getId(),
-                    toJson(Map.of(
-                            "batchId", batchId,
-                            "reprintedCount", codesToPrint.size(),
-                            "fromSerial", fromSerial != null ? fromSerial : 1,
-                            "toSerial", toSerial != null ? toSerial : existingCount,
-                            "format", normalizeFormat(format)
-                    )),
-                    ipAddr
-            ));
+            auditLogRepository.persist(buildAuditLog(actor.actorId(), firstPrint ? "QR_PRINTED" : "QR_REPRINT", "packages", pkg.getId(), toJson(Map.of("batchId", batchId, firstPrint ? "printedCount" : "reprintedCount", codesToPrint.size(), "fromSerial", fromSerial != null ? fromSerial : 1, "toSerial", toSerial != null ? toSerial : qrCodeRepository.findMaxSerialByPackageId(pkg.getId()), "format", normalizeFormat(format))), actor.ipAddr()));
         }
 
         String normalizedFormat = normalizeFormat(format);
@@ -300,16 +243,74 @@ public class PackagingFacadeImpl implements PackagingFacade {
 
     @Override
     @Transactional
-    public BaseResponse<ExtraQrResponse> generateExtraQrCodes(
-            Long batchId,
-            ExtraQrRequest request,
-            Long actorId,
-            String actorName,
-            String ipAddr) {
+    public BaseResponse<QrLabelResponse> previewQrLabel(Long batchId, Integer serial) {
+
+        Batch batch = batchRepository.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+
+        // Xem trước tem chỉ cần dữ liệu lô đã chốt (có Merkle snapshot), không bắt buộc
+        // anchor đã CONFIRMED. In/xuất tem thật (exportQrLabels) vẫn yêu cầu ACTIVE.
+        if (!BatchStatus.ACTIVE.name().equalsIgnoreCase(batch.getStatus()) && !BatchStatus.ANCHORING.name().equalsIgnoreCase(batch.getStatus())) {
+            throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE, List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE' or 'ANCHORING'"));
+        }
+
+        PackageEntity pkg = packageRepository.findLatestByBatchId(batchId);
+        if (pkg == null) {
+            throw new EntityNotFoundException(ErrorCode.PACKAGE_NOT_FOUND);
+        }
+
+        int requestedSerial = serial != null ? serial : 1;
+        int unitCount = pkg.getUnitCount() != null ? pkg.getUnitCount() : 0;
+        if (requestedSerial < 1 || requestedSerial > unitCount) {
+            throw new ConflictException(ErrorCode.INVALID_SERIAL_RANGE, List.of("Serial " + requestedSerial + " is outside package range 1.." + unitCount));
+        }
+
+        long now = System.currentTimeMillis();
+        List<QrCode> existing = qrCodeRepository.findByPackageIdOrderBySerialAsc(pkg.getId(), null, null);
+        QrCode qr = existing.stream().filter(item -> item.getSerial() != null && item.getSerial() == requestedSerial).findFirst().orElse(null);
+
+        if (qr == null) {
+            MerkleSnapshot snapshot = requireSignableSnapshot(batchId);
+            Set<Integer> existingSerials = new HashSet<>();
+            for (QrCode item : existing) {
+                if (item.getSerial() != null) {
+                    existingSerials.add(item.getSerial());
+                }
+            }
+            for (int candidate = 1; candidate <= unitCount; candidate++) {
+                if (existingSerials.contains(candidate)) {
+                    continue;
+                }
+                List<QrCode> created = generateSerialBatch(batch, pkg, snapshot, candidate, candidate, "GENERATED", now);
+                if (candidate == requestedSerial) {
+                    qr = created.get(0);
+                }
+            }
+        } else {
+            boolean codeRewritten = ensureScannableCode(qr);
+            if (codeRewritten || qr.getSignedPayload() == null || qr.getSignature() == null) {
+                MerkleSnapshot snapshot = requireSignableSnapshot(batchId);
+                applySignature(qr, batch, snapshot, now);
+                qr = qrCodeRepository.merge(qr);
+            }
+        }
+
+        if (qr == null) {
+            throw new ConflictException(ErrorCode.INVALID_SERIAL_RANGE, List.of("Cannot build QR label for serial " + requestedSerial));
+        }
+
+        QrLabelResponse label = qrLabelExportService.buildLabelPreview(batch, pkg.getId(), qr, frontendBaseUrl);
+        return BaseResponse.build(label);
+    }
+
+    @Override
+    @Transactional
+    public BaseResponse<ExtraQrResponse> generateExtraQrCodes(Long batchId, ExtraQrRequest request, ActorContext actor) {
 
         if (request.getReason() == null || request.getReason().isBlank()) {
-            throw new ConflictException(ErrorCode.EXTRA_QR_REASON_REQUIRED,
-                    List.of("reason is required when generating extra QR codes"));
+            throw new ConflictException(ErrorCode.EXTRA_QR_REASON_REQUIRED, List.of("reason is required when generating extra QR codes"));
         }
 
         Batch batch = batchRepository.findById(batchId);
@@ -317,9 +318,8 @@ public class PackagingFacadeImpl implements PackagingFacade {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        if (!"ACTIVE".equalsIgnoreCase(batch.getStatus())) {
-            throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE,
-                    List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE'"));
+        if (!BatchStatus.ACTIVE.name().equalsIgnoreCase(batch.getStatus())) {
+            throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE, List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE'"));
         }
 
         PackageEntity pkg = packageRepository.findLatestByBatchId(batchId);
@@ -330,48 +330,24 @@ public class PackagingFacadeImpl implements PackagingFacade {
         long now = System.currentTimeMillis();
         int previousUnitCount = pkg.getUnitCount() != null ? pkg.getUnitCount() : 0;
         int existingCount = qrCodeRepository.countByPackageId(pkg.getId());
+        MerkleSnapshot snapshot = requireSignableSnapshot(batchId);
         if (existingCount == 0 && previousUnitCount > 0) {
-            generateSerialBatch(pkg, 1, previousUnitCount, "GENERATED", now);
+            generateSerialBatch(batch, pkg, snapshot, 1, previousUnitCount, "GENERATED", now);
         }
 
         int maxSerial = qrCodeRepository.findMaxSerialByPackageId(pkg.getId());
         int fromSerial = maxSerial + 1;
         int toSerial = maxSerial + request.getExtraCount();
 
-        List<QrCode> extraCodes = generateSerialBatch(pkg, fromSerial, toSerial, "GENERATED", now);
+        List<QrCode> extraCodes = generateSerialBatch(batch, pkg, snapshot, fromSerial, toSerial, "GENERATED", now);
 
         int newTotalUnitCount = Math.max(previousUnitCount, maxSerial) + request.getExtraCount();
         pkg.setUnitCount(newTotalUnitCount);
         packageRepository.merge(pkg);
 
-        auditLogRepository.persist(buildAuditLog(
-                actorId,
-                "QR_EXTRA_GENERATED",
-                "packages",
-                pkg.getId(),
-                toJson(Map.of(
-                        "batchId", batchId,
-                        "previousUnitCount", previousUnitCount,
-                        "addedCount", request.getExtraCount(),
-                        "totalUnitCount", newTotalUnitCount,
-                        "fromSerial", fromSerial,
-                        "toSerial", toSerial,
-                        "reason", request.getReason().trim()
-                )),
-                ipAddr
-        ));
+        auditLogRepository.persist(buildAuditLog(actor.actorId(), "QR_EXTRA_GENERATED", "packages", pkg.getId(), toJson(Map.of("batchId", batchId, "previousUnitCount", previousUnitCount, "addedCount", request.getExtraCount(), "totalUnitCount", newTotalUnitCount, "fromSerial", fromSerial, "toSerial", toSerial, "reason", request.getReason().trim())), actor.ipAddr()));
 
-        ExtraQrResponse resp = ExtraQrResponse.builder()
-                .batchId(batchId)
-                .packageId(pkg.getId())
-                .previousUnitCount(previousUnitCount)
-                .addedCount(request.getExtraCount())
-                .totalUnitCount(newTotalUnitCount)
-                .fromSerial(fromSerial)
-                .toSerial(toSerial)
-                .reason(request.getReason().trim())
-                .codes(extraCodes.stream().map(QrCode::getCode).toList())
-                .build();
+        ExtraQrResponse resp = ExtraQrResponse.builder().batchId(batchId).packageId(pkg.getId()).previousUnitCount(previousUnitCount).addedCount(request.getExtraCount()).totalUnitCount(newTotalUnitCount).fromSerial(fromSerial).toSerial(toSerial).reason(request.getReason().trim()).codes(extraCodes.stream().map(QrCode::getCode).toList()).build();
 
         return BaseResponse.build(resp);
     }
@@ -379,13 +355,11 @@ public class PackagingFacadeImpl implements PackagingFacade {
     private List<String> validateActivationPreconditions(Batch batch, List<CultivationEvent> events) {
         List<String> missing = new ArrayList<>();
 
-        if (!"QC_PASSED".equalsIgnoreCase(batch.getStatus())) {
+        if (!BatchStatus.QC_PASSED.name().equalsIgnoreCase(batch.getStatus())) {
             missing.add("Batch status must be QC_PASSED (current: " + batch.getStatus() + ")");
         }
 
-        boolean hasHarvestEvent = events.stream().anyMatch(e ->
-                ("THU_HOACH".equalsIgnoreCase(e.getEventType()) || "HARVESTING".equalsIgnoreCase(e.getEventType()))
-                        && !"REJECTED".equalsIgnoreCase(e.getStatus()));
+        boolean hasHarvestEvent = events.stream().anyMatch(e -> ("THU_HOACH".equalsIgnoreCase(e.getEventType()) || "HARVESTING".equalsIgnoreCase(e.getEventType())) && !"REJECTED".equalsIgnoreCase(e.getStatus()));
         if (batch.getHarvestDate() == null && !hasHarvestEvent) {
             missing.add("Batch has no harvest record (missing harvest_date or harvest event)");
         }
@@ -395,9 +369,8 @@ public class PackagingFacadeImpl implements PackagingFacade {
         } else {
             for (CultivationEvent event : events) {
                 String status = event.getStatus();
-                if (!"APPROVED".equalsIgnoreCase(status) && !"SUPERSEDED".equalsIgnoreCase(status)) {
-                    missing.add("Event seq=" + event.getSeq() + " (" + event.getEventType()
-                            + ") has status '" + status + "', must be CONFIRMED & APPROVED or SUPERSEDED");
+                if (!BatchStatus.ACTIVE.name().equalsIgnoreCase(status) && !"SUPERSEDED".equalsIgnoreCase(status)) {
+                    missing.add("Event seq=" + event.getSeq() + " (" + event.getEventType() + ") has status '" + status + "', must be CONFIRMED & APPROVED or SUPERSEDED");
                 }
             }
         }
@@ -405,7 +378,25 @@ public class PackagingFacadeImpl implements PackagingFacade {
         return missing;
     }
 
-    private List<QrCode> generateSerialBatch(PackageEntity pkg, int fromSerial, int toSerial, String status, long now) {
+    /**
+     * Mã tem phải đúng {@code ^[0-9A-Za-z]{24}$} để app Flutter chấp nhận.
+     * Tem legacy (ví dụ {@code EF-0001}) được cấp lại mã mới trước khi ký.
+     *
+     * @return true nếu mã đã được thay đổi
+     */
+    private boolean ensureScannableCode(QrCode qr) {
+        if (qr.getCode() != null && APP_QR_CODE.matcher(qr.getCode()).matches()) {
+            return false;
+        }
+        String code;
+        do {
+            code = qrLabelExportService.generateRandomCode();
+        } while (qrCodeRepository.existsByCode(code));
+        qr.setCode(code);
+        return true;
+    }
+
+    private List<QrCode> generateSerialBatch(Batch batch, PackageEntity pkg, MerkleSnapshot snapshot, int fromSerial, int toSerial, String status, long now) {
         List<QrCode> created = new ArrayList<>();
         for (int serial = fromSerial; serial <= toSerial; serial++) {
             String code;
@@ -413,37 +404,61 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 code = qrLabelExportService.generateRandomCode();
             } while (qrCodeRepository.existsByCode(code));
 
-            QrCode qr = new QrCode();
-            qr.setPkg(pkg);
-            qr.setCode(code);
-            qr.setSerial(serial);
-            qr.setStatus(status);
-            qr.setPrintedAt("PRINTED".equals(status) ? now : null);
-            qr.setScanCount(0);
-            qr.setReprintCount(0);
+            QrCode qr = QrCode.builder().pkg(pkg).code(code).serial(serial).status(status).printedAt("PRINTED".equals(status) ? now : null).scanCount(0).reprintCount(0).build();
+            applySignature(qr, batch, snapshot, now);
             qrCodeRepository.persist(qr);
             created.add(qr);
         }
         return created;
     }
 
+    /**
+     * Ký tem QR theo Merkle snapshot của lô. Tem cũ (in trước khi bật ký số)
+     * không có payload/chữ ký sẽ được coi là LEGACY_UNSIGNED khi tra cứu.
+     */
+    private void applySignature(QrCode qr, Batch batch, MerkleSnapshot snapshot, long now) {
+        if (snapshot == null || snapshot.getMerkleRoot() == null || snapshot.getMerkleRoot().isBlank()) {
+            throw new ConflictException(ErrorCode.QR_SIGNING_NOT_READY, List.of("Batch " + batch.getId() + " has no Merkle snapshot/root to sign QR labels"));
+        }
+        try {
+            QrSigningService.SignedQr signed = qrSigningService.sign(qr.getCode(), batch.getBatchCode(), qr.getSerial(), snapshot.getMerkleRoot(), now / 1000L);
+            qr.setSigningKid(signed.kid());
+            qr.setSignedPayload(signed.payload());
+            qr.setSignature(signed.signature());
+            qr.setSignedAt(now);
+            qr.setSignatureAlg(signed.alg());
+        } catch (IllegalStateException e) {
+            throw new ConflictException(ErrorCode.QR_SIGNING_NOT_READY, List.of(e.getMessage()));
+        }
+    }
+
+    private MerkleSnapshot requireSignableSnapshot(Long batchId) {
+        MerkleSnapshot snapshot = snapshotRepository.findByBatchId(batchId);
+        if (snapshot == null || snapshot.getMerkleRoot() == null || snapshot.getMerkleRoot().isBlank()) {
+            throw new ConflictException(ErrorCode.QR_SIGNING_NOT_READY, List.of("Batch " + batchId + " has no Merkle snapshot/root. Activate the batch before printing QR labels."));
+        }
+        return snapshot;
+    }
+
     private AuditLog buildAuditLog(Long actorId, String action, String entity, Long entityId, String detail, String ipAddr) {
-        return AuditLog.builder()
-                .actor(userRepository.findById(actorId).orElse(null))
-                .action(action)
-                .entity(entity)
-                .entityId(entityId)
-                .detail(detail)
-                .ipAddr(ipAddr)
-                .build();
+        return AuditLog.builder().actor(userRepository.findById(actorId).orElse(null)).action(action).entity(entity).entityId(entityId).detail(detail).ipAddr(ipAddr).build();
+    }
+
+    /**
+     * Số tem hiện có trong package phải khớp số trái (unitCount). Cho phép
+     * existingCount == 0 để lần xuất đầu tự generate; chỉ chặn khi đã có tem
+     * nhưng số lượng lệch. Tách static để unit-test không cần CDI/DB.
+     */
+    static void requireQrCountMatches(int existingCount, int unitCount) {
+        if (existingCount > 0 && existingCount != unitCount) {
+            throw new ConflictException(ErrorCode.QR_COUNT_MISMATCH, List.of(
+                    "Package có " + existingCount + " tem nhưng unitCount là " + unitCount));
+        }
     }
 
     private List<QrCode> filterByRange(List<QrCode> list, Integer fromSerial, Integer toSerial) {
         if (fromSerial == null && toSerial == null) return list;
-        return list.stream()
-                .filter(q -> (fromSerial == null || q.getSerial() >= fromSerial)
-                        && (toSerial == null || q.getSerial() <= toSerial))
-                .toList();
+        return list.stream().filter(q -> (fromSerial == null || q.getSerial() >= fromSerial) && (toSerial == null || q.getSerial() <= toSerial)).toList();
     }
 
     private String normalizeFormat(String format) {

@@ -8,6 +8,8 @@ public interface TraceFacade {
 
     PublicTrace getTrace(String code);
 
+    PublicTrace getTrace(String code, String clientIp, String userAgent);
+
     VerifyResult verifyTrace(String code);
 
     ProofBundleResponse getProofBundle(String code);

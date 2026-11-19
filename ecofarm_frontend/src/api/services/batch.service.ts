@@ -15,6 +15,7 @@ import type {
   ExtraQrResponse,
   ProofBundle,
   PublicTrace,
+  QrLabelPreview,
   VerifyResult,
   WorkerSummary,
 } from '@/api/types/batch'
@@ -29,6 +30,13 @@ export const batchService = {
       params,
       responseType: 'blob',
     }),
+
+  getQrLabel: (batchId: number, serial = 1) =>
+    axios
+      .get<ApiResponse<QrLabelPreview>>(`${API_V1}/batches/${batchId}/qr/label`, {
+        params: { serial },
+      })
+      .then((r) => r.data.data),
 
   generateExtraQrCodes: (batchId: number, data: ExtraQrRequest) =>
     axios.post<ApiResponse<ExtraQrResponse>>(`${API_V1}/batches/${batchId}/qr/extra`, data),

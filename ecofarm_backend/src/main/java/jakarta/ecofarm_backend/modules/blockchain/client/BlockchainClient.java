@@ -10,4 +10,5 @@ public interface BlockchainClient {
     long getCurrentBlockNumber() throws IOException;
     int getConfirmations(String txHash) throws Exception;
     String callContract(String contractAddress, String data) throws Exception;
+    String getTransactionInput(String txHash) throws Exception;
 }

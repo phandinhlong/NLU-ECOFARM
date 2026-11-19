@@ -15,4 +15,10 @@ public interface MerkleSnapshotRepository {
 
     MerkleSnapshot findByBatchId(Long batchId);
 
+    /**
+     * Tìm snapshot theo đúng root trong token QR. Tem đã ký phải xác thực với
+     * snapshot mà nó được ký, không tự động dùng snapshot mới nhất.
+     */
+    MerkleSnapshot findByBatchIdAndMerkleRoot(Long batchId, String merkleRoot);
+
 }

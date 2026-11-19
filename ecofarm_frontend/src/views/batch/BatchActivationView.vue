@@ -9,6 +9,7 @@ import {
   useActivateBatchMutation,
   useExportQrMutation,
   usePublicTraceQuery,
+  useQrLabelQuery,
   useVerifyTraceQuery,
 } from '@/composables/useBatchActivation'
 import StickerPreview from '@/components/batch/StickerPreview.vue'
@@ -72,18 +73,26 @@ const unitCount = computed(() => {
 const brix = computed(() => publicTraceData.value?.metrics?.brix ?? 0)
 const harvestDate = computed(() => publicTraceData.value?.batch?.harvestDate || '—')
 
-const batchTraceUrl = computed(() => {
-  const code = publicTraceData.value?.code || batchCode.value || 'DL-NM01-141126'
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/t/${code}`
-  }
-  return `https://ecofarm.vn/t/${code}`
-})
-
 // Current batch status from real backend
 const currentStatus = computed(() => {
   return anchorStatusData.value?.batchStatus || 'QC_PASSED'
 })
+
+// URL tem QR do backend ký sẵn: /t/{code 24 ký tự}?p=...&s=...
+// Web tuyệt đối không tự ghép /t/{batchCode} vì app Flutter sẽ từ chối.
+// Xem trước tem chỉ cần lô đã chốt dữ liệu (ACTIVE hoặc đang neo ANCHORING).
+const { data: qrLabel, isLoading: isQrLabelLoading, error: qrLabelError } = useQrLabelQuery(
+  batchId,
+  () => currentStatus.value === 'ACTIVE' || currentStatus.value === 'ANCHORING',
+)
+const batchTraceUrl = computed(() => qrLabel.value?.traceUrl || '')
+const qrLabelErrorText = computed(() =>
+  qrLabelError.value ? (qrLabelError.value as Error).message : '',
+)
+// Lô chỉ neo Besu private sẽ không có anchor Polygon tương ứng.
+const anchorChainLabel = computed(() =>
+  publicTraceData.value?.batch?.publishPublic ? 'POLYGON' : 'BESU',
+)
 
 // Real Merkle Root & Polygon Blockchain data from API
 const merkleRoot = computed(() => {
@@ -221,12 +230,19 @@ const handleOpenActivationModal = () => {
   showConfirmModal.value = true
 }
 
-const handleConfirmActivation = ({ unitCount: count }: { unitCount: number }) => {
+const handleConfirmActivation = ({
+  unitCount: count,
+  publishPublic,
+}: {
+  unitCount: number
+  publishPublic: boolean
+}) => {
   activateBatch(
     {
       batchId: batchId.value,
       data: {
         unitCount: count,
+        publishPublic,
       },
     },
     {
@@ -305,7 +321,8 @@ const printSingleSticker = () => {
       height: 30mm !important;
       max-width: 50mm !important;
       max-height: 30mm !important;
-      padding: 1.2mm 2mm !important;
+      min-height: 0 !important;
+      padding: 0.8mm !important;
       border: 1px dashed #475569 !important;
       background: #ffffff !important;
       box-sizing: border-box !important;
@@ -320,9 +337,12 @@ const printSingleSticker = () => {
     .align-items-center { align-items: center !important; }
     .justify-content-between { justify-content: space-between !important; }
     .justify-content-center { justify-content: center !important; }
+    .flex-column { flex-direction: column !important; }
     .flex-shrink-0 { flex-shrink: 0 !important; }
     .flex-grow-1 { flex-grow: 1 !important; }
     .min-vw-0 { min-width: 0 !important; }
+    .gap-2 { gap: 1.5px !important; }
+    .h-100 { height: 100% !important; }
     .text-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fw-bold { font-weight: 700 !important; }
     .fw-semibold { font-weight: 600 !important; }
@@ -341,14 +361,22 @@ const printSingleSticker = () => {
     .bg-success { background-color: #16a34a !important; color: #ffffff !important; }
     .bg-success-subtle { background-color: #dcfce7 !important; color: #166534 !important; border: 0.5px solid #bbf7d0 !important; }
     .bg-primary-subtle { background-color: #e0f2fe !important; color: #075985 !important; border: 0.5px solid #bae6fd !important; }
-    .ef-badge-micro { font-size: 7px; padding: 1px 3px; font-weight: 700; }
-    .ef-sticker-sublabel { font-size: 7.5px; }
-    .ef-sticker-title { font-size: 9.5px; font-weight: 700; line-height: 1.2; }
-    .ef-sticker-meta { font-size: 8px; line-height: 1.2; }
-    .ef-sticker-id { font-size: 7.5px; line-height: 1.1; }
-    .ef-sticker-footer { font-size: 7.5px; }
-    .ef-qr-box { padding: 1px !important; border: 0.5px solid #cbd5e1 !important; border-radius: 2px !important; }
-    .ef-qr-box svg { width: 52px !important; height: 52px !important; display: block; }
+    .ef-badge-micro { font-size: 6.5px; padding: 1px 2px; font-weight: 700; }
+    .ef-sticker-sublabel { font-size: 6.5px; }
+    .ef-sticker-title { font-size: 8.5px; font-weight: 700; line-height: 1.15; }
+    .ef-sticker-meta { font-size: 7px; line-height: 1.15; }
+    .ef-sticker-id { font-size: 6.5px; line-height: 1.1; }
+    .ef-sticker-footer { font-size: 6.5px; }
+    .ef-qr-box {
+      width: 27mm !important;
+      height: 27mm !important;
+      padding: 0 !important;
+      border: 0.5px solid #cbd5e1 !important;
+      border-radius: 2px !important;
+      overflow: hidden !important;
+    }
+    .ef-qr-box img { width: 100% !important; height: 100% !important; display: block !important; object-fit: contain !important; }
+    .ef-qr-placeholder { width: 100% !important; height: 100% !important; }
   </style>
 </head>
 <body>
@@ -502,15 +530,11 @@ const downloadFile = (blob: Blob, filename: string) => {
         </div>
       </div>
 
-      <!-- Step 2 -->
+      <!-- Step 2: chỉ đi qua nút Tiếp/Quay lại, không cho bấm trực tiếp vào header -->
       <div class="col-md-4">
         <div
           class="p-3 bg-body rounded-3 border d-flex align-items-center gap-3"
           :class="currentStep === 2 ? 'border-primary shadow-sm' : 'border-secondary-subtle'"
-          role="button"
-          tabindex="0"
-          style="cursor: pointer;"
-          @click="currentStep = 2"
         >
           <div
             class="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
@@ -749,10 +773,20 @@ const downloadFile = (blob: Blob, filename: string) => {
             :brix="brix"
             :harvest-date="harvestDate"
             :trace-url="batchTraceUrl"
+            :chain-label="anchorChainLabel"
             :polygon-block="polygonBlock"
             :polygon-tx-hash="polygonTxHash"
             class="w-100"
           />
+          <div v-if="isQrLabelLoading" class="small text-body-secondary mt-2">
+            Đang tải tem QR đã ký...
+          </div>
+          <div v-else-if="qrLabelErrorText" class="small text-danger mt-2 text-center">
+            Không tải được tem QR: {{ qrLabelErrorText }}
+          </div>
+          <div v-else-if="!batchTraceUrl" class="small text-warning-emphasis mt-2 text-center">
+            Tem QR khả dụng khi lô đã chốt dữ liệu (ACTIVE hoặc đang neo ANCHORING) và có Merkle snapshot.
+          </div>
         </div>
 
         <!-- Cột phải: Thông số in & Nút in -->
@@ -785,7 +819,7 @@ const downloadFile = (blob: Blob, filename: string) => {
               variant="primary"
               size="lg"
               class="w-100 fw-bold d-flex align-items-center justify-content-center gap-2"
-              :disabled="isExporting"
+              :disabled="isExporting || !batchTraceUrl"
               @click="handlePrintSingleQr"
             >
               <BSpinner v-if="isExporting" small />
@@ -796,6 +830,7 @@ const downloadFile = (blob: Blob, filename: string) => {
               <BButton
                 variant="outline-secondary"
                 size="sm"
+                :disabled="isExporting || !batchTraceUrl"
                 @click="handleExportZpl"
               >
                 Xuất tệp máy in Zebra (.zpl)

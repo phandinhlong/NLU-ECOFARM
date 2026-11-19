@@ -1,10 +1,10 @@
 package jakarta.ecofarm_backend.common.dto.response;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 
-@Setter
+@Builder
 @Getter
+@NoArgsConstructor
 public class AuditError {
     String message;
     String batchIdHash;

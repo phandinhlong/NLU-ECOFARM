@@ -33,7 +33,10 @@ public enum ErrorCode {
     BATCH_NOT_ASSIGNED(2011, "You are not assigned to this batch"),
     VARIETY_NOT_FOUND(2012, "Variety not found"),
     INVALID_WORKER(2013, "Invalid worker"),
-    INVALID_STATUS_FILTER(2014, "Invalid batch status");
+    INVALID_STATUS_FILTER(2014, "Invalid batch status"),
+    QR_SIGNING_NOT_READY(2015, "Không thể ký tem QR: thiếu khoá ký, Merkle snapshot hoặc dữ liệu lô/tem không hợp lệ"),
+    QR_COUNT_MISMATCH(2016, "Số lượng tem QR không khớp số lượng trái của lô"),
+    RATE_LIMITED(429, "Too many requests");
 
     private final Integer code;
     private final String message;

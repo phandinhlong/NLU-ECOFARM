@@ -1,14 +1,12 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import jakarta.ecofarm_backend.common.dto.request.RecallRequest;
-import jakarta.ecofarm_backend.common.dto.response.AnchorStatus;
-import jakarta.ecofarm_backend.common.dto.response.PrivateChainStatus;
-import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
-import jakarta.ecofarm_backend.common.dto.response.PublicChainStatus;
-import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
+import jakarta.ecofarm_backend.common.dto.response.*;
+import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
@@ -17,7 +15,9 @@ import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainService;
+import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.RecallService;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationService;
@@ -26,8 +26,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import org.web3j.crypto.Hash;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +64,12 @@ public class BlockchainServiceImpl implements BlockchainService {
     @Inject
     private BlockchainConfig config;
 
+    @Inject
+    private CultivationEventService cultivationEventService;
+
+    @Inject
+    private MerkleTreeService merkleTreeService;
+
     @Override
     public List<Anchor> getAllAnchors() {
         return anchorService.findAll();
@@ -94,53 +102,76 @@ public class BlockchainServiceImpl implements BlockchainService {
 
     @Override
     public AnchorStatus getAnchorStatus(Long batchId) {
-        AnchorStatus status = new AnchorStatus();
-        status.setBatchId(batchId);
+        var anchorStatusBuilder = AnchorStatus.builder().batchId(batchId);
 
         MerkleSnapshot snapshot = snapshotService.findByBatchId(batchId);
         if (snapshot == null) {
-            status.setBatchStatus("DRAFT");
-            status.setPrivateChain(new PrivateChainStatus(false, null));
-            PublicChainStatus publicChain = new PublicChainStatus();
-            publicChain.setRequiredConfirmations(config.getRequiredConfirmations());
-            publicChain.setStatus("PENDING");
-            status.setPublicChain(publicChain);
-            status.setAttempts(0);
-            return status;
+            anchorStatusBuilder.batchStatus("DRAFT");
+            anchorStatusBuilder.privateChain(new PrivateChainStatus(false, null));
+            anchorStatusBuilder.publicChain(pendingPublicChain());
+            anchorStatusBuilder.attempts(0);
+            return anchorStatusBuilder.build();
         }
 
-        status.setSnapshot(new AnchorStatus.SnapshotInfo(
-                snapshot.getId(), snapshot.getMerkleRoot(), snapshot.getLeafCount()));
+        anchorStatusBuilder.snapshot(new SnapshotInfo(snapshot.getId(), snapshot.getMerkleRoot(), snapshot.getLeafCount()));
 
         List<Anchor> anchors = anchorService.findBySnapshotId(snapshot.getId());
         if (anchors.isEmpty()) {
-            status.setBatchStatus("ANCHORING");
-            status.setPrivateChain(new PrivateChainStatus(false, null));
-            PublicChainStatus publicChain = new PublicChainStatus();
-            publicChain.setRequiredConfirmations(config.getRequiredConfirmations());
-            publicChain.setStatus("PENDING");
-            status.setPublicChain(publicChain);
-            status.setAttempts(0);
-            return status;
+            anchorStatusBuilder.batchStatus("ANCHORING");
+            anchorStatusBuilder.privateChain(new PrivateChainStatus(false, null));
+            anchorStatusBuilder.publicChain(pendingPublicChain());
+            anchorStatusBuilder.attempts(0);
+            return anchorStatusBuilder.build();
         }
 
-        Anchor anchor = anchors.get(anchors.size() - 1);
-        String statusStr = anchor.getStatus() != null ? anchor.getStatus() : "CONFIRMED";
-        switch (statusStr) {
-            case "PENDING":
-            case "SUBMITTED":
-                status.setBatchStatus("ANCHORING");
-                break;
-            case "FAILED":
-                status.setBatchStatus("ANCHOR_FAILED");
-                break;
-            default:
-                status.setBatchStatus("ACTIVE");
-                break;
+        // Chọn anchor mới nhất CHO TỪNG chain thay vì dùng chung một anchor cuối.
+        // Legacy anchor (chainId=null) được coi là private (Besu).
+        Anchor privateAnchor = latestAnchor(anchors, false);
+        Anchor publicAnchor = latestAnchor(anchors, true);
+
+        String privateStatus = privateAnchor != null && privateAnchor.getStatus() != null
+                ? privateAnchor.getStatus() : null;
+        anchorStatusBuilder.privateChain(new PrivateChainStatus(
+                "CONFIRMED".equals(privateStatus),
+                privateAnchor != null ? privateAnchor.getTxHash() : null));
+
+        if (publicAnchor != null) {
+            String statusStr = publicAnchor.getStatus() != null ? publicAnchor.getStatus() : "CONFIRMED";
+            switch (statusStr) {
+                case "PENDING":
+                case "SUBMITTED":
+                    anchorStatusBuilder.batchStatus("ANCHORING");
+                    break;
+                case "FAILED":
+                    anchorStatusBuilder.batchStatus("ANCHOR_FAILED");
+                    break;
+                default:
+                    anchorStatusBuilder.batchStatus("ACTIVE");
+                    break;
+            }
+            anchorStatusBuilder.publicChain(toPublicChainStatus(publicAnchor, statusStr));
+        } else {
+            // Lô chưa công khai hoặc chưa neo public → vẫn báo ANCHORING / ACTIVE
+            // dựa trên chain private (chain luôn được neo trước).
+            anchorStatusBuilder.batchStatus("CONFIRMED".equals(privateStatus) ? "ACTIVE" : "ANCHORING");
+            anchorStatusBuilder.publicChain(pendingPublicChain());
         }
 
-        status.setPrivateChain(new PrivateChainStatus("CONFIRMED".equals(statusStr), anchor.getTxHash()));
+        anchorStatusBuilder.attempts(anchors.size());
+        anchorStatusBuilder.lastError(null);
+        anchorStatusBuilder.nextAttemptAt(null);
 
+        return anchorStatusBuilder.build();
+    }
+
+    private PublicChainStatus pendingPublicChain() {
+        PublicChainStatus publicChain = new PublicChainStatus();
+        publicChain.setRequiredConfirmations(config.getRequiredConfirmations());
+        publicChain.setStatus("PENDING");
+        return publicChain;
+    }
+
+    private PublicChainStatus toPublicChainStatus(Anchor anchor, String statusStr) {
         PublicChainStatus publicChain = new PublicChainStatus();
         publicChain.setId(anchor.getId());
         publicChain.setSnapshotId(anchor.getSnapshot() != null ? anchor.getSnapshot().getId() : null);
@@ -153,13 +184,17 @@ public class BlockchainServiceImpl implements BlockchainService {
         publicChain.setExplorerUrl(anchor.getExplorerUrl());
         publicChain.setAnchoredAt(anchor.getAnchoredAt());
         publicChain.setRequiredConfirmations(config.getRequiredConfirmations());
-        status.setPublicChain(publicChain);
+        return publicChain;
+    }
 
-        status.setAttempts(anchors.size());
-        status.setLastError(null);
-        status.setNextAttemptAt(null);
-
-        return status;
+    /** public=true chọn anchor Polygon, public=false chọn anchor Besu (hoặc legacy chainId=null). */
+    private Anchor latestAnchor(List<Anchor> anchors, boolean publicChain) {
+        return anchors.stream()
+                .filter(a -> publicChain
+                        ? BlockchainChainUtil.isPublicChain(a.getChainId(), config)
+                        : BlockchainChainUtil.isPrivateChain(a.getChainId(), config))
+                .max(Comparator.comparing(a -> a.getId() != null ? a.getId() : Long.MIN_VALUE))
+                .orElse(null);
     }
 
     @Override
@@ -179,40 +214,70 @@ public class BlockchainServiceImpl implements BlockchainService {
 
     @Override
     public Recall recallBatch(Long batchId, RecallRequest req, User currentUser) {
-        Recall recall = Recall.builder()
-                .batch(batchService.findById(batchId))
-                .reason(req.getReason())
-                .createdByUser(currentUser)
-                .build();
+        Recall recall = Recall.builder().batch(batchService.findById(batchId)).reason(req.getReason()).createdByUser(currentUser).build();
         recallService.persist(recall);
         return recall;
     }
 
     @Override
     public ProofBundle getProofBundle(Long batchId) {
-        MerkleSnapshot snapshot = snapshotService.findByBatchId(batchId);
-        ProofBundle bundle = new ProofBundle();
         Batch batch = batchService.findById(batchId);
+        String batchKey = batch != null && batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batchId);
+
+        ProofBundle bundle = new ProofBundle();
         bundle.setBatchCode(batch != null && batch.getBatchCode() != null ? batch.getBatchCode() : "BATCH-" + batchId);
-        bundle.setBatchIdHash("0x" + Long.toHexString(batchId));
+        bundle.setBatchIdHash(Hash.sha3String(batchKey));
         bundle.setHashAlgorithm("keccak256");
         bundle.setCanonicalization("RFC8785");
-        bundle.setSalt("0xfaceb00c");
+        bundle.setSalt(batch != null && batch.getSaltEnc() != null ? String.valueOf(batch.getSaltEnc()) : null);
 
-        if (snapshot != null) {
-            bundle.setMerkleRoot(snapshot.getMerkleRoot());
-        } else {
-            bundle.setMerkleRoot("0xdeadbeefcafe1234");
-        }
+        MerkleSnapshot snapshot = snapshotService.findByBatchId(batchId);
+        bundle.setMerkleRoot(snapshot != null ? snapshot.getMerkleRoot() : null);
 
-        bundle.setLeaves(new ArrayList<>());
-        bundle.setEvents(new ArrayList<>());
+        List<ProofLeaf> leaves = new ArrayList<>();
+        List<ProofEvent> events = new ArrayList<>();
         if (snapshot != null) {
+            List<CultivationEvent> cultivateEvents = cultivationEventService.findByBatchIdOrderBySeqAsc(batchId);
+            List<String> leafHashes = List.of();
+            if (cultivateEvents != null && !cultivateEvents.isEmpty()) {
+                try {
+                    leafHashes = merkleTreeService.buildTree(batch != null ? batch.getSaltEnc() : null, cultivateEvents).leafHashes();
+                } catch (IllegalArgumentException ignored) {
+                    // snapshot không có sự kiện hợp lệ → trả leaves rỗng thay vì root giả
+                }
+            }
+            for (int i = 0; i < leafHashes.size(); i++) {
+                CultivationEvent ev = i < cultivateEvents.size() ? cultivateEvents.get(i) : null;
+                leaves.add(ProofLeaf.builder()
+                        .seq(i + 1)
+                        .eventHash(ev != null ? ev.getEventHash() : null)
+                        .leaf(leafHashes.get(i))
+                        .build());
+            }
+            for (CultivationEvent ev : cultivateEvents != null ? cultivateEvents : List.<CultivationEvent>of()) {
+                EventData payload = new EventData(ev.getSeq(), ev.getEventType(), ev.getStatus(),
+                        ev.getRecordedAt() != null ? ev.getRecordedAt() : ev.getCreatedAt(),
+                        ev.getEventHash(), ev.getRecordedBy() != null ? ev.getRecordedBy().getId() : null);
+                events.add(ProofEvent.builder()
+                        .seq(ev.getSeq())
+                        .eventType(ev.getEventType())
+                        .payload(payload)
+                        .build());
+            }
+
             List<Anchor> anchors = anchorService.findBySnapshotId(snapshot.getId());
-            if (!anchors.isEmpty()) {
-                bundle.setAnchor(anchors.get(anchors.size() - 1));
+            if (anchors != null && !anchors.isEmpty()) {
+                // Ưu tiên anchor public đã xác nhận, rồi mới tới anchor private/newest.
+                Anchor best = anchors.stream()
+                        .max(Comparator.comparingInt((Anchor a) -> BlockchainChainUtil.isPublicChain(a.getChainId(), config) ? 100 : 0)
+                                .thenComparing(a -> "CONFIRMED".equals(a.getStatus()) ? 50 : 0)
+                                .thenComparing(a -> a.getId() != null ? a.getId() : Long.MIN_VALUE))
+                        .orElse(null);
+                bundle.setAnchor(best);
             }
         }
+        bundle.setLeaves(leaves);
+        bundle.setEvents(events);
         bundle.setGeneratedAt(System.currentTimeMillis());
         return bundle;
     }
@@ -227,21 +292,13 @@ public class BlockchainServiceImpl implements BlockchainService {
         polygonClient.connect();
         boolean connected = polygonClient.isConnected();
         long currentBlock = polygonClient.getCurrentBlockNumber();
-        return Map.of(
-                "connected", connected,
-                "chainId", 80002,
-                "currentBlockNumber", currentBlock
-        );
+        return Map.of("connected", connected, "chainId", config.getPublicChainId(), "currentBlockNumber", currentBlock);
     }
 
     @Override
     public Map<String, Object> getPolygonConfirmations(String txHash) throws Exception {
         int confirmations = polygonClient.getConfirmations(txHash);
-        return Map.of(
-                "txHash", txHash,
-                "confirmations", confirmations,
-                "explorerUrl", "https://amoy.polygonscan.com/tx/" + txHash
-        );
+        return Map.of("txHash", txHash, "confirmations", confirmations, "explorerUrl", config.publicTxUrl(txHash));
     }
 
     @Override

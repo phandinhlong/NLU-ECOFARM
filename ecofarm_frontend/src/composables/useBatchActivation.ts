@@ -19,6 +19,13 @@ export const useProofBundleQuery = (batchId: Ref<number>) =>
     queryFn: () => batchService.getProofBundle(batchId.value).then((r) => r.data),
   })
 
+export const useQrLabelQuery = (batchId: Ref<number>, enabled: () => boolean = () => true) =>
+  useQuery({
+    queryKey: ['qr-label', batchId],
+    queryFn: () => batchService.getQrLabel(batchId.value, 1),
+    enabled,
+  })
+
 export const usePublicTraceQuery = (code: Ref<string>) =>
   useQuery({
     queryKey: ['public-trace', code],

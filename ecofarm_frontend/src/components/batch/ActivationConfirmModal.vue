@@ -12,13 +12,14 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'confirm', payload: { unitCount: number }): void
+  (e: 'confirm', payload: { unitCount: number; publishPublic: boolean }): void
 }>()
 
 const unitCount = ref(props.defaultUnitCount || 2850)
+const publishPublic = ref(false)
 
 const onConfirm = () => {
-  emit('confirm', { unitCount: unitCount.value })
+  emit('confirm', { unitCount: unitCount.value, publishPublic: publishPublic.value })
 }
 </script>
 
@@ -75,6 +76,25 @@ const onConfirm = () => {
             />
           </div>
         </div>
+      </div>
+
+      <!-- Chọn mạng neo -->
+      <div class="p-3 bg-body-secondary rounded-3 border">
+        <div class="form-check mb-1">
+          <input
+            id="publishPublicInput"
+            v-model="publishPublic"
+            class="form-check-input"
+            type="checkbox"
+          />
+          <label class="form-check-label fw-semibold" for="publishPublicInput">
+            Công khai lô này lên Polygon
+          </label>
+        </div>
+        <p class="small text-body-secondary mb-0" style="line-height: 1.45;">
+          Bỏ trống: dữ liệu chỉ neo trên Besu private, người tiêu dùng xác thực qua hệ thống EcoFarm.
+          Chọn: neo thêm lên Polygon để bất kỳ ai cũng kiểm chứng được on-chain.
+        </p>
       </div>
 
       <!-- Error alert if any -->

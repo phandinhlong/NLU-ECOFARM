@@ -1,10 +1,12 @@
 package jakarta.ecofarm_backend.common.dto.response;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 
-@Setter
+@Builder
 @Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
 public class BatchInfo {
     String batchCode;
     String status;
@@ -16,8 +18,7 @@ public class BatchInfo {
     Long activatedAt;
     Boolean active;
     Boolean recalled;
-
-    public BatchInfo() {}
+    Boolean publishPublic;
 
     public BatchInfo(String batchCode, String status, String vName, String gCode, String gName, String sDate) {
         this.batchCode = batchCode;

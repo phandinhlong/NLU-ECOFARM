@@ -13,42 +13,70 @@ public class EnvConfig {
     private static final Map<String, String> ENV = new HashMap<>();
 
     static {
-        // 1. Ưu tiên đọc từ classpath (src/main/resources/.env trong file WAR)
-        boolean loaded = false;
+        // 1. Đọc .env mặc định đóng gói trong WAR (src/main/resources/.env)
         try (InputStream is = EnvConfig.class.getClassLoader().getResourceAsStream(".env")) {
             if (is != null) {
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
                     parseReader(reader);
-                    loaded = true;
                 }
             }
         } catch (Exception e) {
             System.err.println("EnvConfig: Không đọc được .env từ classpath: " + e.getMessage());
         }
 
-        // 2. Nếu không có trong classpath, tìm các đường dẫn trên ổ đĩa
-        if (!loaded) {
-            String[] candidatePaths = {
-                    "src/.env",
-                    ".env",
-                    "/home/vinh/Vinh/Coder/NLU-ECOFARM/ecofarm_backend/src/.env"
-            };
+        // 2. .env trên ổ đĩa ghi đè giá trị mặc định. Nhờ vậy file .env ở project
+        // root (chứa QR signing key, không commit) vẫn được dùng khi chạy dev,
+        // dù WAR đã có sẵn một .env khác trong classpath.
+        String[] candidatePaths = {
+                "src/.env",
+                ".env",
+                "/home/vinh/Vinh/Coder/NLU-ECOFARM/ecofarm_backend/src/.env"
+        };
 
-            for (String path : candidatePaths) {
-                File file = new File(path);
-                if (file.exists() && file.isFile()) {
-                    try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-                        parseReader(reader);
-                        loaded = true;
-                        break;
-                    } catch (Exception ignored) {
-                    }
+        for (String path : candidatePaths) {
+            File file = new File(path);
+            if (file.exists() && file.isFile()) {
+                try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+                    parseReader(reader);
+                    break;
+                } catch (Exception ignored) {
                 }
             }
         }
 
-        // 3. Nạp biến môi trường hệ thống (nếu có biến nào ghi đè)
+        // 2b. Khi chạy trong WildFly, thư mục làm việc là .../bin nên không thấy
+        // .env của project: chỉ định đường dẫn tuyệt đối qua ECOFARM_ENV_FILE.
+        String explicitPath = System.getProperty("ECOFARM_ENV_FILE");
+        if (explicitPath == null || explicitPath.isBlank()) {
+            explicitPath = System.getenv("ECOFARM_ENV_FILE");
+        }
+        if (explicitPath != null && !explicitPath.isBlank()) {
+            File explicitFile = new File(explicitPath);
+            if (explicitFile.isFile()) {
+                try (BufferedReader reader = new BufferedReader(new FileReader(explicitFile))) {
+                    parseReader(reader);
+                } catch (Exception e) {
+                    System.err.println("EnvConfig: Không đọc được " + explicitPath + ": " + e.getMessage());
+                }
+            }
+        }
+
+        // 3. Biến môi trường hệ thống (nếu có biến nào ghi đè)
         ENV.putAll(System.getenv());
+
+        // 4. System properties cho phép cấu hình khi chạy container/WildFly:
+        //    -DQR_SIGNING_PRIVATE_KEY_B64=...
+        for (String key : new String[]{
+                "QR_SIGNING_KID",
+                "QR_SIGNING_PRIVATE_KEY_B64",
+                "QR_SIGNING_PUBLIC_KEY_B64",
+                "QR_SIGNING_PUBLIC_KEYS"
+        }) {
+            String value = System.getProperty(key);
+            if (value != null && !value.isBlank()) {
+                ENV.put(key, value);
+            }
+        }
     }
 
     private static void parseReader(BufferedReader reader) throws Exception {

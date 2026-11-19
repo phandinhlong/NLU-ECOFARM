@@ -1,10 +1,11 @@
 package jakarta.ecofarm_backend.common.dto.response;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 
-@Setter
+@Builder
 @Getter
+@NoArgsConstructor
+@AllArgsConstructor
 public class BlockchainStatus {
     boolean anchored;
     String chainName;
@@ -17,8 +18,6 @@ public class BlockchainStatus {
     Integer chainId;
     String contractAddress;
     Long blockNumber;
-
-    public BlockchainStatus() {}
 
     public BlockchainStatus(boolean anchored, String chain, String mr, String tx, Long att, String exp) {
         this.anchored = anchored;

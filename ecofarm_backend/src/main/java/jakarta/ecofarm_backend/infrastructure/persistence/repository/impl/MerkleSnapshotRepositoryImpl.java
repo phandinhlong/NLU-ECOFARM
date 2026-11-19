@@ -49,5 +49,20 @@ public class MerkleSnapshotRepositoryImpl implements MerkleSnapshotRepository {
         List<MerkleSnapshot> results = q.getResultList();
         return results.isEmpty() ? null : results.get(0);
     }
+
+    @Override
+    public MerkleSnapshot findByBatchIdAndMerkleRoot(Long batchId, String merkleRoot) {
+        if (merkleRoot == null || merkleRoot.isBlank()) {
+            return null;
+        }
+        TypedQuery<MerkleSnapshot> q = em.createQuery(
+            "select s from MerkleSnapshot s where s.batch.id = :batchId "
+                    + "and lower(s.merkleRoot) = lower(:merkleRoot) order by s.id desc",
+            MerkleSnapshot.class);
+        q.setParameter("batchId", batchId);
+        q.setParameter("merkleRoot", merkleRoot);
+        List<MerkleSnapshot> results = q.getResultList();
+        return results.isEmpty() ? null : results.get(0);
+    }
     
 }

@@ -20,6 +20,10 @@ public class AnchorRepositoryImpl implements AnchorRepository {
         em.persist(anchor);
     }
 
+    public Anchor merge(Anchor anchor) {
+        return em.merge(anchor);
+    }
+
     public Anchor findById(Long id) {
         return em.find(Anchor.class, id);
     }

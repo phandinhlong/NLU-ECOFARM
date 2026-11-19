@@ -19,4 +19,10 @@ public class ActivateBatchRequest {
     private Integer unitCount;
 
     private Integer version;
+
+    /**
+     * true: neo thêm lên Polygon public để người tiêu dùng tự xác thực on-chain.
+     * false hoặc null: chỉ neo Besu private.
+     */
+    private Boolean publishPublic;
 }

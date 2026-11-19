@@ -36,6 +36,13 @@ public class Batch extends BaseEntity {
     @Column(name = "status")
     private String status;
 
+    /**
+     * true: neo cả Besu private và Polygon public.
+     * false: chỉ neo Besu private (mặc định).
+     */
+    @Column(name = "publish_public")
+    private boolean publishPublic;
+
     @Column(name = "sow_date")
     private LocalDate sowDate;
 

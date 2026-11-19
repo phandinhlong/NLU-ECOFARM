@@ -7,6 +7,8 @@ import type { ApiResponse } from './common'
 export interface ActivateBatchRequest {
   unitCount: number
   version?: number
+  /** true: neo thêm Polygon public; false/undefined: chỉ neo Besu private. */
+  publishPublic?: boolean
 }
 
 export interface PackageResponse {
@@ -127,6 +129,17 @@ export interface ExportQrParams {
   batchQrOnly?: boolean
 }
 
+export interface QrLabelPreview {
+  batchId: number
+  batchCode: string
+  packageId: number
+  serial: number
+  code: string
+  traceUrl: string
+  signed: boolean
+  signedAt?: number | null
+}
+
 export interface BatchInfo {
   batchCode?: string
   status?: string
@@ -138,6 +151,7 @@ export interface BatchInfo {
   activatedAt?: number
   active?: boolean
   recalled?: boolean
+  publishPublic?: boolean
 }
 
 export interface VarietyInfo {
