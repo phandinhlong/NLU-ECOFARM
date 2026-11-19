@@ -1,4 +1,4 @@
-package jakarta.ecofarm_backend.modules.ver.repository;
+package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
 import jakarta.ecofarm_backend.common.dto.response.CertificateInfo;
 import jakarta.ecofarm_backend.common.dto.response.EventData;
@@ -48,8 +48,17 @@ public class TraceData {
 
     private String merkleRoot;
     private Integer leafCount;
+    private Long snapshotId;
+
+    private String signingKid;
+    private String signedPayload;
+    private String signature;
+    private Long signedAt;
+    private String signatureAlg;
+
     private List<PublicChainStatus> anchors;
     private List<RecallInfo> recalls;
     private Boolean batchActive;
+    private Boolean publishPublic;
     private Boolean recalled;
 }

@@ -1,7 +1,8 @@
-package jakarta.ecofarm_backend.modules.packaging.service;
+package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.web3j.crypto.Hash;
 
@@ -12,12 +13,11 @@ import java.util.List;
  * Dựng cây Merkle từ danh sách sự kiện canh tác đã xác thực (FR-PCK-002).
  */
 @ApplicationScoped
-public class MerkleTreeService {
+public class MerkleTreeServiceImpl implements MerkleTreeService {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    public record MerkleResult(String merkleRoot, List<String> leafHashes, String leavesJson) {}
-
+    @Override
     public MerkleResult buildTree(Long saltEnc, List<CultivationEvent> events) {
         List<String> leafHashes = new ArrayList<>();
         String salt = saltEnc != null ? String.valueOf(saltEnc) : "0";

@@ -1,4 +1,4 @@
-package jakarta.ecofarm_backend.modules.ver.repository;
+package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

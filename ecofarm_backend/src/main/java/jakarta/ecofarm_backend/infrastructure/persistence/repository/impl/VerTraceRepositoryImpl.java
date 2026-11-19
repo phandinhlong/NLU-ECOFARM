@@ -1,10 +1,14 @@
-package jakarta.ecofarm_backend.modules.ver.repository;
+package jakarta.ecofarm_backend.infrastructure.persistence.repository.impl;
 
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.SnapshotData;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceData;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.VerTraceRepository;
 import jakarta.ecofarm_backend.common.dto.response.CertificateInfo;
 import jakarta.ecofarm_backend.common.dto.response.EventData;
 import jakarta.ecofarm_backend.common.dto.response.PublicChainStatus;
 import jakarta.ecofarm_backend.common.dto.response.QcMetricInfo;
 import jakarta.ecofarm_backend.common.dto.response.RecallInfo;
+import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
@@ -17,6 +21,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorRepos
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QrCodeRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.RecallRepository;
+import jakarta.ecofarm_backend.infrastructure.service.QrTokenCodec;
 import jakarta.ejb.Stateless;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
@@ -27,7 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 
 @Stateless
-public class VerTraceRepository {
+public class VerTraceRepositoryImpl implements VerTraceRepository {
 
     @PersistenceContext
     private EntityManager em;
@@ -44,29 +49,42 @@ public class VerTraceRepository {
     @Inject
     private AnchorRepository anchorRepository;
 
+    @Inject
+    private QrTokenCodec qrTokenCodec;
+
+    @Inject
+    private BlockchainConfig blockchainConfig;
+
+    @Override
     public TraceData load(String code) {
         QrCode qr = qrCodeRepository.findByCode(code);
         if (qr == null) {
             return null;
         }
 
-        TraceData data = new TraceData();
-        data.setCode(qr.getCode());
-        data.setSerial(qr.getSerial());
-        data.setQrStatus(qr.getStatus());
+        TraceData data = TraceData.builder()
+                .code(qr.getCode())
+                .serial(qr.getSerial())
+                .qrStatus(qr.getStatus())
+                .signingKid(qr.getSigningKid())
+                .signedPayload(qr.getSignedPayload())
+                .signature(qr.getSignature())
+                .signedAt(qr.getSignedAt())
+                .signatureAlg(qr.getSignatureAlg())
+                .build();
 
         PackageEntity pkg = qr.getPkg();
         if (pkg != null) {
             data.setPackageCode(pkg.getPackageCode());
             Batch batch = pkg.getBatch();
             if (batch != null) {
-                fillBatch(data, batch);
+                fillBatch(data, batch, qr);
             }
         }
         return data;
     }
 
-    private void fillBatch(TraceData data, Batch batch) {
+    private void fillBatch(TraceData data, Batch batch, QrCode qr) {
         data.setBatchId(batch.getId());
         data.setBatchCode(batch.getBatchCode());
         data.setBatchStatus(batch.getStatus());
@@ -75,6 +93,7 @@ public class VerTraceRepository {
         data.setActivatedAt(batch.getActivatedAt());
         data.setSaltEnc(batch.getSaltEnc());
         data.setBatchActive(batch.isActive());
+        data.setPublishPublic(batch.isPublishPublic());
 
         Greenhouse greenhouse = batch.getGreenhouse();
         if (greenhouse != null) {
@@ -99,12 +118,47 @@ public class VerTraceRepository {
         data.setRecalls(mapRecalls(recalls));
         data.setRecalled(recalls != null && !recalls.isEmpty());
 
-        SnapshotData snapshot = findLatestSnapshotByBatchId(batch.getId());
+        SnapshotData snapshot = findSnapshotForTrace(batch.getId(), qr);
         if (snapshot != null) {
             data.setMerkleRoot(snapshot.getMerkleRoot());
             data.setLeafCount(snapshot.getLeafCount());
+            data.setSnapshotId(snapshot.getId());
             data.setAnchors(mapAnchors(anchorRepository.findBySnapshotId(snapshot.getId())));
         }
+    }
+
+    /**
+     * Tem đã ký: ưu tiên snapshot đúng với root trong payload. Nếu không tìm
+     * thấy (tem cũ, snapshot bị xoá, hoặc root bị sửa) trả snapshot mới nhất để
+     * tầng facade phát hiện STALE/MISMATCH thay vì tự động xác thực sai.
+     */
+    private SnapshotData findSnapshotForTrace(Long batchId, QrCode qr) {
+        if (qr.getSignedPayload() != null && !qr.getSignedPayload().isBlank()) {
+            try {
+                String payloadRoot = qrTokenCodec.parse(qr.getSignedPayload()).rootHex();
+                SnapshotData matched = findSnapshotByBatchIdAndMerkleRoot(batchId, payloadRoot);
+                if (matched != null) {
+                    return matched;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Payload hỏng: facade sẽ trả SIGNATURE_INVALID.
+            }
+        }
+        return findLatestSnapshotByBatchId(batchId);
+    }
+
+    private SnapshotData findSnapshotByBatchIdAndMerkleRoot(Long batchId, String merkleRoot) {
+        return em.createQuery(
+                "select new jakarta.ecofarm_backend.infrastructure.persistence.repository.SnapshotData(s.id, s.merkleRoot, s.leafCount) "
+                        + "from MerkleSnapshot s where s.batch.id = :batchId "
+                        + "and lower(s.merkleRoot) = lower(:merkleRoot) order by s.id desc",
+                SnapshotData.class)
+                .setParameter("batchId", batchId)
+                .setParameter("merkleRoot", merkleRoot)
+                .setMaxResults(1)
+                .getResultStream()
+                .findFirst()
+                .orElse(null);
     }
 
     private List<EventData> mapTimeline(List<CultivationEvent> events) {
@@ -152,6 +206,9 @@ public class VerTraceRepository {
             status.setStatus(a.getStatus());
             status.setAnchoredAt(a.getAnchoredAt());
             status.setExplorerUrl(a.getExplorerUrl());
+            status.setRequiredConfirmations(blockchainConfig != null
+                    ? blockchainConfig.getRequiredConfirmations()
+                    : 0);
             result.add(status);
         }
         result.sort(Comparator.comparing(PublicChainStatus::getId,
@@ -182,7 +239,7 @@ public class VerTraceRepository {
 
     private SnapshotData findLatestSnapshotByBatchId(Long batchId) {
         return em.createQuery(
-                "select new jakarta.ecofarm_backend.modules.ver.repository.SnapshotData(s.id, s.merkleRoot, s.leafCount) "
+                "select new jakarta.ecofarm_backend.infrastructure.persistence.repository.SnapshotData(s.id, s.merkleRoot, s.leafCount) "
                         + "from MerkleSnapshot s where s.batch.id = :batchId order by s.id desc",
                 SnapshotData.class)
                 .setParameter("batchId", batchId)

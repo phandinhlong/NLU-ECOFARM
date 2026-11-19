@@ -1,4 +1,4 @@
-package jakarta.ecofarm_backend.modules.ver.rest;
+package jakarta.ecofarm_backend.modules.ver;
 
 import jakarta.ecofarm_backend.common.anotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.response.ProofBundleResponse;
