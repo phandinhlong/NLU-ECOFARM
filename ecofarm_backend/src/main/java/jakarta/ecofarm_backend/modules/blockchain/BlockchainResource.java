@@ -3,6 +3,7 @@ package jakarta.ecofarm_backend.modules.blockchain;
 import jakarta.ecofarm_backend.common.anotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.request.RecallRequest;
 import jakarta.ecofarm_backend.common.dto.response.AnchorStatus;
+import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
@@ -10,6 +11,8 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
 import jakarta.ecofarm_backend.modules.blockchain.facade.BlockchainFacade;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -20,7 +23,7 @@ import java.util.Map;
 
 @Path("/v1/block-chain")
 @Tag(name = "Blockchain", description = "Quản lý neo Blockchain, sổ cái và đối soát")
-@RequireRoles(value = {"ADMIN", "QUALITY_CONTROL", "FARMER"})
+@RequireRoles(value = {"ADMIN", "ENGINEER"})
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class BlockchainResource {
@@ -30,17 +33,20 @@ public class BlockchainResource {
 
     @GET
     @Path("/admin/anchors")
-    @Operation(summary = "Lấy danh sách tất cả các anchor", description = "Danh sách bản ghi neo sổ cái on-chain và private chain")
-    public List<Anchor> getAllAnchors() {
-        return this.blockchainFacade.getAllAnchors();
+    @Operation(summary = "Lấy danh sách anchor theo phân trang", description = "Danh sách bản ghi neo sổ cái on-chain và private chain có phân trang")
+    public PageResponse<Anchor> getAllAnchors(
+            @QueryParam("page") @DefaultValue("0") @PositiveOrZero int page,
+            @QueryParam("size") @DefaultValue("20") @Positive int size
+    ) {
+        return this.blockchainFacade.getAllAnchors(page, size);
     }
 
     @GET
     @Path("/admin/reconciliation")
     @Operation(summary = "Đối soát dữ liệu", description = "Đối soát Merkle root giữa cơ sở dữ liệu và on-chain")
     public Map<String, Object> getReconciliation(
-            @QueryParam("page") @DefaultValue("0") int page,
-            @QueryParam("size") @DefaultValue("20") int size,
+            @QueryParam("page") @DefaultValue("0") @PositiveOrZero int page,
+            @QueryParam("size") @DefaultValue("20") @Positive int size,
             @QueryParam("onlyMismatch") boolean onlyMismatch
     ) {
         return this.blockchainFacade.getReconciliation(page, size, onlyMismatch);
@@ -49,28 +55,28 @@ public class BlockchainResource {
     @GET
     @Path("/batches/{batchId}/anchor-status")
     @Operation(summary = "Trạng thái neo của lô hàng", description = "Kiểm tra tiến độ neo on-chain, số lượt thử và txHash")
-    public AnchorStatus getAnchorStatus(@PathParam("batchId") Long batchId) {
+    public AnchorStatus getAnchorStatus(@PathParam("batchId") @Positive Long batchId) {
         return this.blockchainFacade.getAnchorStatus(batchId);
     }
 
     @POST
     @Path("/admin/anchors/{anchorId}/retry")
     @Operation(summary = "Thử lại neo", description = "Đưa anchor FAILED về PENDING để thử lại")
-    public Anchor retryAnchor(@PathParam("anchorId") Long anchorId) {
+    public Anchor retryAnchor(@PathParam("anchorId") @Positive Long anchorId) {
         return this.blockchainFacade.retryAnchor(anchorId);
     }
 
     @POST
     @Path("/batches/{batchId}/recall")
     @Operation(summary = "Thu hồi lô hàng", description = "Ghi nhận sự kiện thu hồi lô hàng khẩn cấp")
-    public Recall recallBatch(@PathParam("batchId") Long batchId, @Valid RecallRequest req) {
+    public Recall recallBatch(@PathParam("batchId") @Positive Long batchId, @Valid RecallRequest req) {
         return this.blockchainFacade.recallBatch(batchId, req);
     }
 
     @GET
     @Path("/batches/{batchId}/proof-bundle")
     @Operation(summary = "Lấy gói chứng minh Merkle", description = "Cung cấp leaf, salt và Merkle proof cho lô hàng")
-    public ProofBundle getProofBundle(@PathParam("batchId") Long batchId) {
+    public ProofBundle getProofBundle(@PathParam("batchId") @Positive Long batchId) {
         return this.blockchainFacade.getProofBundle(batchId);
     }
 

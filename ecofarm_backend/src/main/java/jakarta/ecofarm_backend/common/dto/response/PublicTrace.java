@@ -8,9 +8,9 @@ import lombok.Setter;
 
 import java.util.List;
 
-@Builder
 @Setter
 @Getter
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class PublicTrace {
@@ -25,5 +25,4 @@ public class PublicTrace {
     AuthenticityInfo authenticity;
     RecallInfo recall;
     ScanInfo scanInfo;
-
 }

@@ -34,13 +34,8 @@ public class BatchServiceImpl implements BatchService {
     }
 
     @Override
-    public Batch merge(Batch batch) {
-        return this.batchRepository.merge(batch);
-    }
-
-    @Override
-    public void persist(Batch batch) {
-        this.batchRepository.persist(batch);
+    public Batch save(Batch batch) {
+        return this.batchRepository.save(batch);
     }
 
     @Override
@@ -96,5 +91,10 @@ public class BatchServiceImpl implements BatchService {
     @Override
     public void persistAssignment(BatchAssignment assignment) {
         this.batchRepository.persistAssignment(assignment);
+    }
+
+    @Override
+    public Boolean isOwnerBatch(Long batchId, Long userId) {
+        return this.batchRepository.isOwnerBatch(batchId, userId);
     }
 }

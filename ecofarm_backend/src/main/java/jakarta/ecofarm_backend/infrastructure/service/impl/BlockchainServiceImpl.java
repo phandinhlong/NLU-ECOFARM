@@ -1,6 +1,17 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import jakarta.ecofarm_backend.common.dto.request.RecallRequest;
+import jakarta.ecofarm_backend.common.dto.response.PageResponse;
+import jakarta.ecofarm_backend.common.dto.response.PrivateChainStatus;
+import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
+import jakarta.ecofarm_backend.common.dto.response.PublicChainStatus;
+import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
+import jakarta.ecofarm_backend.common.enums.AnchorEvent;
+import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
+import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.exception.ConflictException;
+import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.dto.response.*;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
@@ -33,6 +44,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @ApplicationScoped
 public class BlockchainServiceImpl implements BlockchainService {
@@ -71,21 +83,17 @@ public class BlockchainServiceImpl implements BlockchainService {
     private MerkleTreeService merkleTreeService;
 
     @Override
-    public List<Anchor> getAllAnchors() {
-        return anchorService.findAll();
+    public PageResponse<Anchor> getAllAnchors(int page, int size) {
+        return anchorService.findPage(page, size);
     }
 
     @Override
     public Map<String, Object> getReconciliation(int page, int size, boolean onlyMismatch) {
         List<ReconciliationItem> items = reconciliationService.reconcileAll();
         if (onlyMismatch) {
-            List<ReconciliationItem> mismatch = new ArrayList<>();
-            for (ReconciliationItem item : items) {
-                if (!"OK".equals(item.getResult())) {
-                    mismatch.add(item);
-                }
-            }
-            items = mismatch;
+            items = items.stream()
+                    .filter(item -> !"OK".equals(item.getResult()))
+                    .toList();
         }
         int total = items.size();
         int from = Math.min(page * size, total);
@@ -101,69 +109,84 @@ public class BlockchainServiceImpl implements BlockchainService {
     }
 
     @Override
-    public AnchorStatus getAnchorStatus(Long batchId) {
-        var anchorStatusBuilder = AnchorStatus.builder().batchId(batchId);
+    public jakarta.ecofarm_backend.common.dto.response.AnchorStatus getAnchorStatus(Long batchId) {
+        Optional<MerkleSnapshot> snapshotOpt = Optional.ofNullable(snapshotService.findByBatchId(batchId));
 
-        MerkleSnapshot snapshot = snapshotService.findByBatchId(batchId);
-        if (snapshot == null) {
-            anchorStatusBuilder.batchStatus("DRAFT");
-            anchorStatusBuilder.privateChain(new PrivateChainStatus(false, null));
-            anchorStatusBuilder.publicChain(pendingPublicChain());
-            anchorStatusBuilder.attempts(0);
-            return anchorStatusBuilder.build();
+        if (snapshotOpt.isEmpty()) {
+            return jakarta.ecofarm_backend.common.dto.response.AnchorStatus.builder()
+                    .batchId(batchId)
+                    .batchStatus(BatchStatus.DRAFT.name())
+                    .privateChain(PrivateChainStatus.builder().finalized(false).txHash(null).build())
+                    .publicChain(PublicChainStatus.builder()
+                            .requiredConfirmations(config.getRequiredConfirmations())
+                            .status(AnchorStatus.PENDING.name())
+                            .build())
+                    .attempts(0)
+                    .build();
         }
 
-        anchorStatusBuilder.snapshot(new SnapshotInfo(snapshot.getId(), snapshot.getMerkleRoot(), snapshot.getLeafCount()));
+        MerkleSnapshot snapshot = snapshotOpt.get();
+
+        jakarta.ecofarm_backend.common.dto.response.AnchorStatus.SnapshotInfo snapshotInfo =
+                jakarta.ecofarm_backend.common.dto.response.AnchorStatus.SnapshotInfo.builder()
+                        .id(snapshot.getId())
+                        .merkleRoot(snapshot.getMerkleRoot())
+                        .leafCount(snapshot.getLeafCount())
+                        .build();
 
         List<Anchor> anchors = anchorService.findBySnapshotId(snapshot.getId());
-        if (anchors.isEmpty()) {
-            anchorStatusBuilder.batchStatus("ANCHORING");
-            anchorStatusBuilder.privateChain(new PrivateChainStatus(false, null));
-            anchorStatusBuilder.publicChain(pendingPublicChain());
-            anchorStatusBuilder.attempts(0);
-            return anchorStatusBuilder.build();
+        Optional<Anchor> lastAnchorOpt = anchors.isEmpty()
+                ? Optional.empty()
+                : Optional.of(anchors.get(anchors.size() - 1));
+
+        if (lastAnchorOpt.isEmpty()) {
+            return jakarta.ecofarm_backend.common.dto.response.AnchorStatus.builder()
+                    .batchId(batchId)
+                    .snapshot(snapshotInfo)
+                    .batchStatus(BatchStatus.ANCHORING.name())
+                    .privateChain(PrivateChainStatus.builder().finalized(false).txHash(null).build())
+                    .publicChain(PublicChainStatus.builder()
+                            .requiredConfirmations(config.getRequiredConfirmations())
+                            .status(AnchorStatus.PENDING.name())
+                            .build())
+                    .attempts(0)
+                    .build();
         }
 
-        // Chọn anchor mới nhất CHO TỪNG chain thay vì dùng chung một anchor cuối.
-        // Legacy anchor (chainId=null) được coi là private (Besu).
-        Anchor privateAnchor = latestAnchor(anchors, false);
-        Anchor publicAnchor = latestAnchor(anchors, true);
+        Anchor anchor = lastAnchorOpt.get();
+        AnchorStatus anchorStatus = AnchorStatus.fromString(anchor.getStatus());
+        BatchStatus batchStatus = anchorStatus.toBatchStatus();
 
-        String privateStatus = privateAnchor != null && privateAnchor.getStatus() != null
-                ? privateAnchor.getStatus() : null;
-        anchorStatusBuilder.privateChain(new PrivateChainStatus(
-                "CONFIRMED".equals(privateStatus),
-                privateAnchor != null ? privateAnchor.getTxHash() : null));
+        PrivateChainStatus privateChain = PrivateChainStatus.builder()
+                .finalized(AnchorStatus.CONFIRMED == anchorStatus)
+                .txHash(anchor.getTxHash())
+                .build();
 
-        if (publicAnchor != null) {
-            String statusStr = publicAnchor.getStatus() != null ? publicAnchor.getStatus() : "CONFIRMED";
-            switch (statusStr) {
-                case "PENDING":
-                case "SUBMITTED":
-                    anchorStatusBuilder.batchStatus("ANCHORING");
-                    break;
-                case "FAILED":
-                    anchorStatusBuilder.batchStatus("ANCHOR_FAILED");
-                    break;
-                default:
-                    anchorStatusBuilder.batchStatus("ACTIVE");
-                    break;
-            }
-            anchorStatusBuilder.publicChain(toPublicChainStatus(publicAnchor, statusStr));
-        } else {
-            // Lô chưa công khai hoặc chưa neo public → vẫn báo ANCHORING / ACTIVE
-            // dựa trên chain private (chain luôn được neo trước).
-            anchorStatusBuilder.batchStatus("CONFIRMED".equals(privateStatus) ? "ACTIVE" : "ANCHORING");
-            anchorStatusBuilder.publicChain(pendingPublicChain());
-        }
+        PublicChainStatus publicChain = PublicChainStatus.builder()
+                .id(anchor.getId())
+                .snapshotId(Optional.ofNullable(anchor.getSnapshot()).map(s -> s.getId()).orElse(null))
+                .chainId(anchor.getChainId())
+                .contractAddress(anchor.getContractAddress())
+                .txHash(anchor.getTxHash())
+                .blockNumber(anchor.getBlockNumber())
+                .confirmations(anchor.getConfirmations())
+                .status(anchorStatus.name())
+                .explorerUrl(anchor.getExplorerUrl())
+                .anchoredAt(anchor.getAnchoredAt())
+                .requiredConfirmations(config.getRequiredConfirmations())
+                .build();
 
-        anchorStatusBuilder.attempts(anchors.size());
-        anchorStatusBuilder.lastError(null);
-        anchorStatusBuilder.nextAttemptAt(null);
-
-        return anchorStatusBuilder.build();
+        return jakarta.ecofarm_backend.common.dto.response.AnchorStatus.builder()
+                .batchId(batchId)
+                .batchStatus(batchStatus.name())
+                .snapshot(snapshotInfo)
+                .privateChain(privateChain)
+                .publicChain(publicChain)
+                .attempts(anchors.size())
+                .lastError(null)
+                .nextAttemptAt(null)
+                .build();
     }
-
     private PublicChainStatus pendingPublicChain() {
         PublicChainStatus publicChain = new PublicChainStatus();
         publicChain.setRequiredConfirmations(config.getRequiredConfirmations());
@@ -199,14 +222,15 @@ public class BlockchainServiceImpl implements BlockchainService {
 
     @Override
     public Anchor retryAnchor(Long anchorId) {
-        Anchor anchor = anchorService.findById(anchorId);
-        if (anchor == null) {
-            throw new WebApplicationException(Response.Status.NOT_FOUND);
+        Anchor anchor = Optional.ofNullable(anchorService.findById(anchorId))
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.ANCHOR_NOT_FOUND));
+
+        AnchorStatus current = AnchorStatus.fromString(anchor.getStatus());
+        if (!current.canFire(AnchorEvent.RETRY)) {
+            throw new ConflictException(ErrorCode.ANCHOR_NOT_RETRYABLE);
         }
-        if (!"FAILED".equals(anchor.getStatus())) {
-            throw new WebApplicationException(Response.Status.CONFLICT);
-        }
-        anchor.setStatus("PENDING");
+
+        anchor.setStatus(current.fire(AnchorEvent.RETRY).name());
         anchor.setAnchoredAt(System.currentTimeMillis());
         anchorService.persist(anchor);
         return anchor;
@@ -214,7 +238,14 @@ public class BlockchainServiceImpl implements BlockchainService {
 
     @Override
     public Recall recallBatch(Long batchId, RecallRequest req, User currentUser) {
-        Recall recall = Recall.builder().batch(batchService.findById(batchId)).reason(req.getReason()).createdByUser(currentUser).build();
+        Batch batch = Optional.ofNullable(batchService.findById(batchId))
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
+
+        Recall recall = Recall.builder()
+                .batch(batch)
+                .reason(req.getReason())
+                .createdByUser(currentUser)
+                .build();
         recallService.persist(recall);
         return recall;
     }
@@ -316,5 +347,35 @@ public class BlockchainServiceImpl implements BlockchainService {
         result.put("elapsedMs", elapsed);
         result.put("message", "processOutbox() executed manually");
         return result;
+    }
+
+    @Override
+    public Anchor anchorToPolygon(Long batchId) {
+        MerkleSnapshot snapshot = Optional.ofNullable(snapshotService.findByBatchId(batchId))
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.ANCHOR_NOT_FOUND));
+        Anchor anchor = Anchor.builder()
+                .chainId(config.getPublicChainId())
+                .status(AnchorStatus.PENDING.name())
+                .confirmations(0)
+                .build();
+        anchorService.persist(anchor);
+        try {
+            String txHash = polygonClient.sendTransaction(snapshot.getMerkleRoot());
+            AnchorStatus current = AnchorStatus.fromString(anchor.getStatus());
+            anchor.setStatus(current.fire(AnchorEvent.SUBMIT).name());
+            anchor.setTxHash(txHash);
+            anchor.setBlockNumber(polygonClient.getCurrentBlockNumber());
+            anchor.setExplorerUrl("https://amoy.polygonscan.com/tx/" + txHash);
+            anchor.setAnchoredAt(System.currentTimeMillis());
+            anchorService.persist(anchor);
+        } catch (Exception e) {
+            AnchorStatus current = AnchorStatus.fromString(anchor.getStatus());
+            if (current.canFire(AnchorEvent.FAIL)) {
+                anchor.setStatus(current.fire(AnchorEvent.FAIL).name());
+            }
+            anchorService.persist(anchor);
+            throw new RuntimeException("Không thể neo lên Polygon: " + e.getMessage(), e);
+        }
+        return anchor;
     }
 }

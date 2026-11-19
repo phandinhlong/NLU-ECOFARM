@@ -2,27 +2,31 @@ package jakarta.ecofarm_backend.modules.blockchain.facade;
 
 import jakarta.ecofarm_backend.common.dto.request.RecallRequest;
 import jakarta.ecofarm_backend.common.dto.response.AnchorStatus;
+import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 
 import java.util.List;
 import java.util.Map;
 
 public interface BlockchainFacade {
 
-    List<Anchor> getAllAnchors();
+    PageResponse<Anchor> getAllAnchors(@PositiveOrZero int page, @Positive int size);
 
     Map<String, Object> getReconciliation(int page, int size, boolean onlyMismatch);
 
-    AnchorStatus getAnchorStatus(Long batchId);
+    AnchorStatus getAnchorStatus(@Positive Long batchId);
 
-    Anchor retryAnchor(Long anchorId);
+    Anchor retryAnchor(@Positive Long anchorId);
 
-    Recall recallBatch(Long batchId, RecallRequest req);
+    Recall recallBatch(@Positive Long batchId, @Valid RecallRequest req);
 
-    ProofBundle getProofBundle(Long batchId);
+    ProofBundle getProofBundle(@Positive Long batchId);
 
     OutboxEvent createTestOutbox(String data);
 

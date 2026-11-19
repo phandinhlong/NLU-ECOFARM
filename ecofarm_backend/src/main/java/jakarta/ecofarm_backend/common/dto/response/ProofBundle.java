@@ -9,9 +9,9 @@ import lombok.Setter;
 
 import java.util.List;
 
-@Builder
 @Setter
 @Getter
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class ProofBundle {
@@ -26,5 +26,4 @@ public class ProofBundle {
     private List<ProofEvent> events;
     private Anchor anchor;
     private long generatedAt;
-
 }

@@ -5,28 +5,36 @@ import jakarta.ejb.Singleton;
 import jakarta.inject.Inject;
 
 import java.util.List;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Semaphore;
+import java.util.Objects;
 
+import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
 import jakarta.ecofarm_backend.common.dto.response.AuditError;
+import jakarta.ecofarm_backend.common.enums.AnchorEvent;
+import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
+import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService;
-import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
+import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
 import jakarta.ecofarm_backend.modules.blockchain.client.BlockchainClient;
 import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
 
 @Singleton
 public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringService {
@@ -50,13 +58,15 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
     private PolygonClient polygonClient;
 
     @Inject
+    private CultivationEventService cultivationEventService;
+
+    @Inject
     private MerkleSnapshotService merkleSnapshotService;
 
     @Inject
     private BatchRepository batchRepository;
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-
     private final Semaphore rateLimiter = new Semaphore(2);
 
     @Override
@@ -150,15 +160,20 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
 
     private void auditLogError(OutboxEvent event, String errorMsg) {
         try {
-            auditLogService.persist(buildAuditLog(
-                null,
-                "OUTBOX_PROCESS_ERROR",
-                "outboxEvents",
-                event.getId(),
-                new AuditError(errorMsg, event.getBatchIdHash(), event.getSeq()).toString(),
-                null
-            ));
-        } catch (Exception ex) { }
+            AuditError auditError = AuditError.builder()
+                    .message(errorMsg)
+                    .batchIdHash(event.getBatchIdHash())
+                    .seq(event.getSeq())
+                    .build();
+            auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .action("OUTBOX_PROCESS_ERROR")
+                .entity("outboxEvents")
+                .entityId(event.getId())
+                .detail(auditError.toString())
+                .build()));
+        } catch (Exception ex) {
+
+        }
     }
 
     private JsonNode parsePayload(String eventData) {
@@ -240,7 +255,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
     public void checkConfirmations() {
         try {
             int required = config.getRequiredConfirmations();
-            for (Anchor anchor : anchorService.findByStatus("SUBMITTED")) {
+            for (Anchor anchor : anchorService.findByStatus(AnchorStatus.SUBMITTED.name())) {
                 if (anchor.getTxHash() == null) continue;
                 try {
                     BlockchainClient client = selectClient(anchor.getChainId());

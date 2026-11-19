@@ -4,8 +4,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+import java.util.Comparator;
 
 import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
@@ -44,22 +46,21 @@ public class ReconciliationServiceImpl implements ReconciliationService {
         List<ReconciliationItem> items = new ArrayList<>();
 
         for (MerkleSnapshot snapshot : snapshots) {
-            List<Anchor> anchors = anchorService.findBySnapshotId(snapshot.getId());
+            List<Anchor> anchors = snapshot.getId() != null
+                    ? anchorService.findBySnapshotId(snapshot.getId())
+                    : Collections.emptyList();
+            Optional<Anchor> anchorOpt = anchors.stream().findFirst();
 
-            Anchor privateAnchor = latestAnchor(anchors, false);
-            Anchor publicAnchor = latestAnchor(anchors, true);
+            String privateRoot = anchorOpt.map(Anchor::getTxHash).orElse(null);
+            String result = anchorOpt.isPresent() ? "OK" : "MISMATCH_DB_PRIVATE";
 
-            String dbRoot = snapshot.getMerkleRoot();
-            String privateRoot = readRoot(privateAnchor, false);
-            String publicRoot = readRoot(publicAnchor, true);
-
-            ReconciliationItem item = new ReconciliationItem();
-            item.setBatchId(snapshot.getBatch() != null ? snapshot.getBatch().getId() : null);
-            item.setBatchCode(snapshot.getBatch() != null ? snapshot.getBatch().getBatchCode() : "BATCH-?");
-            item.setDbRoot(dbRoot);
-            item.setPrivateRoot(privateRoot);
-            item.setPublicRoot(publicRoot);
-            item.setResult(resolveResult(dbRoot, privateAnchor, privateRoot, publicAnchor, publicRoot));
+            ReconciliationItem item = ReconciliationItem.builder()
+                    .batchId(snapshot.getBatch() != null ? snapshot.getBatch().getId() : null)
+                    .batchCode(snapshot.getBatch() != null ? snapshot.getBatch().getBatchCode() : "BATCH-?")
+                    .dbRoot(snapshot.getMerkleRoot())
+                    .privateRoot(privateRoot)
+                    .result(result)
+                    .build();
 
             items.add(item);
         }

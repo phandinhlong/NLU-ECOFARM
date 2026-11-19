@@ -22,6 +22,8 @@ import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.SignatureStatus;
 import jakarta.ecofarm_backend.common.enums.VerifyResultStatus;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
+import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.VerificationStatus;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
@@ -67,6 +69,10 @@ public class TraceFacadeImpl implements TraceFacade {
     private static final Logger log = LogManager.getLogger(TraceFacadeImpl.class);
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    
+    private static final String RESULT_MATCH = "MATCH";
+    private static final String RESULT_MISMATCH = "MISMATCH";
+    private static final String RESULT_UNAVAILABLE = "UNAVAILABLE";
 
     private static final String GET_MERKLE_ROOT = "getMerkleRoot";
 
@@ -138,7 +144,12 @@ public class TraceFacadeImpl implements TraceFacade {
     @Override
     public ProofBundleResponse getProofBundle(String code) {
         TraceData data = requireTrace(code);
-        return ProofBundleResponse.builder().code(data.getCode()).trace(mapToResponse(data)).proof(mapProof(data)).verification(doVerify(code, data)).build();
+        return ProofBundleResponse.builder()
+                .code(data.getCode())
+                .trace(mapToResponse(data))
+                .proof(mapProof(data))
+                .verification(doVerify(code, data))
+                .build();
     }
 
     private TraceData requireTrace(String code) {
