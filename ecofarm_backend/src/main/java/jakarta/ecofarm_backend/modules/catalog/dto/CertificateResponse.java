@@ -1,6 +1,6 @@
 package jakarta.ecofarm_backend.modules.catalog.dto;
 
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Certificate;
+import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -11,7 +11,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CertificateResponse {
+    @Positive
     private Long id;
+    @Positive
     private Long greenhouseId;
     private String certType;
     private String certNo;
@@ -19,25 +21,11 @@ public class CertificateResponse {
     private String validTo;
     private String fileKey;
     private Boolean active;
+    @Positive
     private Long version;
+    @Positive
     private Long createdAt;
+    @Positive
     private Long updatedAt;
     private String downloadUrl;
-
-    public static CertificateResponse from(Certificate c) {
-        return CertificateResponse.builder()
-                .id(c.getId())
-                .greenhouseId(c.getGreenhouse() == null ? null : c.getGreenhouse().getId())
-                .certType(c.getCertType())
-                .certNo(c.getCertNo())
-                .validFrom(c.getValidFrom() == null ? null : c.getValidFrom().toString())
-                .validTo(c.getValidTo() == null ? null : c.getValidTo().toString())
-                .fileKey(c.getFileKey())
-                .active(c.isActive())
-                .version(c.getVersion())
-                .createdAt(c.getCreatedAt())
-                .updatedAt(c.getUpdatedAt())
-                .downloadUrl(null)
-                .build();
-    }
 }

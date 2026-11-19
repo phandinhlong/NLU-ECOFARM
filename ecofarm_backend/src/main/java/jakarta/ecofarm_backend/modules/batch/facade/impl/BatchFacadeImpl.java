@@ -1,6 +1,7 @@
 package jakarta.ecofarm_backend.modules.batch.facade.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
@@ -16,18 +17,28 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.BatchAssignment
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Greenhouse;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.AuditLogRepository;
+import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchService;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.GreenhouseRepository;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.VarietyRepository;
+import jakarta.ecofarm_backend.infrastructure.service.GreenhouseService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
+import jakarta.ecofarm_backend.infrastructure.service.VarietyService;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.dto.request.AssignWorkersRequest;
+import jakarta.ecofarm_backend.common.dto.request.CreateBatchRequest;
+import jakarta.ecofarm_backend.common.dto.request.HarvestBatchParam;
+import jakarta.ecofarm_backend.common.dto.request.HarvestRequest;
+import jakarta.ecofarm_backend.common.dto.request.RecordQcParam;
+import jakarta.ecofarm_backend.common.dto.request.RecordQcRequest;
+import jakarta.ecofarm_backend.common.dto.request.ReviewQcParam;
+import jakarta.ecofarm_backend.common.dto.request.ReviewQcRequest;
 import jakarta.ecofarm_backend.common.dto.response.BatchDetailResponse;
 import jakarta.ecofarm_backend.common.dto.response.BatchListItemResponse;
-import jakarta.ecofarm_backend.common.dto.request.CreateBatchRequest;
+import jakarta.ecofarm_backend.common.dto.response.HarvestResponse;
+import jakarta.ecofarm_backend.common.dto.response.QcResponse;
+import jakarta.ecofarm_backend.common.dto.request.UpdateBatchRequest;
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
+import jakarta.ecofarm_backend.infrastructure.service.QcService;
 import jakarta.ecofarm_backend.modules.batch.facade.BatchFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -58,22 +69,25 @@ public class BatchFacadeImpl implements BatchFacade {
     private BatchService batchService;
 
     @Inject
-    private GreenhouseRepository greenhouseRepository;
+    private GreenhouseService greenhouseService;
 
     @Inject
-    private VarietyRepository varietyRepository;
+    private VarietyService varietyService;
 
     @Inject
     private UserService userService;
 
     @Inject
-    private AuditLogRepository auditLogRepository;
+    private AuditLogService auditLogService;
 
     @Inject
     private CurrentUserUtil currentUser;
 
     @Inject
     private HttpServletRequest httpRequest;
+
+    @Inject
+    private QcService qcService;
 
     @Override
     public BaseResponse<CursorPageResponse<BatchListItemResponse>> findBatchesByCriteria(PageCriteria criteria) {
@@ -116,14 +130,14 @@ public class BatchFacadeImpl implements BatchFacade {
     public BaseResponse<BatchDetailResponse> createBatch(CreateBatchRequest request) {
         Long actorId = resolveActorId();
         String ipAddr = resolveClientIp();
-        User actor = requireEngineerOrAdmin(actorId);
+        User actor = requireEngineer(actorId);
 
-        Greenhouse greenhouse = greenhouseRepository.findById(request.getGreenhouseId());
+        Greenhouse greenhouse = greenhouseService.findById(request.getGreenhouseId());
         if (greenhouse == null) {
             throw new EntityNotFoundException(ErrorCode.GREENHOUSE_NOT_FOUND);
         }
 
-        Variety variety = varietyRepository.findById(request.getVarietyId());
+        Variety variety = varietyService.findById(request.getVarietyId());
         if (variety == null) {
             throw new EntityNotFoundException(ErrorCode.VARIETY_NOT_FOUND);
         }
@@ -144,12 +158,91 @@ public class BatchFacadeImpl implements BatchFacade {
                 .saltEnc(SECURE_RANDOM.nextLong())
                 .createdBy(actor)
                 .build();
-        batchService.persist(batch);
+        batchService.save(batch);
 
-        auditLogRepository.persist(buildAuditLog(actorId, "BATCH_CREATE", "batches", batch.getId(),
-                toJson(Map.of("batchCode", batch.getBatchCode(), "status", batch.getStatus())), ipAddr));
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_CREATE")
+                .entity("batches")
+                .entityId(batch.getId())
+                .detail(toJson(Map.of("batchCode", batch.getBatchCode(), "status", batch.getStatus())))
+                .ipAddr(ipAddr)
+                .build()));
 
         return BaseResponse.build(toDetail(batch));
+    }
+
+    @Override
+    @Transactional
+    public BaseResponse<BatchDetailResponse> updateBatch(Long batchId, UpdateBatchRequest request) {
+        Long actorId = resolveActorId();
+        String ipAddr = resolveClientIp();
+        requireEngineer(actorId);
+
+        Batch batch = batchService.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+        if (statusOf(batch).isLocked()) {
+            throw new ConflictException(ErrorCode.BATCH_LOCKED);
+        }
+        if (request.getVersion() != null && !request.getVersion().equals(batch.getVersion())) {
+            throw new ConflictException(ErrorCode.VERSION_CONFLICT);
+        }
+
+        LocalDate sowDate;
+        try {
+            sowDate = LocalDate.parse(request.getSowDate());
+        } catch (DateTimeParseException e) {
+            throw new ConflictException(ErrorCode.INVALID_DATE);
+        }
+
+        batch.setSowDate(sowDate);
+        Batch updated = batchService.save(batch);
+
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_UPDATE")
+                .entity("batches")
+                .entityId(batchId)
+                .detail(toJson(Map.of("sowDate", sowDate.toString())))
+                .ipAddr(ipAddr)
+                .build()));
+
+        return BaseResponse.build(toDetail(updated));
+    }
+
+    @Override
+    @Transactional
+    public BaseResponse<Boolean> deleteBatch(Long batchId) {
+        Long actorId = resolveActorId();
+        String ipAddr = resolveClientIp();
+        requireEngineer(actorId);
+
+        Batch batch = batchService.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+        if (statusOf(batch) != BatchStatus.DRAFT) {
+            throw new ConflictException(ErrorCode.BATCH_LOCKED);
+        }
+        if (batchService.countEvents(batchId) > 0 || !batchService.findAssignments(batchId).isEmpty()) {
+            throw new ConflictException(ErrorCode.CATALOG_DELETE_LOCKED);
+        }
+
+        batch.setActive(false);
+        batchService.save(batch);
+
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_DELETE")
+                .entity("batches")
+                .entityId(batchId)
+                .detail(toJson(Map.of("batchCode", batch.getBatchCode())))
+                .ipAddr(ipAddr)
+                .build()));
+
+        return BaseResponse.build(Boolean.TRUE);
     }
 
     @Override
@@ -183,7 +276,7 @@ public class BatchFacadeImpl implements BatchFacade {
     public BaseResponse<Boolean> addWorkers(Long batchId, AssignWorkersRequest request) {
         Long actorId = resolveActorId();
         String ipAddr = resolveClientIp();
-        requireEngineerOrAdmin(actorId);
+        requireEngineer(actorId);
 
         Batch batch = batchService.findById(batchId);
         if (batch == null) {
@@ -215,12 +308,18 @@ public class BatchFacadeImpl implements BatchFacade {
 
         List<Long> added = new ArrayList<>();
         for (User worker : toAdd) {
-            batchService.persistAssignment(BatchAssignment.builder().batch(batch).user(worker).build());
+            batchService.persistAssignment(BatchAssignment.builder().batch(batch).assignee(worker).assigner(requireActor(actorId)).build());
             added.add(worker.getId());
         }
 
-        auditLogRepository.persist(buildAuditLog(actorId, "BATCH_ADD_WORKERS", "batches", batchId,
-                toJson(Map.of("userIds", added)), ipAddr));
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_ADD_WORKERS")
+                .entity("batches")
+                .entityId(batchId)
+                .detail(toJson(Map.of("userIds", added)))
+                .ipAddr(ipAddr)
+                .build()));
 
         return BaseResponse.build(Boolean.TRUE);
     }
@@ -230,7 +329,7 @@ public class BatchFacadeImpl implements BatchFacade {
     public BaseResponse<Boolean> removeWorkers(Long batchId, AssignWorkersRequest request) {
         Long actorId = resolveActorId();
         String ipAddr = resolveClientIp();
-        requireEngineerOrAdmin(actorId);
+        requireEngineer(actorId);
 
         Batch batch = batchService.findById(batchId);
         if (batch == null) {
@@ -243,10 +342,57 @@ public class BatchFacadeImpl implements BatchFacade {
         List<Long> userIds = request.getUserIds() == null ? List.of() : request.getUserIds().stream().distinct().toList();
         batchService.removeAssignments(batchId, userIds);
 
-        auditLogRepository.persist(buildAuditLog(actorId, "BATCH_REMOVE_WORKERS", "batches", batchId,
-                toJson(Map.of("userIds", userIds)), ipAddr));
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_REMOVE_WORKERS")
+                .entity("batches")
+                .entityId(batchId)
+                .detail(toJson(Map.of("userIds", userIds)))
+                .ipAddr(ipAddr)
+                .build()));
 
         return BaseResponse.build(Boolean.TRUE);
+    }
+
+    @Override
+    @Transactional
+    public BaseResponse<QcResponse> recordQc(Long batchId, RecordQcRequest request) {
+        RecordQcParam param = RecordQcParam.builder()
+                .batchId(batchId)
+                .request(request)
+                .actorId(resolveActorId())
+                .clientIp(resolveClientIp())
+                .build();
+        return BaseResponse.build(qcService.recordQc(param));
+    }
+
+    @Override
+    @Transactional
+    public BaseResponse<QcResponse> reviewQc(Long batchId, ReviewQcRequest request) {
+        ReviewQcParam param = ReviewQcParam.builder()
+                .batchId(batchId)
+                .request(request)
+                .adminId(resolveActorId())
+                .clientIp(resolveClientIp())
+                .build();
+        return BaseResponse.build(qcService.reviewQc(param));
+    }
+
+    @Override
+    public BaseResponse<QcResponse> getLatestQc(Long batchId) {
+        return BaseResponse.build(qcService.getLatestQc(batchId));
+    }
+
+    @Override
+    @Transactional
+    public BaseResponse<HarvestResponse> harvestBatch(Long batchId, HarvestRequest request) {
+        HarvestBatchParam param = HarvestBatchParam.builder()
+                .batchId(batchId)
+                .request(request)
+                .actorId(resolveActorId())
+                .clientIp(resolveClientIp())
+                .build();
+        return BaseResponse.build(qcService.harvestBatch(param));
     }
 
     private BatchDetailResponse toDetail(Batch batch) {
@@ -254,7 +400,6 @@ public class BatchFacadeImpl implements BatchFacade {
         Variety variety = batch.getVariety();
         BatchStatus status = statusOf(batch);
         Long pollinationDate = batchService.findPollinationDate(batch.getId());
-        List<BatchAssignment> assignments = batchService.findAssignments(batch.getId());
 
         return BatchDetailResponse.builder()
                 .id(batch.getId())
@@ -273,9 +418,9 @@ public class BatchFacadeImpl implements BatchFacade {
                 .expectedHarvestDate(expectedHarvestDate(variety, pollinationDate))
                 .createdBy(batch.getCreatedBy() == null ? null : batch.getCreatedBy().getId())
                 .activatedAt(toLocalDateTime(batch.getActivatedAt()))
-                .workerCount((long) assignments.size())
+                .workerCount(batchService.countAssignmentsByBatchIds(List.of(batch.getId())).getOrDefault(batch.getId(), 0L))
                 .eventCount(batchService.countEvents(batch.getId()))
-                .assignedUsers(assignments.stream().map(BatchAssignment::getUser).map(this::toWorker).toList())
+                .assignedUsers(batchService.findAssignments(batch.getId()).stream().map(BatchAssignment::getAssignee).map(this::toWorker).toList())
                 .version(batch.getVersion())
                 .createdAt(toLocalDateTime(batch.getCreatedAt()))
                 .updatedAt(toLocalDateTime(batch.getUpdatedAt()))
@@ -339,9 +484,9 @@ public class BatchFacadeImpl implements BatchFacade {
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.USER_NOT_FOUND));
     }
 
-    private User requireEngineerOrAdmin(Long actorId) {
+    private User requireEngineer(Long actorId) {
         User actor = requireActor(actorId);
-        if (!hasRole(actor, RoleEnum.ENGINEER) && !hasRole(actor, RoleEnum.ADMIN)) {
+        if (!hasRole(actor, RoleEnum.ENGINEER)) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
         return actor;
@@ -404,14 +549,15 @@ public class BatchFacadeImpl implements BatchFacade {
                 .toString();
     }
 
-    private AuditLog buildAuditLog(Long actorId, String action, String entity, Long entityId, String detail, String ipAddr) {
+    private AuditLog buildAuditLog(AuditLogParam param) {
+        if (param == null) return null;
         return AuditLog.builder()
-                .actor(userService.findById(actorId).orElse(null))
-                .action(action)
-                .entity(entity)
-                .entityId(entityId)
-                .detail(detail)
-                .ipAddr(ipAddr)
+                .actor(param.getActorId() != null ? userService.findById(param.getActorId()).orElse(null) : null)
+                .action(param.getAction())
+                .entity(param.getEntity())
+                .entityId(param.getEntityId())
+                .detail(param.getDetail())
+                .ipAddr(param.getIpAddr())
                 .build();
     }
 

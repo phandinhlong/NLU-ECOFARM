@@ -16,9 +16,7 @@ public interface BatchRepository {
 
     Batch findByBatchCode(String batchCode);
 
-    Batch merge(Batch batch);
-
-    void persist(Batch batch);
+    Batch save(Batch batch);
 
     Boolean existsByBatchCode(String batchCode);
 
@@ -41,4 +39,6 @@ public interface BatchRepository {
     void removeAssignments(Long batchId, List<Long> userIds);
 
     void persistAssignment(BatchAssignment assignment);
+
+    Boolean isOwnerBatch(Long batchId, Long id);
 }

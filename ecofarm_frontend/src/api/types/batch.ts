@@ -272,11 +272,17 @@ export interface BatchCreateInput {
   sowDate: string
 }
 
+export interface BatchUpdateInput {
+  sowDate: string
+  version?: number
+}
+
 export interface BatchListParams {
   lastIndex?: number
   status?: BatchStatus
   greenhouseId?: number
   batchCode?: string
+  mine?: boolean
 }
 
 export interface CursorPageResponse<T> {
