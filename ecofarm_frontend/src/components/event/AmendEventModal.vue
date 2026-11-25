@@ -12,7 +12,8 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
 
-const toLocalInput = (iso: string | null | undefined) => {
+// occurredAt có thể là epoch ms (number) hoặc chuỗi ISO tuỳ nguồn dữ liệu.
+const toLocalInput = (iso: string | number | null | undefined) => {
   const d = iso ? new Date(iso) : new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`

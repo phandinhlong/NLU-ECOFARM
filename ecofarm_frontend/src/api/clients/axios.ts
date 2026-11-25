@@ -2,6 +2,7 @@ import axios from 'axios'
 import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 import type { ApiResponse } from '@/api/types/common'
 import { API_V1 } from '@/api/constants'
+import { clearSessionHint, hasSessionHint } from '@/utils/session'
 import router from '@/router/router.ts'
 
 type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean }
@@ -12,11 +13,49 @@ const isAuthUrl = (url?: string) =>
   url?.includes('/auths/login') || url?.includes('/auths/refresh-token')
 
 const redirectToLogin = () => {
+  // Phiên đã chết (refresh token thất bại) — bỏ dấu hiệu để lần sau vào /login
+  // không gọi /auths/profile nữa.
+  clearSessionHint()
   const currentPath = router.currentRoute.value.fullPath
   router.push({
     name: 'login',
     query: { redirect: currentPath !== '/login' ? currentPath : undefined },
   })
+}
+
+/**
+ * Backend trả lỗi validate dạng `{ details: { field: "message" }, isSuccess: false }`
+ * (không có `message`), nên nếu đưa nguyên object vào `new Error(...)` sẽ hiển thị
+ * "[object Object]". Hàm này trích ra chuỗi dễ đọc để hiển thị trên UI.
+ *
+ * Với lỗi nghiệp vụ (ví dụ kích hoạt lô trả 409) backend gửi kèm `errors[]` liệt kê
+ * việc cần làm; chỉ hiển thị `message` chung chung sẽ không giúp người dùng sửa được,
+ * nên nối thêm danh sách đó vào sau `message`.
+ */
+const extractErrorMessage = (data: unknown, fallback: string): string => {
+  if (typeof data === 'string' && data.trim()) return data
+  if (data && typeof data === 'object') {
+    const body = data as Record<string, unknown>
+    const detailList = Array.isArray(body.errors)
+      ? body.errors.map((item) => String(item)).filter((item) => item.trim())
+      : []
+    const summary =
+      (typeof body.message === 'string' && body.message.trim()) ||
+      (typeof body.detail === 'string' && body.detail.trim()) ||
+      ''
+
+    if (summary && detailList.length) return `${summary}: ${detailList.join('; ')}`
+    if (summary) return summary
+    if (detailList.length) return detailList.join('; ')
+    if (body.details && typeof body.details === 'object') {
+      const parts = Object.entries(body.details as Record<string, unknown>).map(
+        ([field, value]) => `${field}: ${String(value)}`,
+      )
+      if (parts.length) return parts.join('; ')
+    }
+    if (typeof body.error === 'string' && body.error.trim()) return body.error
+  }
+  return fallback
 }
 
 const applyInterceptors = (instance: AxiosInstance) => {
@@ -34,7 +73,7 @@ const applyInterceptors = (instance: AxiosInstance) => {
       const data = response.data as ApiResponse
 
       if (data.isSuccess === false) {
-        return Promise.reject(new Error(data.data || 'Request failed'))
+        return Promise.reject(new Error(extractErrorMessage(data, 'Request failed')))
       }
 
       return response
@@ -42,7 +81,14 @@ const applyInterceptors = (instance: AxiosInstance) => {
     async (error) => {
       const config = error.config as RetryConfig | undefined
       const isRefreshable =
-        error.response?.status === 401 && config && !config._retry && !isAuthUrl(config.url)
+        error.response?.status === 401 &&
+        config &&
+        !config._retry &&
+        !isAuthUrl(config.url) &&
+        // Sau khi đăng xuất, các request đang bay có thể trả 401. Không được
+        // gọi /auths/refresh-token lúc này vì refresh cookie đã bị xóa và
+        // backend sẽ ném lỗi 500 thay vì 401.
+        hasSessionHint()
 
       if (isRefreshable) {
         config._retry = true
@@ -62,11 +108,10 @@ const applyInterceptors = (instance: AxiosInstance) => {
         redirectToLogin()
       }
 
-      const message =
-        error.response?.data?.message ||
-        error.response?.data ||
-        error.message ||
-        'An unexpected error occurred'
+      const message = extractErrorMessage(
+        error.response?.data,
+        error.message || 'An unexpected error occurred',
+      )
 
       return Promise.reject(new Error(message))
     }

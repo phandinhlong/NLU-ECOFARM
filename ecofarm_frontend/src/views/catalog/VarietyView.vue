@@ -158,15 +158,16 @@ const brixVariant = (value: number | null): 'success' | 'warning' | 'muted' => {
         <SoftBadge variant="info" :label="`${items.length}${hasMore ? '+' : ''} giống`" />
       </div>
 
-      <BAlert v-if="error" variant="danger" class="mx-3 mt-3 mb-0">
-        Không tải được danh sách giống: {{ error }}
+      <BAlert v-if="error" variant="danger" class="mx-3 mt-3 mb-3 d-flex align-items-center justify-content-between gap-2">
+        <span>Không tải được danh sách giống: {{ error }}</span>
+        <BButton size="sm" variant="outline-danger" @click="load()">Thử lại</BButton>
       </BAlert>
 
       <div v-if="loading && items.length === 0" class="d-flex justify-content-center py-5">
         <BSpinner />
       </div>
 
-      <div v-else class="table-responsive">
+      <div v-else-if="!error" class="table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead>
             <tr>
@@ -182,7 +183,11 @@ const brixVariant = (value: number | null): 'success' | 'warning' | 'muted' => {
           <tbody>
             <tr v-if="items.length === 0">
               <td colspan="7" class="text-center text-body-secondary py-4">
-                Chưa có giống dưa nào
+                <template v-if="params.keyword">
+                  <p class="mb-2">Không tìm thấy giống dưa phù hợp</p>
+                  <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
+                </template>
+                <template v-else>Chưa có giống dưa nào</template>
               </td>
             </tr>
             <tr v-for="row in items" :key="row.id">

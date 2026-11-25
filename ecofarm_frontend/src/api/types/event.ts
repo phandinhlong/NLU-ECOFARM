@@ -27,8 +27,9 @@ export interface CultivationEvent {
   eventHash: string | null
   recordedById: number | null
   recordedByName: string | null
-  occurredAt: string | null
-  recordedAt: string | null
+  // Backend trả epoch mili-giây (int64) theo đặc tả API.
+  occurredAt: string | number | null
+  recordedAt: string | number | null
   clientEventId: string | null
   amendsEventId: number | null
   batchCode?: string | null

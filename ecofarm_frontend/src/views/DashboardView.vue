@@ -4,6 +4,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import { catalogService } from '@/api/services/catalog.service'
 import { useCertificateList } from '@/composables/useCertificates'
+
 import { CERT_TYPE_LABELS, type CertificateQuery, type Greenhouse } from '@/api/types/catalog'
 
 const greenhouseFilter = ref('')
@@ -29,8 +30,12 @@ const totalGreenhouses = ref(0)
 const totalVarieties = ref(0)
 const totalCertificates = ref(0)
 const totalExpiring = ref(0)
+const statsLoading = ref(false)
+const statsError = ref('')
 
 const loadStats = async () => {
+  statsLoading.value = true
+  statsError.value = ''
   const [gh, va, ce, ex] = await Promise.allSettled([
     catalogService.countGreenhouses({}),
     catalogService.countVarieties({}),
@@ -41,6 +46,15 @@ const loadStats = async () => {
   if (va.status === 'fulfilled') totalVarieties.value = va.value
   if (ce.status === 'fulfilled') totalCertificates.value = ce.value
   if (ex.status === 'fulfilled') totalExpiring.value = ex.value
+  if (
+    gh.status === 'rejected' &&
+    va.status === 'rejected' &&
+    ce.status === 'rejected' &&
+    ex.status === 'rejected'
+  ) {
+    statsError.value = 'Không tải được số liệu thống kê tổng quan.'
+  }
+  statsLoading.value = false
 }
 
 const refreshAll = () => {
@@ -81,10 +95,10 @@ const greenhouseLabel = (id: number | null): string => {
 }
 
 const statCards = computed(() => [
-  { label: 'Nhà màng', value: totalGreenhouses.value, hint: 'Đang hoạt động trong hệ thống' },
-  { label: 'Giống dưa', value: totalVarieties.value, hint: 'Mã giống đang quản lý' },
-  { label: 'Chứng nhận', value: totalCertificates.value, hint: 'VietGAP / GlobalGAP / Organic' },
-  { label: 'Sắp hết hạn', value: totalExpiring.value, hint: `${windowDays.value} ngày tới` },
+  { label: 'Nhà màng', value: totalGreenhouses.value, hint: 'Đang hoạt động trong hệ thống', icon: 'warehouse', color: 'text-success bg-success-subtle' },
+  { label: 'Giống dưa', value: totalVarieties.value, hint: 'Mã giống đang quản lý', icon: 'seedling', color: 'text-primary bg-primary-subtle' },
+  { label: 'Chứng nhận', value: totalCertificates.value, hint: 'VietGAP / GlobalGAP / Organic', icon: 'shield-halved', color: 'text-info bg-info-subtle' },
+  { label: 'Sắp hết hạn', value: totalExpiring.value, hint: `${windowDays.value} ngày tới`, icon: 'triangle-exclamation', color: 'text-warning bg-warning-subtle' },
 ])
 
 const applyFilter = () => {
@@ -106,12 +120,31 @@ const resetFilter = () => {
       </template>
     </PageHeader>
 
-    <div class="row g-3 mb-3">
+    <BAlert v-if="statsError" variant="warning" class="mb-3 d-flex align-items-center justify-content-between gap-2">
+      <span>{{ statsError }}</span>
+      <BButton size="sm" variant="outline-warning" @click="refreshAll">Thử lại</BButton>
+    </BAlert>
+
+    <div class="row g-3 mb-4">
       <div v-for="card in statCards" :key="card.label" class="col-12 col-sm-6 col-xl-3">
-        <div class="border rounded-3 bg-body p-3 h-100">
-          <p class="small text-uppercase fw-bold text-body-secondary mb-1">{{ card.label }}</p>
-          <p class="fs-3 fw-bold mb-1">{{ card.value }}</p>
-          <p class="small text-body-secondary mb-0">{{ card.hint }}</p>
+        <div class="card p-3 p-xl-4 h-100 d-flex flex-column justify-content-between">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="small text-uppercase fw-bold text-body-secondary">{{ card.label }}</span>
+            <span
+              class="d-flex align-items-center justify-content-center rounded-3 p-2"
+              :class="card.color"
+              style="width: 36px; height: 36px"
+            >
+              <FontAwesomeIcon :icon="card.icon" aria-hidden="true" />
+            </span>
+          </div>
+          <div>
+            <p v-if="statsLoading" class="placeholder-glow mb-1">
+              <span class="placeholder col-4 rounded fs-3">&nbsp;</span>
+            </p>
+            <p v-else class="fs-2 fw-bold text-body mb-1">{{ card.value }}</p>
+            <p class="small text-body-secondary mb-0">{{ card.hint }}</p>
+          </div>
         </div>
       </div>
     </div>

@@ -29,8 +29,9 @@ watch(keyword, (value) => {
 })
 
 const params = computed(() => ({ keyword: debouncedKeyword.value }))
+const isOpen = computed(() => props.modelValue)
 const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
-  useEngineerSearchQuery(params)
+  useEngineerSearchQuery(params, isOpen)
 
 const engineers = computed(() => data.value?.pages.flatMap((page) => page.content) ?? [])
 

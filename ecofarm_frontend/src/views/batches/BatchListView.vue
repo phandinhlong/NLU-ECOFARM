@@ -161,7 +161,7 @@ onMounted(() => {
           <BButton variant="outline-secondary" aria-label="Đặt lại" title="Đặt lại" @click="resetFilter">
             <FontAwesomeIcon icon="arrow-rotate-left" aria-hidden="true" />
           </BButton>
-          <BButton variant="outline-secondary" :aria-label="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'" title="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'" @click="showAdvanced = !showAdvanced">
+          <BButton variant="outline-secondary" :aria-label="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'" :title="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'" @click="showAdvanced = !showAdvanced">
             <FontAwesomeIcon icon="sliders" aria-hidden="true" />
           </BButton>
         </div>

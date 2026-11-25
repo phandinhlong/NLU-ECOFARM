@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import { batchService } from '@/api/services/batch.service'
+import type { Batch } from '@/api/types/batch'
 import {
   useAnchorStatusQuery,
   useProofBundleQuery,
@@ -20,9 +22,64 @@ import ActivationHistoryModal from '@/components/batch/ActivationHistoryModal.vu
 
 const route = useRoute()
 
-// Current Batch Id from route param or default to batch 1 (DL-NM01-141126)
+// Lô đang thao tác: lấy từ route param, query (?batchId=) hoặc mặc định lô 1.
 const batchId = ref<number>(
-  route.params.id ? Number(route.params.id) : 1,
+  route.params.id
+    ? Number(route.params.id)
+    : (route.query.batchId ? Number(route.query.batchId) : 1),
+)
+
+// Danh sách lô để đổi nhà màng / giống dưa ngay trên trang kích hoạt.
+const batchList = ref<Batch[]>([])
+const isLoadingBatches = ref(false)
+const selectedBatch = computed(
+  () => batchList.value.find((b) => b.id === batchId.value) ?? null,
+)
+
+const loadBatches = async () => {
+  isLoadingBatches.value = true
+  try {
+    const res = await batchService.listBatches({})
+    batchList.value = res?.content ?? []
+    // Đảm bảo lô hiện tại luôn có trong danh sách để hiển thị đúng nhà màng/giống.
+    if (!batchList.value.some((b) => b.id === batchId.value)) {
+      try {
+        const direct = await batchService.getBatch(batchId.value)
+        if (direct) batchList.value.unshift(direct)
+      } catch {
+        // Không có quyền hoặc lô không tồn tại: giữ nguyên danh sách hiện có.
+      }
+    }
+    // Không xác định được lô đang mở (ví dụ mặc định id=1 không tồn tại) thì
+    // chọn lô đầu tiên để trang không hiển thị dữ liệu của lô khác.
+    if (!batchList.value.some((b) => b.id === batchId.value) && batchList.value.length > 0) {
+      const first = batchList.value[0];
+      if (first) {
+        batchId.value = first.id;
+        if (first.status === 'ACTIVE') currentStep.value = 3;
+      }
+    }
+  } catch (err) {
+    console.error('Không tải được danh sách lô cho trang kích hoạt', err)
+  } finally {
+    isLoadingBatches.value = false
+  }
+}
+
+const selectBatch = (id: number) => {
+  if (!id || id === batchId.value) return
+  batchId.value = id
+  // Lô đã chốt dữ liệu thì mở thẳng bước in tem; còn lại bắt đầu từ bước kiểm tra.
+  const status = batchList.value.find((b) => b.id === id)?.status
+  currentStep.value = status === 'ACTIVE' ? 3 : 1
+}
+
+onMounted(loadBatches)
+watch(
+  () => route.params.id,
+  (newId) => {
+    if (newId) batchId.value = Number(newId)
+  },
 )
 
 // Real API queries
@@ -55,15 +112,26 @@ const errorToast = ref('')
 
 // Batch details dynamically derived from real API queries
 const batchCode = computed(() => {
-  return proofBundleData.value?.batchCode || `DL-NM01-141126`
+  // Ưu tiên lô đang chọn để đổi lô là đổi ngay mã/nhà màng/giống.
+  return selectedBatch.value?.batchCode || proofBundleData.value?.batchCode || ''
 })
 
 const greenhouseName = computed(() => {
-  return publicTraceData.value?.greenhouse?.name || publicTraceData.value?.batch?.greenhouseName || '—'
+  return (
+    publicTraceData.value?.greenhouse?.name ||
+    selectedBatch.value?.greenhouseName ||
+    publicTraceData.value?.batch?.greenhouseName ||
+    '—'
+  )
 })
 
 const varietyName = computed(() => {
-  return publicTraceData.value?.variety?.name || publicTraceData.value?.batch?.varietyName || '—'
+  return (
+    publicTraceData.value?.variety?.name ||
+    selectedBatch.value?.varietyName ||
+    publicTraceData.value?.batch?.varietyName ||
+    '—'
+  )
 })
 
 const unitCount = computed(() => {
@@ -71,12 +139,62 @@ const unitCount = computed(() => {
 })
 
 const brix = computed(() => publicTraceData.value?.metrics?.brix ?? 0)
-const harvestDate = computed(() => publicTraceData.value?.batch?.harvestDate || '—')
+const harvestDate = computed(
+  () => publicTraceData.value?.batch?.harvestDate || selectedBatch.value?.harvestDate || '—',
+)
 
 // Current batch status from real backend
 const currentStatus = computed(() => {
-  return anchorStatusData.value?.batchStatus || 'QC_PASSED'
+  return anchorStatusData.value?.batchStatus || selectedBatch.value?.status || 'QC_PASSED'
 })
+
+/**
+ * Điều kiện kích hoạt theo BR-PCK-01: lô phải đạt QC và **đã ghi nhận thu hoạch**
+ * (ghi nhận thu hoạch chuyển lô sang HARVESTED). Thiếu điều kiện thì backend trả
+ * 409 "Batch is not eligible for activation", nên chặn ngay trên UI kèm hướng dẫn
+ * thay vì để người dùng bấm rồi nhận lỗi.
+ *
+ * Lô đã ACTIVE/đang ANCHORING cũng không kích hoạt lại được — đó là thông báo
+ * "đã xong", không phải lỗi.
+ */
+const activationBlockReason = computed<string | null>(() => {
+  const status = currentStatus.value
+  if (status === 'ACTIVE') {
+    return 'Lô đã được kích hoạt và neo blockchain xong. Chuyển sang Bước 3 để in tem QR.'
+  }
+  if (status === 'ANCHORING') {
+    return 'Lô đang trong quá trình neo blockchain. Chờ đủ số xác nhận để lô chuyển ACTIVE rồi in tem.'
+  }
+  if (status === 'ANCHOR_FAILED') return null
+  if (status !== 'QC_PASSED' && status !== 'HARVESTED') {
+    return `Lô đang ở trạng thái ${status}. Cần đạt QC_PASSED trước khi kích hoạt.`
+  }
+  if (!selectedBatch.value) {
+    return 'Không tải được dữ liệu lô. Vui lòng tải lại trang.'
+  }
+  if (!selectedBatch.value.harvestDate) {
+    return 'Lô đã đạt QC nhưng CHƯA ghi nhận thu hoạch (không có harvest_date).'
+  }
+  return null
+})
+
+/** Gợi ý trạng thái sẵn sàng ngay trong dropdown để khỏi chọn từng lô. */
+const batchActivationHint = (b: Batch): string => {
+  if (b.status !== 'QC_PASSED' && b.status !== 'HARVESTED') return ''
+  return b.harvestDate ? ' ✓ sẵn sàng neo' : ' • chưa thu hoạch'
+}
+
+/** Lô đã chốt dữ liệu: hiển thị thông báo trung tính thay vì cảnh báo. */
+const isAlreadyAnchored = computed(
+  () => currentStatus.value === 'ACTIVE' || currentStatus.value === 'ANCHORING',
+)
+
+/** Lô QC xong nhưng thiếu thu hoạch: dẫn thẳng sang trang ghi nhận. */
+const canGoHarvest = computed(
+  () =>
+    (currentStatus.value === 'QC_PASSED' || currentStatus.value === 'HARVESTED') &&
+    Boolean(activationBlockReason.value),
+)
 
 // URL tem QR do backend ký sẵn: /t/{code 24 ký tự}?p=...&s=...
 // Web tuyệt đối không tự ghép /t/{batchCode} vì app Flutter sẽ từ chối.
@@ -237,6 +355,14 @@ const handleConfirmActivation = ({
   unitCount: number
   publishPublic: boolean
 }) => {
+  if (activationBlockReason.value) {
+    showConfirmModal.value = false
+    errorToast.value = activationBlockReason.value
+    setTimeout(() => {
+      errorToast.value = ''
+    }, 6000)
+    return
+  }
   activateBatch(
     {
       batchId: batchId.value,
@@ -394,9 +520,31 @@ const printSingleSticker = () => {
   }, 200)
 }
 
-// In duy nhất 1 tem QR cho cả lô dưa
-const handlePrintSingleQr = () => {
-  printSingleSticker()
+// In toàn bộ tem QR của lô: backend sinh đủ 1 tem/trái và trả file PDF nhiều tem.
+const handlePrintAllQr = () => {
+  exportQr(
+    {
+      batchId: batchId.value,
+      params: {
+        format: 'pdf',
+      },
+    },
+    {
+      onSuccess: (blob) => {
+        printBlobPdf(blob)
+        successToast.value = `Đã tạo ${unitCount.value} tem QR (1 tem/trái) và mở hộp thoại in.`
+        setTimeout(() => {
+          successToast.value = ''
+        }, 4000)
+      },
+      onError: (err: any) => {
+        errorToast.value = err?.message || 'Không xuất được tem QR. Vui lòng thử lại.'
+        setTimeout(() => {
+          errorToast.value = ''
+        }, 6000)
+      },
+    },
+  )
 }
 
 const handleExportZpl = () => {
@@ -405,21 +553,21 @@ const handleExportZpl = () => {
       batchId: batchId.value,
       params: {
         format: 'zpl',
-        fromSerial: 1,
-        toSerial: 1,
-        batchQrOnly: true,
       },
     },
     {
       onSuccess: (blob) => {
         downloadFile(blob, `batch-${batchCode.value}-qr.zpl`)
-        successToast.value = 'Đã xuất file ZPL máy in Zebra thành công!'
+        successToast.value = `Đã xuất ${unitCount.value} tem QR (1 tem/trái) cho máy in Zebra!`
         setTimeout(() => {
           successToast.value = ''
         }, 3000)
       },
-      onError: () => {
-        successToast.value = 'Đang xuất mẫu ZPL...'
+      onError: (err: any) => {
+        errorToast.value = err?.message || 'Không xuất được file ZPL. Vui lòng thử lại.'
+        setTimeout(() => {
+          errorToast.value = ''
+        }, 6000)
       },
     },
   )
@@ -480,8 +628,52 @@ const downloadFile = (blob: Blob, filename: string) => {
       {{ errorToast }}
     </BAlert>
 
+    <!-- Chặn sớm khi lô chưa đủ điều kiện kích hoạt (BR-PCK-01) -->
+    <BAlert
+      v-if="activationBlockReason"
+      :variant="isAlreadyAnchored ? 'info' : 'warning'"
+      class="mb-3 py-2 px-3 small"
+    >
+      <span class="fw-semibold">
+        {{ isAlreadyAnchored ? 'Lô ' + batchCode + ':' : 'Chưa thể kích hoạt lô ' + batchCode + ':' }}
+      </span>
+      {{ activationBlockReason }}
+      <router-link
+        v-if="canGoHarvest"
+        :to="{ name: 'batch-qc', params: { id: batchId } }"
+        class="ms-1 fw-semibold"
+      >
+        Mở trang ghi nhận thu hoạch →
+      </router-link>
+    </BAlert>
+
     <!-- Metadata bar của lô dưa -->
     <section class="border rounded-3 bg-body p-3 mb-3">
+      <!-- Chọn lô: đổi lô là đổi luôn nhà màng + giống dưa -->
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2 pb-2 border-bottom">
+        <label for="activationBatchSelect" class="small fw-semibold text-body-secondary mb-0">
+          Chọn lô canh tác:
+        </label>
+        <select
+          id="activationBatchSelect"
+          class="form-select form-select-sm"
+          style="min-width: 340px; max-width: 100%"
+          :value="batchId"
+          :disabled="isLoadingBatches"
+          @change="selectBatch(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-if="isLoadingBatches" :value="batchId">Đang tải danh sách lô...</option>
+          <option v-else-if="batchList.length === 0" :value="batchId">Không có lô nào</option>
+          <option v-for="b in batchList" :key="b.id" :value="b.id">
+            {{ b.batchCode }} — {{ b.varietyName }} ({{ b.greenhouseName }}) [{{ b.status }}]{{ batchActivationHint(b) }}
+          </option>
+        </select>
+        <span v-if="selectedBatch" class="small text-body-secondary">
+          Nhà màng: <strong class="text-body">{{ selectedBatch.greenhouseName }}</strong>
+          <span class="text-body-tertiary">·</span>
+          Giống: <strong class="text-body">{{ selectedBatch.varietyName }}</strong>
+        </span>
+      </div>
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
           <span class="small fw-semibold text-body-secondary">Mã lô:</span>
@@ -648,7 +840,13 @@ const downloadFile = (blob: Blob, filename: string) => {
 
       <!-- Card Footer -->
       <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 pt-3 border-top">
-        <span class="small text-success fw-medium">
+        <span v-if="activationBlockReason && !isAlreadyAnchored" class="small text-warning-emphasis fw-medium">
+          ! Chưa đủ điều kiện kích hoạt — xem cảnh báo phía trên
+        </span>
+        <span v-else-if="activationBlockReason" class="small text-primary fw-medium">
+          Lô đã chốt dữ liệu — chuyển sang Bước 3 để in tem QR
+        </span>
+        <span v-else class="small text-success fw-medium">
           ✓ Tất cả dữ liệu đáp ứng yêu cầu kích hoạt
         </span>
 
@@ -725,6 +923,8 @@ const downloadFile = (blob: Blob, filename: string) => {
         <BButton
           variant="danger"
           class="fw-bold"
+          :disabled="Boolean(activationBlockReason)"
+          :title="activationBlockReason || ''"
           @click="showConfirmModal = true"
         >
           Khóa dữ liệu lô & Neo Blockchain
@@ -756,14 +956,14 @@ const downloadFile = (blob: Blob, filename: string) => {
       </div>
 
       <p class="small text-body-secondary mb-3">
-        Xuất và in 01 tem QR đại diện dùng chung cho cả lô dưa <strong>{{ batchCode }}</strong> (quy mô {{ unitCount }} quả) theo chuẩn decal cuộn 50×30mm:
+        Xuất và in tem QR cho từng trái của lô <strong>{{ batchCode }}</strong> ({{ unitCount }} tem, 1 tem/trái) theo chuẩn decal cuộn 50×30mm:
       </p>
 
       <div class="row g-4 align-items-center mb-3">
         <!-- Cột trái: Xem trước tem dán quả -->
         <div class="col-lg-6 d-flex flex-column align-items-center">
           <div class="w-100 text-center mb-2 small text-body-secondary">
-            <span class="text-uppercase fw-semibold" style="font-size: 11px;">XEM TRƯỚC TEM CẢ LÔ (50X30MM):</span>
+            <span class="text-uppercase fw-semibold" style="font-size: 11px;">XEM TRƯỚC TEM (TEM ĐẦU TIÊN):</span>
           </div>
 
           <StickerPreview
@@ -802,7 +1002,7 @@ const downloadFile = (blob: Blob, filename: string) => {
             </div>
             <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
               <span class="small text-body-secondary">Mã QR in tem:</span>
-              <span class="small fw-semibold text-success">01 tem đại diện cả lô</span>
+              <span class="small fw-semibold text-success">{{ unitCount }} tem (1 tem/trái)</span>
             </div>
             <div class="d-flex justify-content-between align-items-center">
               <span class="small text-body-secondary">Máy in kết nối:</span>
@@ -813,17 +1013,26 @@ const downloadFile = (blob: Blob, filename: string) => {
             </div>
           </div>
 
-          <!-- Nút in duy nhất 1 tem QR -->
+          <!-- Nút in toàn bộ tem QR (1 tem/trái) -->
           <div class="d-flex flex-column gap-2">
             <BButton
               variant="primary"
               size="lg"
               class="w-100 fw-bold d-flex align-items-center justify-content-center gap-2"
               :disabled="isExporting || !batchTraceUrl"
-              @click="handlePrintSingleQr"
+              @click="handlePrintAllQr"
             >
               <BSpinner v-if="isExporting" small />
-              <span v-else>In 1 tem QR lô dưa</span>
+              <span v-else>In {{ unitCount }} tem QR (1 tem/trái)</span>
+            </BButton>
+
+            <BButton
+              variant="outline-primary"
+              class="w-100 fw-medium"
+              :disabled="!batchTraceUrl"
+              @click="printSingleSticker"
+            >
+              In 1 tem QR lô dưa
             </BButton>
 
             <div class="d-flex justify-content-between align-items-center pt-1">

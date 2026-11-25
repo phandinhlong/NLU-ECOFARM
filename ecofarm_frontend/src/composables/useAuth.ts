@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { authService } from '@/api/services'
 import { useUserStore } from '@/stores'
+import { homeFor } from '@/router/router'
+import { clearSessionHint, markSession } from '@/utils/session'
 import { useRoute, useRouter } from 'vue-router'
 import type { ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, ProfileResponse, RegisterRequest } from '@/api/types/auth'
 
@@ -13,12 +15,13 @@ export const useLoginMutation = () => {
     mutationFn: async (data: LoginRequest) => {
       await authService.login(data)
       const profile = await authService.getProfile()
+      markSession()
       userStore.setUser(profile.data.data)
       return profile.data.data
     },
-    onSuccess: () => {
+    onSuccess: (user) => {
       const redirect = route.query.redirect
-      router.push(typeof redirect === 'string' ? redirect : '/dashboard')
+      router.push(typeof redirect === 'string' ? redirect : { name: homeFor(user) })
     },
   })
 }
@@ -42,6 +45,7 @@ export const useLogoutMutation = () => {
   return useMutation({
     mutationFn: () => authService.logout(),
     onSuccess: () => {
+      clearSessionHint()
       userStore.clearUser()
       queryClient.clear()
       router.push('/login')

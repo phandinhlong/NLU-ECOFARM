@@ -10,21 +10,22 @@ const form = reactive<LoginRequest>({ email: '', password: '' })
 const errors = reactive({ email: '', password: '' })
 const showPassword = ref(false)
 
-const { mutate: login, isPending, isError, reset } = useLoginMutation()
-const errorMessage = 'Lỗi hệ thống'
+const { mutate: login, isPending, isError, error, reset } = useLoginMutation()
+const errorMessage = 'Email hoặc mật khẩu không đúng'
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/
 
 const validate = () => {
   errors.email = !form.email
       ? 'Vui lòng nhập email'
       : !emailRegex.test(form.email) ? 'Email không hợp lệ' : ''
-  errors.password = !form.password
-      ? 'Vui lòng nhập mật khẩu'
-      : !passwordRegex.test(form.password)
-        ? 'Mật khẩu phải có ít nhất 8 ký tự, 1 chữ hoa, 1 chữ thường và 1 số'
-        : ''
+  if (!form.password) {
+    errors.password = 'Vui lòng nhập mật khẩu'
+  } else if (form.password.length < 8) {
+    errors.password = 'Mật khẩu phải có ít nhất 8 ký tự'
+  } else {
+    errors.password = ''
+  }
   return !errors.email && !errors.password
 }
 
@@ -92,7 +93,7 @@ watch(form, () => {
         </button>
       </div>
       <p v-if="errors.password" class="small text-danger mt-2 mb-0">{{ errors.password }}</p>
-      <p v-if="isError" class="font-monospace small text-danger mt-2 mb-0">{{ errorMessage }}</p>
+      <p v-if="isError" class="font-monospace small text-danger mt-2 mb-0">{{ error?.message || errorMessage }}</p>
     </div>
 
     <div class="pt-1 text-end">

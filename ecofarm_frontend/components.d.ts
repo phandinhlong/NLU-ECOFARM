@@ -35,7 +35,7 @@ declare module 'vue' {
     RejectEventModal: typeof import('./src/components/event/RejectEventModal.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
-    Sidebar: typeof import('./src/components/common/Sidebar.vue')['default']
+    Sidebar: typeof import('./src/components/Layout/Sidebar.vue')['default']
     SoftBadge: typeof import('./src/components/common/SoftBadge.vue')['default']
     StickerPreview: typeof import('./src/components/batch/StickerPreview.vue')['default']
     TaskCompleteModal: typeof import('./src/components/batch/TaskCompleteModal.vue')['default']

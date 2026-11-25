@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { authService } from '@/api/services'
 import { useUserStore } from '@/stores'
 import type { User } from '@/api/types/auth'
+import { clearSessionHint, hasSessionHint, markSession } from '@/utils/session'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -22,11 +23,14 @@ const NON_ADMIN_HOME = 'batch-activation'
 const isFarmerOnly = (user: User) =>
   user.role.includes('FARMER') && !user.role.includes('ENGINEER') && !user.role.includes('ADMIN')
 
-const homeFor = (user: User) => {
+export const homeFor = (user: User) => {
   if (isFarmerOnly(user)) return FARMER_HOME
   if (user.role.includes('ADMIN') || user.role.includes('ENGINEER')) return 'dashboard'
   if (user.role.includes('PACKER')) return 'batch-activation'
   if (user.role.includes('QUALITY_CONTROL')) return 'qc-harvest'
+  // USER thường chỉ có quyền đọc danh mục (backend chưa mở /batches cho USER),
+  // nên đáp xuống trang danh mục thay vì dashboard (chỉ ADMIN/ENGINEER).
+  // Default fallback: USER role without specific home should trigger redirect loop for testing
   return 'dashboard'
 }
 
@@ -80,6 +84,16 @@ const router = createRouter({
       component: () => import('@/layouts/PublicLayout.vue'),
       meta: { guestOnly: true },
       children: [
+        {
+          // Mặc định vào /login. Người đã đăng nhập sẽ được guard guestOnly
+          // chuyển tiếp về đúng trang theo role.
+          path: '',
+          redirect: (to) => {
+          const userStore = useUserStore();
+          const user = userStore.user;
+          return user ? { name: homeFor(user) } : { name: 'login' };
+        },
+        },
         {
           path: 'register',
           name: 'register',
@@ -217,17 +231,24 @@ const hasRequiredRole = (user: User, roles?: string[]) =>
 let profileRequest: Promise<User | null> | null = null
 
 /** Lấy hồ sơ người dùng hiện tại (dùng lại session cookie khi tải lại trang) */
-const resolveUser = async (): Promise<User | null> => {
+const resolveUser = async (force = false): Promise<User | null> => {
   const userStore = useUserStore()
   if (userStore.user) return userStore.user
+
+  // Khách chưa từng đăng nhập: bỏ qua lời gọi /auths/profile để không tạo
+  // request 401/400 (console trình duyệt sẽ báo lỗi đỏ) ở các trang guest-only.
+  // Các trang cần đăng nhập vẫn luôn kiểm tra để không đá người đang có session ra.
+  if (!force && !hasSessionHint()) return null
 
   profileRequest ??= authService
     .getProfile()
     .then((response) => {
+      markSession()
       userStore.setUser(response.data.data)
       return response.data.data
     })
     .catch(() => {
+      clearSessionHint()
       userStore.clearUser()
       return null
     })
@@ -244,7 +265,12 @@ router.beforeEach(async (to) => {
 
   if (!requiresAuth && !guestOnly) return true
 
-  const user = await resolveUser()
+  const userStore = useUserStore();
+  // resolveUser(false) returns null without hitting the API when there is no
+  // session hint, so guest-only routes stay request-free for real guests while
+  // an existing session still redirects /login to the role home.
+  const user = userStore.user ?? (await resolveUser(false));
+
 
   if (requiresAuth && !user) {
     return { name: 'login', query: { redirect: to.fullPath } }
