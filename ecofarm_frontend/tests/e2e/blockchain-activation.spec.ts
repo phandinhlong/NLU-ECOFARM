@@ -235,7 +235,7 @@ test.describe('Kích hoạt lô & In tem — giao diện', () => {
 
     await page.getByRole('button', { name: 'Lịch sử kích hoạt' }).click()
     const historyDialog = page.getByRole('dialog')
-    await expect(historyDialog.getByText(/Lịch sử Kích hoạt/)).toBeVisible()
+    await expect(historyDialog.getByText(/Lịch sử kích hoạt/i)).toBeVisible()
     await historyDialog.getByRole('button', { name: /Đóng|Close/ }).first().click()
     await expect(historyDialog).toBeHidden()
 

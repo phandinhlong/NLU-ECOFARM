@@ -112,10 +112,16 @@ public class BlockchainServiceImpl implements BlockchainService {
     public jakarta.ecofarm_backend.common.dto.response.AnchorStatus getAnchorStatus(Long batchId) {
         Optional<MerkleSnapshot> snapshotOpt = Optional.ofNullable(snapshotService.findByBatchId(batchId));
 
+        // batchStatus phải phản ánh trạng thái thật của bảng batches để client polling
+        // biết khi nào lô ACTIVE. Suy từ anchor (toBatchStatus) luôn trả ANCHORING nên
+        // giao diện không bao giờ thoát khỏi trạng thái "đang neo".
+        Batch batch = batchService.findById(batchId);
+        String actualBatchStatus = batch != null && batch.getStatus() != null ? batch.getStatus() : null;
+
         if (snapshotOpt.isEmpty()) {
             return jakarta.ecofarm_backend.common.dto.response.AnchorStatus.builder()
                     .batchId(batchId)
-                    .batchStatus(BatchStatus.DRAFT.name())
+                    .batchStatus(actualBatchStatus != null ? actualBatchStatus : BatchStatus.DRAFT.name())
                     .privateChain(PrivateChainStatus.builder().finalized(false).txHash(null).build())
                     .publicChain(PublicChainStatus.builder()
                             .requiredConfirmations(config.getRequiredConfirmations())
@@ -135,15 +141,17 @@ public class BlockchainServiceImpl implements BlockchainService {
                         .build();
 
         List<Anchor> anchors = anchorService.findBySnapshotId(snapshot.getId());
-        Optional<Anchor> lastAnchorOpt = anchors.isEmpty()
-                ? Optional.empty()
-                : Optional.of(anchors.get(anchors.size() - 1));
 
-        if (lastAnchorOpt.isEmpty()) {
+        // Mỗi snapshot có thể có 2 anchor (Besu private + Polygon public). Phải tách
+        // riêng, nếu không txHash của chain này sẽ bị hiển thị cho chain kia.
+        Anchor privateAnchor = latestAnchor(anchors, false);
+        Anchor publicAnchor = latestAnchor(anchors, true);
+
+        if (privateAnchor == null && publicAnchor == null) {
             return jakarta.ecofarm_backend.common.dto.response.AnchorStatus.builder()
                     .batchId(batchId)
                     .snapshot(snapshotInfo)
-                    .batchStatus(BatchStatus.ANCHORING.name())
+                    .batchStatus(actualBatchStatus != null ? actualBatchStatus : BatchStatus.ANCHORING.name())
                     .privateChain(PrivateChainStatus.builder().finalized(false).txHash(null).build())
                     .publicChain(PublicChainStatus.builder()
                             .requiredConfirmations(config.getRequiredConfirmations())
@@ -153,32 +161,26 @@ public class BlockchainServiceImpl implements BlockchainService {
                     .build();
         }
 
-        Anchor anchor = lastAnchorOpt.get();
-        AnchorStatus anchorStatus = AnchorStatus.fromString(anchor.getStatus());
-        BatchStatus batchStatus = anchorStatus.toBatchStatus();
+        AnchorStatus publicStatus = publicAnchor != null
+                ? AnchorStatus.fromString(publicAnchor.getStatus())
+                : null;
+        AnchorStatus privateStatus = privateAnchor != null
+                ? AnchorStatus.fromString(privateAnchor.getStatus())
+                : null;
+        BatchStatus batchStatus = (publicStatus != null ? publicStatus : privateStatus).toBatchStatus();
 
         PrivateChainStatus privateChain = PrivateChainStatus.builder()
-                .finalized(AnchorStatus.CONFIRMED == anchorStatus)
-                .txHash(anchor.getTxHash())
+                .finalized(AnchorStatus.CONFIRMED == privateStatus)
+                .txHash(privateAnchor != null ? privateAnchor.getTxHash() : null)
                 .build();
 
-        PublicChainStatus publicChain = PublicChainStatus.builder()
-                .id(anchor.getId())
-                .snapshotId(Optional.ofNullable(anchor.getSnapshot()).map(s -> s.getId()).orElse(null))
-                .chainId(anchor.getChainId())
-                .contractAddress(anchor.getContractAddress())
-                .txHash(anchor.getTxHash())
-                .blockNumber(anchor.getBlockNumber())
-                .confirmations(anchor.getConfirmations())
-                .status(anchorStatus.name())
-                .explorerUrl(anchor.getExplorerUrl())
-                .anchoredAt(anchor.getAnchoredAt())
-                .requiredConfirmations(config.getRequiredConfirmations())
-                .build();
+        PublicChainStatus publicChain = publicAnchor != null
+                ? toPublicChainStatus(publicAnchor, publicStatus.name())
+                : pendingPublicChain();
 
         return jakarta.ecofarm_backend.common.dto.response.AnchorStatus.builder()
                 .batchId(batchId)
-                .batchStatus(batchStatus.name())
+                .batchStatus(actualBatchStatus != null ? actualBatchStatus : batchStatus.name())
                 .snapshot(snapshotInfo)
                 .privateChain(privateChain)
                 .publicChain(publicChain)
@@ -286,12 +288,14 @@ public class BlockchainServiceImpl implements BlockchainService {
                         .build());
             }
             for (CultivationEvent ev : cultivateEvents != null ? cultivateEvents : List.<CultivationEvent>of()) {
-                EventData payload = new EventData(ev.getSeq(), ev.getEventType(), ev.getStatus(),
+                String eventTypeName = ev.getEventType() != null ? ev.getEventType().name() : null;
+                String eventStatus = ev.getStatus() != null ? ev.getStatus().name() : null;
+                EventData payload = new EventData(ev.getSeq(), eventTypeName, eventStatus,
                         ev.getRecordedAt() != null ? ev.getRecordedAt() : ev.getCreatedAt(),
                         ev.getEventHash(), ev.getRecordedBy() != null ? ev.getRecordedBy().getId() : null);
                 events.add(ProofEvent.builder()
                         .seq(ev.getSeq())
-                        .eventType(ev.getEventType())
+                        .eventType(eventTypeName)
                         .payload(payload)
                         .build());
             }
@@ -319,11 +323,20 @@ public class BlockchainServiceImpl implements BlockchainService {
     }
 
     @Override
-    public Map<String, Object> getPolygonStatus() throws Exception {
-        polygonClient.connect();
-        boolean connected = polygonClient.isConnected();
-        long currentBlock = polygonClient.getCurrentBlockNumber();
-        return Map.of("connected", connected, "chainId", config.getPublicChainId(), "currentBlockNumber", currentBlock);
+    public Map<String, Object> getPolygonStatus() {
+        long chainId = config.getPublicChainId();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("connected", false);
+        out.put("chainId", chainId);
+        out.put("currentBlockNumber", null);
+        try {
+            polygonClient.connect();
+            out.put("connected", polygonClient.isConnected());
+            out.put("currentBlockNumber", polygonClient.getCurrentBlockNumber());
+        } catch (Exception e) {
+            out.put("error", e.getMessage());
+        }
+        return out;
     }
 
     @Override
