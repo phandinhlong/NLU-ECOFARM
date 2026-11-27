@@ -49,8 +49,6 @@ public class JwtServiceImpl implements JwtService {
             config.getOptionalValue("jwt.issuer", String.class).ifPresent(v -> this.issuer = v);
             config.getOptionalValue("jwt.access.expiration.minutes", Long.class).ifPresent(v -> this.accessMinutes = v);
             config.getOptionalValue("jwt.refresh.expiration.days", Long.class).ifPresent(v -> this.refreshDays = v);
-            config.getOptionalValue("mp.config.profile", String.class)
-                    .ifPresent(v -> this.prodProfile = v.toLowerCase().contains("prod"));
         } catch (Throwable ignored) {
             try (InputStream is = Thread.currentThread().getContextClassLoader().getResourceAsStream("META-INF/microprofile-config.properties")) {
                 if (is != null) {
@@ -69,6 +67,12 @@ public class JwtServiceImpl implements JwtService {
                 // ignore
             }
         }
+
+        String profile = System.getProperty("mp.config.profile");
+        if (profile == null) {
+            profile = System.getenv("MP_CONFIG_PROFILE");
+        }
+        prodProfile = profile != null && profile.toLowerCase().contains("prod");
 
         if (prodProfile && DEFAULT_SECRET.equals(secret)) {
             throw new IllegalStateException("jwt.secret must be overridden when the prod profile is active");
