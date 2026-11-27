@@ -20,20 +20,23 @@ export const useLoginMutation = () => {
       return profile.data.data
     },
     onSuccess: (user) => {
+      // Chỉ chấp nhận đường dẫn nội bộ — tránh lợi dụng ?redirect để đưa
+      // người dùng tới một trang ngoài sau khi đăng nhập.
       const redirect = route.query.redirect
-      router.push(typeof redirect === 'string' ? redirect : { name: homeFor(user) })
+      const safeRedirect =
+        typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+          ? redirect
+          : null
+      router.push(safeRedirect ?? { name: homeFor(user) })
     },
   })
 }
 
 export const useRegisterMutation = () => {
-  const router = useRouter()
-
   return useMutation({
     mutationFn: (data: RegisterRequest) => authService.register(data),
-    onSuccess: () => {
-      router.push('/login')
-    },
+    // Không tự điều hướng ở đây: RegisterForm cần hiển thị trạng thái
+    // "Đã gửi yêu cầu" trước khi người dùng quay lại trang đăng nhập.
   })
 }
 

@@ -80,55 +80,53 @@ defineExpose({ openCreate })
 
 <template>
   <div>
-    <div v-if="isLoading" class="d-flex justify-content-center py-4">
-      <BSpinner small />
+    <div v-if="isLoading" class="d-flex flex-column gap-2">
+      <div v-for="n in 2" :key="n" class="ef-skeleton" style="height: 52px" />
     </div>
 
     <BAlert v-else-if="isError" variant="danger" class="small mb-0">
       Không tải được công việc: {{ error?.message }}
     </BAlert>
 
-    <p v-else-if="tasks.length === 0" class="small text-body-secondary mb-0">Chưa có công việc nào</p>
+    <p v-else-if="tasks.length === 0" class="small text-body-secondary mb-0">
+      Chưa có công việc nào
+    </p>
 
-    <div v-else class="d-flex flex-column gap-2">
-      <div
-        v-for="task in tasks"
-        :key="task.id"
-        class="border rounded-3 p-2 p-md-3 d-flex flex-wrap gap-2 align-items-center justify-content-between"
-      >
-        <div class="d-flex flex-column gap-1">
-          <div class="d-flex flex-wrap gap-2 align-items-center">
-            <span class="fw-semibold">{{ typeLabel(task.taskType) }}</span>
+    <ul v-else class="ef-tasks">
+      <li v-for="task in tasks" :key="task.id" class="ef-tasks__item">
+        <div class="ef-tasks__main">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="ef-tasks__title">{{ typeLabel(task.taskType) }}</span>
             <SoftBadge :label="TASK_STATUS_LABELS[task.status]" :variant="TASK_STATUS_TONES[task.status]" />
           </div>
-          <span class="small text-body-secondary">
+          <span class="ef-tasks__meta">
             {{ task.workerName ?? 'Chưa phân công' }} · {{ formatTime(task.assignedAt) }}
           </span>
         </div>
         <div v-if="task.status === 'ASSIGNED'" class="d-flex gap-2">
-          <BButton v-if="isFarmer" size="sm" variant="success" @click="openComplete(task)">
+          <BButton v-if="isFarmer" size="sm" variant="primary" @click="openComplete(task)">
             Hoàn thành
           </BButton>
           <BButton
             v-if="isEngineer && !locked"
             size="sm"
-            variant="outline-danger"
+            variant="outline-secondary"
             :disabled="cancelPending"
             @click="cancelTask(task)"
           >
             Hủy
           </BButton>
         </div>
-      </div>
-    </div>
+      </li>
+    </ul>
 
-    <BAlert v-if="createError" variant="danger" class="small mt-2 mb-0">
+    <BAlert v-if="createError" variant="danger" class="small mt-3 mb-0">
       Giao việc thất bại: {{ createError?.message }}
     </BAlert>
-    <BAlert v-if="completeError" variant="danger" class="small mt-2 mb-0">
+    <BAlert v-if="completeError" variant="danger" class="small mt-3 mb-0">
       Hoàn thành thất bại: {{ completeError?.message }}
     </BAlert>
-    <BAlert v-if="cancelError" variant="danger" class="small mt-2 mb-0">
+    <BAlert v-if="cancelError" variant="danger" class="small mt-3 mb-0">
       Hủy thất bại: {{ cancelError?.message }}
     </BAlert>
 
@@ -148,3 +146,44 @@ defineExpose({ openCreate })
     />
   </div>
 </template>
+
+<style scoped>
+.ef-tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ef-tasks__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ef-tasks__item:last-child {
+  border-bottom: 0;
+}
+
+.ef-tasks__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ef-tasks__title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.ef-tasks__meta {
+  font-size: 0.75rem;
+  color: var(--ink-500);
+}
+</style>
+

@@ -26,6 +26,23 @@ export const useQrLabelQuery = (batchId: Ref<number>, enabled: () => boolean = (
     enabled,
   })
 
+export const useQrCodesQuery = (batchId: Ref<number>, enabled: () => boolean = () => true) =>
+  useQuery({
+    queryKey: ['qr-codes', batchId],
+    queryFn: () => batchService.listQrLabels(batchId.value),
+    enabled,
+  })
+
+export const useQrExportHistoryQuery = (
+  batchId: Ref<number>,
+  enabled: () => boolean = () => true,
+) =>
+  useQuery({
+    queryKey: ['qr-export-history', batchId],
+    queryFn: () => batchService.listQrExportHistory(batchId.value),
+    enabled,
+  })
+
 export const usePublicTraceQuery = (code: Ref<string>) =>
   useQuery({
     queryKey: ['public-trace', code],

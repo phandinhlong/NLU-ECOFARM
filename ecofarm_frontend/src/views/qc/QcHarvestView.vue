@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import PageHeader from '@/components/common/PageHeader.vue'
+import SoftBadge from '@/components/common/SoftBadge.vue'
 import { batchService } from '@/api/services/batch.service'
 import { attachmentService } from '@/api/services/attachment.service'
 import type { Batch } from '@/api/types/batch'
@@ -365,24 +367,18 @@ const selectBatch = (id: number) => {
 </script>
 
 <template>
-  <div class="qc-harvest-container">
-    <!-- Top Header -->
-    <div class="card p-3 p-lg-4 mb-4 bg-body border shadow-sm rounded-3">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-          <h1 class="h4 fw-bold text-body mb-1">Kiểm định chất lượng & Thu hoạch</h1>
-        </div>
-
-        <!-- Batch Selector -->
-        <div class="d-flex align-items-center gap-2">
-          <label for="batchSelect" class="small fw-semibold text-body-secondary text-nowrap mb-0">
-            Lô canh tác:
-          </label>
+  <div>
+    <PageHeader
+      title="Kiểm định chất lượng & Thu hoạch"
+      subtitle="Đo 5 mẫu quả, đối chiếu tiêu chuẩn VietGAP và chốt kết quả cho lô."
+    >
+      <template #actions>
+        <div class="ef-batch-picker">
+          <label class="ef-label" for="batchSelect">Lô canh tác</label>
           <select
             id="batchSelect"
             :value="selectedBatchId"
-            class="form-select form-select-sm"
-            style="min-width: 280px"
+            class="form-select"
             :disabled="isLoadingBatches"
             @change="(e) => selectBatch(Number((e.target as HTMLSelectElement).value))"
           >
@@ -393,105 +389,97 @@ const selectBatch = (id: number) => {
             </option>
           </select>
         </div>
-      </div>
+      </template>
+    </PageHeader>
 
-      <!-- Navigation Tabs: Chữ màu trắng, khi hover / active mới màu xanh -->
-      <div class="d-flex gap-2 mt-4 pt-3 border-top">
-        <button
-          type="button"
-          class="qc-nav-tab"
-          :class="{ active: activeTab === 'qc' }"
-          @click="activeTab = 'qc'"
-        >
-          1. Ghi nhận QC
-        </button>
-        <button
-          type="button"
-          class="qc-nav-tab"
-          :class="{ active: activeTab === 'harvest' }"
-          @click="activeTab = 'harvest'"
-        >
-          2. Thu hoạch
-        </button>
-      </div>
+    <div class="ef-tabs" aria-label="Bước kiểm định">
+      <button
+        type="button"
+        class="ef-tabs__btn"
+        :aria-pressed="activeTab === 'qc'"
+        :class="{ active: activeTab === 'qc' }"
+        @click="activeTab = 'qc'"
+      >
+        1. Ghi nhận QC
+      </button>
+      <button
+        type="button"
+        class="ef-tabs__btn"
+        :aria-pressed="activeTab === 'harvest'"
+        :class="{ active: activeTab === 'harvest' }"
+        @click="activeTab = 'harvest'"
+      >
+        2. Thu hoạch
+      </button>
     </div>
 
-    <!-- Alert if no batch selected -->
-    <div v-if="!selectedBatchId" class="alert alert-info py-2 px-3" role="alert">
-      <span>Vui lòng chọn lô canh tác từ danh sách phía trên để bắt đầu quy trình.</span>
+    <BAlert v-if="!selectedBatchId" :model-value="true" variant="info" class="mb-4">
+      <FontAwesomeIcon icon="circle-info" aria-hidden="true" />
+      <span>Vui lòng chọn lô canh tác để bắt đầu quy trình.</span>
+    </BAlert>
+
+    <div v-else-if="isLoadingQc" class="ef-stack">
+      <div class="ef-skeleton" style="height: 96px" />
+      <div class="ef-skeleton" style="height: 260px" />
     </div>
 
-    <!-- Loading State for QC -->
-    <div v-else-if="isLoadingQc" class="d-flex justify-content-center py-5">
-      <BSpinner variant="primary" />
-    </div>
-
-    <!-- TAB 1: GHI NHẬN QC -->
     <div v-else-if="activeTab === 'qc'">
-      <!-- QC Status Banner if exists -->
-      <div v-if="latestQc" class="card p-3 mb-4 border bg-body shadow-sm">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <div class="d-flex align-items-center gap-3">
-            <span
+      <section v-if="latestQc" class="ef-panel mb-4">
+        <div class="ef-panel__head">
+          <div>
+            <h2 class="ef-panel__title">Kết quả kiểm định gần nhất</h2>
+            <p class="ef-panel__sub">
+              Cập nhật lần cuối:
+              {{ latestQc.inspectedAt ? new Date(latestQc.inspectedAt).toLocaleString('vi-VN') : '—' }}
+            </p>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <SoftBadge
               v-if="latestQc.status === 'QC_PASSED'"
-              class="badge bg-success-subtle text-success fs-6 px-3 py-2 border border-success-subtle"
-            >
-              ĐÃ ĐẠT QC (QC_PASSED)
-            </span>
-            <span
+              variant="success"
+              label="Đã đạt kiểm định"
+            />
+            <SoftBadge
               v-else-if="latestQc.status === 'PENDING_REVIEW'"
-              class="badge bg-warning-subtle text-warning fs-6 px-3 py-2 border border-warning-subtle"
-            >
-              CHỜ ADMIN DUYỆT (PENDING_REVIEW)
-            </span>
-            <span
+              variant="warning"
+              label="Chờ quản trị viên duyệt"
+            />
+            <SoftBadge
               v-else-if="latestQc.status === 'FAILED'"
-              class="badge bg-danger-subtle text-danger fs-6 px-3 py-2 border border-danger-subtle"
-            >
-              CHƯA ĐẠT (FAILED)
-            </span>
-            <span
+              variant="danger"
+              label="Chưa đạt"
+            />
+            <SoftBadge
               v-else-if="latestQc.status === 'REJECTED'"
-              class="badge bg-danger text-white fs-6 px-3 py-2"
-            >
-              BỊ LOẠI (REJECTED)
-            </span>
-            <span v-else class="badge bg-secondary-subtle text-secondary fs-6 px-3 py-2">
-              {{ latestQc.status }}
-            </span>
-
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
-              Lần kiểm tra: #{{ latestQc.attemptNumber }}/3
-            </span>
-          </div>
-
-          <div class="small text-body-secondary">
-            Cập nhật lần cuối:
-            <span class="fw-semibold">{{
-              latestQc.inspectedAt ? new Date(latestQc.inspectedAt).toLocaleString('vi-VN') : '—'
-            }}</span>
+              variant="danger"
+              label="Bị loại"
+            />
+            <SoftBadge v-else variant="muted" :label="latestQc.status" />
+            <SoftBadge
+              variant="brand"
+              :label="`Lần kiểm tra #${latestQc.attemptNumber}/3`"
+              :dot="false"
+            />
           </div>
         </div>
 
-        <div v-if="latestQc.failureReason" class="text-danger small mt-2">
-          <strong>Lý do chưa đạt:</strong> {{ latestQc.failureReason }}
+        <div v-if="latestQc.failureReason" class="ef-panel__body py-3">
+          <p class="small mb-0">
+            <span class="fw-semibold text-danger">Lý do chưa đạt:</span>
+            {{ latestQc.failureReason }}
+          </p>
         </div>
 
-        <!-- Admin Review Form for PENDING_REVIEW -->
-        <div
-          v-if="latestQc.status === 'PENDING_REVIEW' && canReviewQc"
-          class="mt-3 pt-3 border-top bg-light-subtle p-3 rounded-2"
-        >
-          <h6 class="fw-bold text-primary mb-2">
-            Phê duyệt QC
-          </h6>
-          <p class="small text-body-secondary mb-3">
+        <div v-if="latestQc.status === 'PENDING_REVIEW' && canReviewQc" class="ef-panel__body border-top">
+          <h3 class="ef-panel__title mb-1">Phê duyệt QC</h3>
+          <p class="ef-panel__sub mb-3">
             Lô dưa thiếu sự kiện ghi nhận cách ly hoặc cần xác nhận thủ công từ Quản trị viên.
           </p>
 
-          <div class="row g-2 align-items-center">
-            <div class="col-auto">
-              <div class="btn-group" role="group">
+          <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-auto">
+              <span class="ef-label">Quyết định</span>
+              <div class="btn-group w-100" role="group" aria-label="Quyết định duyệt QC">
                 <input
                   id="decisionApprove"
                   v-model="adminDecision"
@@ -499,9 +487,7 @@ const selectBatch = (id: number) => {
                   class="btn-check"
                   value="APPROVED"
                 />
-                <label class="btn btn-sm btn-outline-success" for="decisionApprove">
-                  Duyệt đạt (APPROVED)
-                </label>
+                <label class="btn btn-sm btn-outline-success" for="decisionApprove">Duyệt đạt</label>
 
                 <input
                   id="decisionReject"
@@ -510,22 +496,22 @@ const selectBatch = (id: number) => {
                   class="btn-check"
                   value="REJECTED"
                 />
-                <label class="btn btn-sm btn-outline-danger" for="decisionReject">
-                  Từ chối (REJECTED)
-                </label>
+                <label class="btn btn-sm btn-outline-danger" for="decisionReject">Từ chối</label>
               </div>
             </div>
 
-            <div class="col">
+            <div class="col-12 col-md">
+              <label class="ef-label" for="adminNoteInput">Ghi chú</label>
               <input
+                id="adminNoteInput"
                 v-model="adminNote"
                 type="text"
                 class="form-control form-control-sm"
-                placeholder="Nhập lý do duyệt / ghi chú (bắt buộc, 3–1000 ký tự)..."
+                placeholder="Nhập lý do duyệt / ghi chú (3–1000 ký tự)..."
               />
             </div>
 
-            <div class="col-auto">
+            <div class="col-12 col-md-auto">
               <button
                 class="btn btn-sm btn-primary"
                 :disabled="reviewQcMutation.isPending.value || !adminNote.trim()"
@@ -535,170 +521,116 @@ const selectBatch = (id: number) => {
               </button>
             </div>
           </div>
-          <div v-if="adminReviewError" class="text-danger small mt-1">
-            {{ adminReviewError }}
-          </div>
+          <p v-if="adminReviewError" class="ef-error">{{ adminReviewError }}</p>
         </div>
-      </div>
+      </section>
 
-      <!-- Feedback alerts -->
-      <div v-if="submitSuccessMessage" class="alert alert-success alert-dismissible fade show" role="alert">
+      <BAlert v-if="submitSuccessMessage" :model-value="true" variant="success" class="alert-success mb-4" dismissible @close="submitSuccessMessage = ''">
         {{ submitSuccessMessage }}
-        <button type="button" class="btn-close" @click="submitSuccessMessage = ''"></button>
-      </div>
-
-      <div v-if="submitErrorMessage" class="alert alert-danger alert-dismissible fade show" role="alert">
+      </BAlert>
+      <BAlert v-if="submitErrorMessage" :model-value="true" variant="danger" class="alert-danger mb-4" dismissible @close="submitErrorMessage = ''">
         {{ submitErrorMessage }}
-        <button type="button" class="btn-close" @click="submitErrorMessage = ''"></button>
-      </div>
+      </BAlert>
 
-      <!-- 3 Top Stat Cards -->
-      <div class="row g-3 mb-4">
-        <!-- Stat 1: Brix -->
-        <div class="col-12 col-md-4">
-          <div class="card p-3 border bg-body shadow-sm h-100">
-            <div>
-              <span class="text-uppercase fw-bold text-body-secondary small" style="font-size: 0.72rem">
-                ĐỘ NGỌT TB (BRIX)
-              </span>
-              <div class="h3 fw-bold text-body mt-2 mb-1">
-                {{ avgBrix !== null ? avgBrix.toFixed(1) : '—' }}
-                <span class="fs-6 fw-normal text-body-secondary">°Bx</span>
-              </div>
-              <div class="small">
-                <span v-if="brixCriteriaPassed === true" class="text-success fw-semibold">
-                  Đạt chuẩn (13.0 – 15.0 °Bx)
-                </span>
-                <span v-else-if="brixCriteriaPassed === false" class="text-danger fw-semibold">
-                  Ngoài chuẩn (13.0 – 15.0 °Bx)
-                </span>
-                <span v-else class="text-body-secondary">
-                  Nhập đủ 5 mẫu (đã nhập {{ filledBrixCount }}/5)
-                </span>
-              </div>
-            </div>
+      <div class="ef-kpi-row ef-kpi-row--3 mb-4">
+        <div class="ef-kpi">
+          <div class="ef-kpi__label">Độ ngọt trung bình</div>
+          <div class="ef-kpi__value">
+            {{ avgBrix !== null ? avgBrix.toFixed(1) : '—' }}<small> °Bx</small>
+          </div>
+          <div
+            class="ef-kpi__note"
+            :class="{ 'ef-kpi__note--ok': brixCriteriaPassed === true, 'ef-kpi__note--warn': brixCriteriaPassed === false }"
+          >
+            <template v-if="brixCriteriaPassed === true">Đạt chuẩn 13.0 – 15.0 °Bx</template>
+            <template v-else-if="brixCriteriaPassed === false">Ngoài chuẩn 13.0 – 15.0 °Bx</template>
+            <template v-else>Đã nhập {{ filledBrixCount }}/5 mẫu</template>
           </div>
         </div>
 
-        <!-- Stat 2: Weight -->
-        <div class="col-12 col-md-4">
-          <div class="card p-3 border bg-body shadow-sm h-100">
-            <div>
-              <span class="text-uppercase fw-bold text-body-secondary small" style="font-size: 0.72rem">
-                TRỌNG LƯỢNG TB
-              </span>
-              <div class="h3 fw-bold text-body mt-2 mb-1">
-                {{ avgWeight !== null ? avgWeight.toFixed(2) : '—' }}
-                <span class="fs-6 fw-normal text-body-secondary">kg / quả</span>
-              </div>
-              <div class="small">
-                <span v-if="weightCriteriaPassed === true" class="text-success fw-semibold">
-                  Chuẩn hạng A (1.2 – 1.8 kg)
-                </span>
-                <span v-else-if="weightCriteriaPassed === false" class="text-danger fw-semibold">
-                  Ngoài chuẩn (1.2 – 1.8 kg)
-                </span>
-                <span v-else class="text-body-secondary">
-                  Nhập đủ 5 mẫu (đã nhập {{ filledWeightCount }}/5)
-                </span>
-              </div>
-            </div>
+        <div class="ef-kpi">
+          <div class="ef-kpi__label">Trọng lượng trung bình</div>
+          <div class="ef-kpi__value">
+            {{ avgWeight !== null ? avgWeight.toFixed(2) : '—' }}<small> kg/quả</small>
+          </div>
+          <div
+            class="ef-kpi__note"
+            :class="{ 'ef-kpi__note--ok': weightCriteriaPassed === true, 'ef-kpi__note--warn': weightCriteriaPassed === false }"
+          >
+            <template v-if="weightCriteriaPassed === true">Chuẩn hạng A 1.2 – 1.8 kg</template>
+            <template v-else-if="weightCriteriaPassed === false">Ngoài chuẩn 1.2 – 1.8 kg</template>
+            <template v-else>Đã nhập {{ filledWeightCount }}/5 mẫu</template>
           </div>
         </div>
 
-        <!-- Stat 3: PHI -->
-        <div class="col-12 col-md-4">
-          <div class="card p-3 border bg-body shadow-sm h-100">
-            <div>
-              <span class="text-uppercase fw-bold text-body-secondary small" style="font-size: 0.72rem">
-                CÁCH LY PHÂN THUỐC (PHI)
-              </span>
-              <div class="h3 fw-bold text-body mt-2 mb-1">
-                {{ quarantineDays }}
-                <span class="fs-6 fw-normal text-body-secondary">ngày</span>
-              </div>
-              <div class="small">
-                <span v-if="quarantinePassed" class="text-success fw-semibold">
-                  An toàn xuất vườn (≥ 15 ngày)
-                </span>
-                <span v-else class="text-danger fw-semibold">
-                  Chưa đủ điều kiện (≥ 15 ngày)
-                </span>
-              </div>
-            </div>
+        <div class="ef-kpi">
+          <div class="ef-kpi__label">Cách ly phân thuốc (PHI)</div>
+          <div class="ef-kpi__value">{{ quarantineDays }}<small> ngày</small></div>
+          <div class="ef-kpi__note" :class="quarantinePassed ? 'ef-kpi__note--ok' : 'ef-kpi__note--warn'">
+            {{ quarantinePassed ? 'An toàn xuất vườn (≥ 15 ngày)' : 'Chưa đủ điều kiện (≥ 15 ngày)' }}
           </div>
         </div>
       </div>
 
-      <!-- Main Layout: 2 Columns -->
-      <div class="row g-4">
-        <!-- Left: 5 Samples Table -->
+      <div class="row g-4 align-items-start">
         <div class="col-12 col-lg-8">
-          <div class="card border bg-body shadow-sm h-100 overflow-hidden">
-            <div class="card-header bg-body border-bottom p-3 d-flex justify-content-between align-items-center">
+          <section class="ef-panel h-100">
+            <div class="ef-panel__head">
               <div>
-                <span class="text-uppercase fw-bold text-body-secondary small" style="font-size: 0.7rem">
-                  SỐ LIỆU ĐO ĐẠC THỰC ĐỊA
-                </span>
-                <h6 class="fw-bold mb-0 text-body">Kiểm tra ngẫu nhiên 5 mẫu quả</h6>
+                <h2 class="ef-panel__title">Số liệu đo đạc thực địa</h2>
+                <p class="ef-panel__sub">Kiểm tra ngẫu nhiên 5 mẫu quả.</p>
               </div>
-              <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
-                {{ filledSampleCount }}/5 MẪU ĐÃ ĐO
-              </span>
+              <SoftBadge variant="brand" :label="`${filledSampleCount}/5 mẫu đã đo`" :dot="false" />
             </div>
 
-            <div class="table-responsive">
-              <table class="table table-hover align-middle mb-0">
-                <thead class="table-light text-uppercase small text-body-secondary" style="font-size: 0.72rem">
+            <div class="ef-table-wrap">
+              <table class="table ef-samples">
+                <thead>
                   <tr>
-                    <th style="width: 70px" class="ps-3">MẪU</th>
-                    <th style="width: 140px">ĐỘ NGỌT (°BX)</th>
-                    <th style="width: 140px">KHỐI LƯỢNG (KG)</th>
-                    <th class="pe-3">ĐẶC ĐIỂM VỎ LƯỚI & HÌNH THÁI</th>
+                    <th scope="col" style="width: 68px">Mẫu</th>
+                    <th scope="col" style="width: 150px">Độ ngọt (°Bx)</th>
+                    <th scope="col" style="width: 150px">Khối lượng (kg)</th>
+                    <th scope="col">Đặc điểm vỏ lưới &amp; hình thái</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="(row, idx) in sampleRows" :key="idx">
-                    <td class="ps-3 fw-bold text-primary">#0{{ idx + 1 }}</td>
-                    <td>
-                      <div class="input-group input-group-sm">
-                        <input
-                          v-model.number="row.brix"
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max="30"
-                          class="form-control fw-semibold"
-                          :class="{
-                            'is-valid': row.brix !== null && row.brix >= 13.0 && row.brix <= 15.0,
-                            'is-invalid': row.brix !== null && (row.brix < 13.0 || row.brix > 15.0),
-                          }"
-                          placeholder="14.0"
-                        />
-                      </div>
+                    <td class="ef-cell-strong" data-label="Mẫu">#0{{ idx + 1 }}</td>
+                    <td data-label="Độ ngọt (°Bx)">
+                      <input
+                        v-model.number="row.brix"
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="30"
+                        class="form-control form-control-sm"
+                        :class="{
+                          'is-valid': row.brix !== null && row.brix >= 13.0 && row.brix <= 15.0,
+                          'is-invalid': row.brix !== null && (row.brix < 13.0 || row.brix > 15.0),
+                        }"
+                        placeholder="14.0"
+                      />
                     </td>
-                    <td>
-                      <div class="input-group input-group-sm">
-                        <input
-                          v-model.number="row.weight"
-                          type="number"
-                          step="0.01"
-                          min="0.1"
-                          max="20"
-                          class="form-control fw-semibold"
-                          :class="{
-                            'is-valid': row.weight !== null && row.weight >= 1.2 && row.weight <= 1.8,
-                            'is-invalid': row.weight !== null && (row.weight < 1.2 || row.weight > 1.8),
-                          }"
-                          placeholder="1.6"
-                        />
-                      </div>
+                    <td data-label="Khối lượng (kg)">
+                      <input
+                        v-model.number="row.weight"
+                        type="number"
+                        step="0.01"
+                        min="0.1"
+                        max="20"
+                        class="form-control form-control-sm"
+                        :class="{
+                          'is-valid': row.weight !== null && row.weight >= 1.2 && row.weight <= 1.8,
+                          'is-invalid': row.weight !== null && (row.weight < 1.2 || row.weight > 1.8),
+                        }"
+                        placeholder="1.6"
+                      />
                     </td>
-                    <td class="pe-3">
+                    <td data-label="Đặc điểm vỏ lưới &amp; hình thái">
                       <input
                         v-model="row.morphology"
                         type="text"
-                        class="form-control form-control-sm text-body-secondary"
+                        class="form-control form-control-sm"
                         placeholder="Mô tả vỏ lưới, cuống..."
                       />
                     </td>
@@ -707,280 +639,246 @@ const selectBatch = (id: number) => {
               </table>
             </div>
 
-            <div class="card-footer bg-light-subtle p-3 d-flex justify-content-between align-items-center">
-              <span class="small text-body-secondary">
-                Tự động tính toán giá trị trung bình theo thời gian thực
-              </span>
-              <span class="small fw-semibold text-primary">
-                {{ filledSampleCount }}/5 ĐÃ NHẬP
-              </span>
+            <div class="ef-panel__foot">
+              <span>Tự động tính giá trị trung bình theo thời gian thực.</span>
+              <strong class="text-primary">{{ filledSampleCount }}/5 ĐÃ NHẬP</strong>
             </div>
+          </section>
+        </div>
+
+        <div class="col-12 col-lg-4">
+          <div class="d-flex flex-column gap-4">
+            <section class="ef-panel">
+              <div class="ef-panel__head">
+                <h2 class="ef-panel__title">Gợi ý hệ thống</h2>
+              </div>
+              <div class="ef-panel__body">
+                <div v-if="systemSuggestedPassed === true" class="ef-suggest ef-suggest--ok">
+                  <span class="ef-suggest__verdict">Gợi ý: ĐẠT</span>
+                  <span class="ef-suggest__note">Đủ 3 điều kiện Brix, cân nặng và cách ly.</span>
+                </div>
+                <div v-else-if="systemSuggestedPassed === false" class="ef-suggest ef-suggest--bad">
+                  <span class="ef-suggest__verdict">Gợi ý: CHƯA ĐẠT</span>
+                  <span class="ef-suggest__note">Một hoặc nhiều tiêu chí không thoả mãn.</span>
+                </div>
+                <div v-else class="ef-suggest">
+                  <span class="ef-suggest__verdict">Nhập đủ 5 mẫu đo để nhận gợi ý</span>
+                </div>
+
+                <ul class="ef-criteria">
+                  <li class="ef-criteria__row">
+                    <span>Độ Brix (13–15 °Bx)</span>
+                    <SoftBadge
+                      v-if="brixCriteriaPassed === true"
+                      variant="success"
+                      :label="`${avgBrix} °Bx`"
+                    />
+                    <SoftBadge
+                      v-else-if="brixCriteriaPassed === false"
+                      variant="danger"
+                      :label="`${avgBrix} °Bx`"
+                    />
+                    <span v-else class="text-body-secondary small">Chưa đủ mẫu</span>
+                  </li>
+                  <li class="ef-criteria__row">
+                    <span>Cân nặng (1,2–1,8 kg)</span>
+                    <SoftBadge
+                      v-if="weightCriteriaPassed === true"
+                      variant="success"
+                      :label="`${avgWeight} kg`"
+                    />
+                    <SoftBadge
+                      v-else-if="weightCriteriaPassed === false"
+                      variant="danger"
+                      :label="`${avgWeight} kg`"
+                    />
+                    <span v-else class="text-body-secondary small">Chưa đủ mẫu</span>
+                  </li>
+                  <li class="ef-criteria__row">
+                    <span>Cách ly (≥ 15 ngày)</span>
+                    <SoftBadge
+                      :variant="quarantinePassed ? 'success' : 'danger'"
+                      :label="`${quarantineDays} ngày`"
+                    />
+                  </li>
+                </ul>
+
+                <p class="ef-help mt-3 mb-0">
+                  Gợi ý chỉ mang tính tham khảo. Quyết định cuối cùng thuộc về kỹ sư phụ trách.
+                </p>
+              </div>
+            </section>
+
+            <section class="ef-panel">
+              <div class="ef-panel__head">
+                <h2 class="ef-panel__title">Kết luận của kỹ sư</h2>
+              </div>
+              <div class="ef-panel__body">
+                <label class="ef-switch" for="passedSwitch">
+                  <input
+                    id="passedSwitch"
+                    v-model="engineerPassed"
+                    class="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                  />
+                  <span>
+                    <span class="ef-switch__title">Xác nhận nghiệm thu lô</span>
+                    <span class="ef-switch__note">
+                      {{ engineerPassed ? 'Đạt quy chuẩn kỹ thuật cho phép thu hoạch' : 'Chưa đạt — không cho phép thu hoạch' }}
+                    </span>
+                  </span>
+                </label>
+
+                <div class="mt-3">
+                  <label class="ef-label" for="harvestDateInput">Ngày thu hoạch dự kiến</label>
+                  <input id="harvestDateInput" v-model="harvestDate" type="date" class="form-control form-control-sm" />
+                </div>
+
+                <div class="mt-3">
+                  <span class="ef-label">Ảnh minh chứng đo đạc</span>
+                  <label class="ef-file">
+                    <FontAwesomeIcon icon="camera" aria-hidden="true" />
+                    <span>
+                      {{ photoFiles.length > 0 ? `Đã chọn ${photoFiles.length} ảnh` : 'Đính kèm ảnh khúc xạ kế & cân điện tử' }}
+                    </span>
+                    <input type="file" multiple accept="image/*" class="d-none" @change="handlePhotoUpload" />
+                  </label>
+                  <div v-if="photoFiles.length > 0" class="mt-2 small text-body-secondary">
+                    <div v-for="f in photoFiles" :key="f.name" class="text-truncate">
+                      {{ f.name }} ({{ Math.round(f.size / 1024) }} KB)
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mt-3">
+                  <label class="ef-label" for="qcNoteInput">Ghi chú bổ sung</label>
+                  <textarea
+                    id="qcNoteInput"
+                    v-model="qcNote"
+                    rows="3"
+                    class="form-control form-control-sm"
+                    placeholder="Mẫu đồng đều, thịt giòn ngọt đậm đà, độ đường ổn định, không vết nấm cuống..."
+                  ></textarea>
+                </div>
+
+                <button
+                  class="btn btn-primary w-100 mt-3"
+                  :disabled="!isFormReady"
+                  @click="handleSubmitQc"
+                >
+                  <BSpinner v-if="recordQcMutation.isPending.value" small />
+                  <span v-else>Lưu kết quả QC & Cho phép Thu hoạch</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="activeTab === 'harvest'">
+      <BAlert
+        v-if="currentBatch?.status !== 'QC_PASSED' && currentBatch?.status !== 'HARVESTED'"
+        :model-value="true"
+        variant="warning"
+        class="mb-4"
+      >
+        <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
+        <div class="flex-grow-1">
+          <p class="fw-semibold mb-1">Chưa đủ điều kiện thu hoạch</p>
+          <p class="mb-2">
+            Lô dưa cần vượt qua kiểm tra chất lượng (trạng thái <strong>QC_PASSED</strong>)
+            trước khi có thể thực hiện thu hoạch.
+          </p>
+          <BButton size="sm" variant="outline-warning" @click="activeTab = 'qc'">
+            Quay lại bước Ghi nhận QC
+          </BButton>
+        </div>
+      </BAlert>
+
+      <section v-else class="ef-panel">
+        <div class="ef-panel__head">
+          <div>
+            <h2 class="ef-panel__title">Xác nhận Thu hoạch Lô</h2>
+            <p class="ef-panel__sub">Dữ liệu thu hoạch sẽ được neo lên blockchain cùng nhật ký lô.</p>
           </div>
         </div>
 
-        <!-- Right: Assessment & Decision -->
-        <div class="col-12 col-lg-4">
-          <div class="d-flex flex-column gap-3">
-            <!-- System Suggestion Card -->
-            <div class="card border bg-body shadow-sm p-3">
-              <span class="text-uppercase fw-bold text-body-secondary small" style="font-size: 0.7rem">
-                ĐÁNH GIÁ TỰ ĐỘNG
-              </span>
-              <h6 class="fw-bold mb-3 text-body">Gợi ý hệ thống</h6>
-
-              <div
-                v-if="systemSuggestedPassed === true"
-                class="alert alert-success mb-3 py-2 px-3"
-              >
-                <div class="fw-bold">Gợi ý: ĐẠT</div>
-                <div class="small" style="font-size: 0.78rem">Đủ 3 điều kiện Brix, Cân nặng, Cách ly</div>
-              </div>
-              <div
-                v-else-if="systemSuggestedPassed === false"
-                class="alert alert-danger mb-3 py-2 px-3"
-              >
-                <div class="fw-bold">Gợi ý: CHƯA ĐẠT</div>
-                <div class="small" style="font-size: 0.78rem">Một hoặc nhiều tiêu chí không thỏa mãn</div>
-              </div>
-              <div v-else class="alert alert-secondary mb-3 py-2 px-3">
-                <span class="small">Nhập đủ 5 mẫu đo để nhận gợi ý</span>
-              </div>
-
-              <!-- Criteria list -->
-              <ul class="list-group list-group-flush small">
-                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
-                  <span>Độ Brix (13–15 °Bx)</span>
-                  <span v-if="brixCriteriaPassed === true" class="badge bg-success-subtle text-success">
-                    {{ avgBrix }} °Bx (Đạt)
-                  </span>
-                  <span v-else-if="brixCriteriaPassed === false" class="badge bg-danger-subtle text-danger">
-                    {{ avgBrix }} °Bx (Không đạt)
-                  </span>
-                  <span v-else class="text-body-secondary">Chưa đủ mẫu</span>
-                </li>
-
-                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
-                  <span>Cân nặng (1,2–1,8 kg)</span>
-                  <span v-if="weightCriteriaPassed === true" class="badge bg-success-subtle text-success">
-                    {{ avgWeight }} kg (Đạt)
-                  </span>
-                  <span v-else-if="weightCriteriaPassed === false" class="badge bg-danger-subtle text-danger">
-                    {{ avgWeight }} kg (Không đạt)
-                  </span>
-                  <span v-else class="text-body-secondary">Chưa đủ mẫu</span>
-                </li>
-
-                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
-                  <span>Cách ly (≥ 15 ngày)</span>
-                  <span v-if="quarantinePassed" class="badge bg-success-subtle text-success">
-                    {{ quarantineDays }} ngày (Đạt)
-                  </span>
-                  <span v-else class="badge bg-danger-subtle text-danger">
-                    {{ quarantineDays }} ngày (Thiếu)
-                  </span>
-                </li>
-              </ul>
-              <div class="text-body-secondary small fst-italic mt-2" style="font-size: 0.75rem">
-                * Lưu ý: Gợi ý chỉ mang tính tham khảo. Quyết định cuối cùng thuộc về kỹ sư phụ trách.
+        <div class="ef-panel__body">
+          <BAlert v-if="harvestSuccess" :model-value="true" variant="success" class="mb-4">
+            <FontAwesomeIcon icon="circle-check" aria-hidden="true" />
+            <div class="flex-grow-1">
+              <p class="fw-semibold mb-1">Thu hoạch thành công! Dữ liệu đã được neo lên blockchain.</p>
+              <div class="small">
+                <div>Mã lô: <strong>{{ harvestSuccess.batchCode }}</strong></div>
+                <div>Trạng thái: <strong>{{ harvestSuccess.status }}</strong></div>
+                <div v-if="harvestSuccess.besuTxHash" class="mt-2">
+                  <span>Tx Hash: </span>
+                  <code class="text-break">{{ harvestSuccess.besuTxHash }}</code>
+                </div>
+                <div v-if="harvestSuccess.explorerUrl" class="mt-1">
+                  <a :href="harvestSuccess.explorerUrl" target="_blank" rel="noopener noreferrer" class="fw-semibold">
+                    Xem trên Blockchain Explorer ↗
+                  </a>
+                </div>
               </div>
             </div>
+          </BAlert>
 
-            <!-- Engineer Decision Form -->
-            <div class="card border bg-body shadow-sm p-3">
-              <span class="text-uppercase fw-bold text-body-secondary small" style="font-size: 0.7rem">
-                THẨM ĐỊNH KỸ THUẬT
-              </span>
-              <h6 class="fw-bold mb-3 text-body">Kết luận của Kỹ sư Nông học</h6>
+          <BAlert v-if="harvestError" :model-value="true" variant="danger" class="mb-4">{{ harvestError }}</BAlert>
 
-              <!-- Toggle Confirm -->
-              <div class="form-check form-switch p-3 bg-light-subtle rounded-3 mb-3 border">
-                <input
-                  id="passedSwitch"
-                  v-model="engineerPassed"
-                  class="form-check-input ms-0 me-3"
-                  type="checkbox"
-                  role="switch"
-                  style="width: 2.5em; height: 1.3em"
-                />
-                <label class="form-check-label" for="passedSwitch">
-                  <div class="fw-bold small text-body">Xác nhận nghiệm thu lô</div>
-                  <div class="text-body-secondary small" style="font-size: 0.78rem">
-                    {{
-                      engineerPassed
-                        ? 'Đạt quy chuẩn kỹ thuật cho phép thu hoạch'
-                        : 'Chưa đạt — không cho phép thu hoạch'
-                    }}
-                  </div>
-                </label>
-              </div>
+          <div v-if="!harvestSuccess" class="row g-3">
+            <div class="col-12 col-md-6">
+              <label class="ef-label" for="harvestDateTimeInput">Thời gian thu hoạch</label>
+              <input id="harvestDateTimeInput" v-model="harvestDateTime" type="datetime-local" class="form-control" />
+            </div>
 
-              <!-- Harvest Date -->
-              <div class="mb-3">
-                <label for="harvestDateInput" class="form-label small fw-semibold text-body-secondary">
-                  NGÀY THU HOẠCH DỰ KIẾN
-                </label>
-                <input
-                  id="harvestDateInput"
-                  v-model="harvestDate"
-                  type="date"
-                  class="form-control form-control-sm"
-                />
-              </div>
+            <div class="col-12 col-md-6">
+              <label class="ef-label" for="harvestQuantityInput">Sản lượng ước tính (kg/quả)</label>
+              <input
+                id="harvestQuantityInput"
+                v-model.number="harvestQuantity"
+                type="number"
+                min="1"
+                class="form-control"
+                placeholder="150"
+              />
+            </div>
 
-              <!-- Proof Photo Upload -->
-              <div class="mb-3">
-                <label class="form-label small fw-semibold text-body-secondary">
-                  ẢNH MINH CHỨNG ĐO ĐẠC
-                </label>
-                <div class="d-grid">
-                  <label
-                    class="btn btn-sm btn-outline-primary d-flex align-items-center justify-content-center"
-                  >
-                    <span>{{
-                      photoFiles.length > 0 ? `Đã chọn ${photoFiles.length} ảnh` : 'Đính kèm ảnh khúc xạ kế & cân điện tử'
-                    }}</span>
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/*"
-                      class="d-none"
-                      @change="handlePhotoUpload"
-                    />
-                  </label>
-                </div>
-                <div v-if="photoFiles.length > 0" class="mt-2 small text-body-secondary">
-                  <div v-for="f in photoFiles" :key="f.name" class="text-truncate">
-                    {{ f.name }} ({{ Math.round(f.size / 1024) }} KB)
-                  </div>
-                </div>
-              </div>
+            <div class="col-12">
+              <label class="ef-label" for="harvestAreaInput">Khu vực thu hoạch</label>
+              <input id="harvestAreaInput" v-model="harvestArea" type="text" class="form-control" placeholder="Khu A - nhà màng 3" />
+            </div>
 
-              <!-- Note -->
-              <div class="mb-3">
-                <label for="qcNoteInput" class="form-label small fw-semibold text-body-secondary">
-                  GHI CHÚ BỔ SUNG
-                </label>
-                <textarea
-                  id="qcNoteInput"
-                  v-model="qcNote"
-                  rows="3"
-                  class="form-control form-control-sm"
-                  placeholder="Mẫu đồng đều, thịt giòn ngọt đậm đà, độ đường ổn định, không vết nấm cuống..."
-                ></textarea>
-              </div>
+            <div class="col-12">
+              <label class="ef-label" for="harvestNoteInput">Ghi chú thu hoạch</label>
+              <textarea
+                id="harvestNoteInput"
+                v-model="harvestNote"
+                rows="3"
+                class="form-control"
+                placeholder="Thu hoạch sáng sớm, độ ẩm mát, cuống quả ráo..."
+              ></textarea>
+            </div>
 
-              <!-- Submit Button -->
+            <div class="col-12 mt-2">
               <button
-                class="btn btn-primary w-100 py-2 fw-semibold d-flex align-items-center justify-content-center"
-                :disabled="!isFormReady"
-                @click="handleSubmitQc"
+                class="btn btn-primary"
+                :disabled="harvestMutation.isPending.value"
+                @click="handleHarvest"
               >
-                <BSpinner v-if="recordQcMutation.isPending.value" small />
-                <span v-else>Lưu kết quả QC & Cho phép Thu hoạch</span>
+                <BSpinner v-if="harvestMutation.isPending.value" small />
+                <span v-else>Xác nhận Thu hoạch & Neo Blockchain Besu</span>
               </button>
             </div>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- TAB 2: THU HOẠCH -->
-    <div v-else-if="activeTab === 'harvest'">
-      <div v-if="currentBatch?.status !== 'QC_PASSED' && currentBatch?.status !== 'HARVESTED'" class="card p-4 border bg-body shadow-sm">
-        <div class="alert alert-warning mb-0" role="alert">
-          <div>
-            <h6 class="fw-bold mb-1">Chưa đủ điều kiện thu hoạch</h6>
-            <p class="small mb-2">
-              Lô dưa cần vượt qua kiểm tra chất lượng (trạng thái
-              <strong>QC_PASSED</strong>) trước khi có thể thực hiện thu hoạch.
-            </p>
-            <button class="btn btn-sm btn-outline-warning" @click="activeTab = 'qc'">
-              Quay lại Tab Ghi nhận QC
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div v-else class="card p-4 border bg-body shadow-sm">
-        <div class="mb-3">
-          <h5 class="fw-bold mb-0">Xác nhận Thu hoạch Lô</h5>
-        </div>
-
-        <div v-if="harvestSuccess" class="alert alert-success" role="alert">
-          <h6 class="fw-bold mb-2">
-            Thu hoạch thành công! Dữ liệu đã được neo lên blockchain.
-          </h6>
-          <div class="small">
-            <div>Mã lô: <strong>{{ harvestSuccess.batchCode }}</strong></div>
-            <div>Trạng thái: <strong>{{ harvestSuccess.status }}</strong></div>
-            <div v-if="harvestSuccess.besuTxHash" class="mt-2">
-              <span>Tx Hash: </span>
-              <code class="text-break">{{ harvestSuccess.besuTxHash }}</code>
-            </div>
-            <div v-if="harvestSuccess.explorerUrl" class="mt-1">
-              <a :href="harvestSuccess.explorerUrl" target="_blank" rel="noopener noreferrer" class="fw-semibold">
-                Xem trên Blockchain Explorer ↗
-              </a>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="harvestError" class="alert alert-danger" role="alert">
-          {{ harvestError }}
-        </div>
-
-        <div v-if="!harvestSuccess" class="row g-3">
-          <div class="col-12 col-md-6">
-            <label class="form-label small fw-semibold text-body-secondary">THỜI GIAN THU HOẠCH</label>
-            <input v-model="harvestDateTime" type="datetime-local" class="form-control" />
-          </div>
-
-          <div class="col-12 col-md-6">
-            <label class="form-label small fw-semibold text-body-secondary">SẢN LƯỢNG ƯỚC TÍNH (KG/QUẢ)</label>
-            <input
-              v-model.number="harvestQuantity"
-              type="number"
-              min="1"
-              class="form-control"
-              placeholder="150"
-            />
-          </div>
-
-          <div class="col-12">
-            <label class="form-label small fw-semibold text-body-secondary">KHU VỰC THU HOẠCH</label>
-            <input
-              v-model="harvestArea"
-              type="text"
-              class="form-control"
-              placeholder="Khu A - nhà màng 3"
-            />
-          </div>
-
-          <div class="col-12">
-            <label class="form-label small fw-semibold text-body-secondary">GHI CHÚ THU HOẠCH</label>
-            <textarea
-              v-model="harvestNote"
-              rows="3"
-              class="form-control"
-              placeholder="Thu hoạch sáng sớm, độ ẩm mát, cuống quả ráo..."
-            ></textarea>
-          </div>
-
-          <div class="col-12 mt-4">
-            <button
-              class="btn btn-success w-100 py-2 fw-semibold d-flex align-items-center justify-content-center"
-              :disabled="harvestMutation.isPending.value"
-              @click="handleHarvest"
-            >
-              <BSpinner v-if="harvestMutation.isPending.value" small />
-              <span v-else>Xác nhận Thu hoạch & Neo Blockchain Besu</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   </div>
 </template>
+
 
 <style scoped>
 .qc-harvest-container {

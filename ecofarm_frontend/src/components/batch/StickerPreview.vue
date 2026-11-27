@@ -40,7 +40,7 @@ watchEffect(async () => {
 </script>
 
 <template>
-  <div class="d-flex justify-content-center p-3 rounded-3 bg-body-tertiary border">
+  <div class="ef-sticker-stage">
     <!-- Physical 50x30mm aspect ratio label: Chỉ 1 tem QR đại diện cho cả lô dưa -->
     <div id="ef-printable-single-sticker" class="ef-sticker-card position-relative bg-body p-2 rounded-2 border">
       <div class="d-flex align-items-center h-100 gap-2">

@@ -33,19 +33,17 @@ const goTo = (value: number) => {
 </script>
 
 <template>
-  <footer
-    class="d-flex flex-wrap gap-2 justify-content-between align-items-center px-3 py-2 border-top small text-body-secondary"
-  >
+  <footer class="ef-panel__foot">
     <span>
-      Hiển thị <strong class="text-body">{{ start }} – {{ end }}</strong> trong tổng số
-      <strong class="text-body">{{ totalElements }}</strong> {{ unit }}
+      Hiển thị <strong>{{ start }}–{{ end }}</strong> trên
+      <strong>{{ totalElements }}</strong> {{ unit }}
     </span>
 
     <nav aria-label="Phân trang">
       <ul class="pagination pagination-sm mb-0">
         <li class="page-item" :class="{ disabled: page === 0 }">
-          <button class="page-link" type="button" :disabled="page === 0" @click="goTo(page - 1)">
-            &lt;
+          <button class="page-link" type="button" :disabled="page === 0" aria-label="Trang trước" @click="goTo(page - 1)">
+            <FontAwesomeIcon icon="chevron-left" aria-hidden="true" />
           </button>
         </li>
         <li
@@ -61,9 +59,10 @@ const goTo = (value: number) => {
             class="page-link"
             type="button"
             :disabled="page + 1 >= lastPage"
+            aria-label="Trang sau"
             @click="goTo(page + 1)"
           >
-            &gt;
+            <FontAwesomeIcon icon="chevron-right" aria-hidden="true" />
           </button>
         </li>
       </ul>

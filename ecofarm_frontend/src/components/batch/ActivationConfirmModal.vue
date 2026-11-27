@@ -30,77 +30,68 @@ const onConfirm = () => {
     ok-title="Xác nhận & Khóa dữ liệu"
     cancel-title="Hủy"
     :ok-loading="isPending"
+    centered
     @ok.prevent="onConfirm"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3">
-      <!-- Warning alert box matching screenshot -->
-      <div class="p-3 bg-danger-subtle border border-danger-subtle rounded-3 text-danger">
-        <div class="d-flex align-items-center gap-2 mb-1.5 fw-bold">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
+    <div class="ef-stack">
+      <div class="ef-callout ef-callout--danger">
+        <div class="ef-callout__title">
+          <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
           Cảnh báo bất biến dữ liệu (Quy định FR-BAT-007):
         </div>
-        <p class="mb-0 small" style="line-height: 1.45;">
-          Khi xác nhận, trạng thái lô chuyển sang <strong>ANCHORING/ACTIVE</strong>. Hệ thống sẽ chặn vĩnh viễn mọi thao tác thêm, chỉnh sửa hoặc tạo đính chính sự kiện nhật ký canh tác của lô dưa này.
+        <p class="mb-0">
+          Khi xác nhận, trạng thái lô chuyển sang <strong>ANCHORING/ACTIVE</strong>. Hệ thống sẽ
+          chặn vĩnh viễn mọi thao tác thêm, chỉnh sửa hoặc tạo đính chính sự kiện nhật ký canh tác
+          của lô dưa này.
         </p>
       </div>
 
-      <!-- Batch Details Summary -->
-      <div class="p-3 bg-body-secondary rounded-3 border">
-        <div class="d-flex justify-content-between mb-2 pb-2 border-bottom">
-          <span class="text-body-secondary">Mã định danh lô:</span>
-          <span class="fw-bold text-body">{{ batchCode }}</span>
+      <div class="ef-ledger">
+        <div class="ef-kv">
+          <span>Mã định danh lô</span>
+          <span class="ef-mono">{{ batchCode }}</span>
         </div>
-        <div class="d-flex justify-content-between mb-2 pb-2 border-bottom">
-          <span class="text-body-secondary">Mã QR truy xuất:</span>
-          <span class="fw-bold text-primary">Dùng chung cho cả lô dưa {{ batchCode }}</span>
+        <div class="ef-kv">
+          <span>Mã QR truy xuất</span>
+          <span>Dùng chung cho cả lô dưa {{ batchCode }}</span>
         </div>
-        <div class="d-flex justify-content-between mb-2 pb-2 border-bottom">
-          <span class="text-body-secondary">Kỹ sư xác thực chữ ký:</span>
-          <span class="fw-bold text-primary">KS. Nguyễn Văn An (Besu Ed25519)</span>
+        <div class="ef-kv">
+          <span>Kỹ sư xác thực chữ ký</span>
+          <span>KS. Nguyễn Văn An (Besu Ed25519)</span>
         </div>
-        <div class="d-flex justify-content-between align-items-center">
-          <label for="unitCountInput" class="text-body-secondary mb-0">Quy mô xuất kho lô dưa:</label>
-          <div style="width: 130px;">
-            <input
-              id="unitCountInput"
-              v-model.number="unitCount"
-              type="number"
-              min="1"
-              max="100000"
-              class="form-control form-control-sm text-end fw-bold"
-            />
-          </div>
+        <div class="ef-kv">
+          <label for="unitCountInput" class="mb-0">Quy mô xuất kho lô dưa</label>
+          <input
+            id="unitCountInput"
+            v-model.number="unitCount"
+            type="number"
+            min="1"
+            max="100000"
+            class="form-control form-control-sm ef-input--num"
+          />
         </div>
       </div>
 
-      <!-- Chọn mạng neo -->
-      <div class="p-3 bg-body-secondary rounded-3 border">
-        <div class="form-check mb-1">
+      <div>
+        <div class="form-check">
           <input
             id="publishPublicInput"
             v-model="publishPublic"
             class="form-check-input"
             type="checkbox"
           />
-          <label class="form-check-label fw-semibold" for="publishPublicInput">
+          <label class="form-check-label" for="publishPublicInput">
             Công khai lô này lên Polygon
           </label>
         </div>
-        <p class="small text-body-secondary mb-0" style="line-height: 1.45;">
-          Bỏ trống: dữ liệu chỉ neo trên Besu private, người tiêu dùng xác thực qua hệ thống EcoFarm.
-          Chọn: neo thêm lên Polygon để bất kỳ ai cũng kiểm chứng được on-chain.
+        <p class="ef-help mb-0 mt-1">
+          Bỏ trống: dữ liệu chỉ neo trên Besu private, người tiêu dùng xác thực qua hệ thống
+          EcoFarm. Chọn: neo thêm lên Polygon để bất kỳ ai cũng kiểm chứng được on-chain.
         </p>
       </div>
 
-      <!-- Error alert if any -->
-      <div v-if="error" class="alert alert-danger p-2 small mb-0">
-        {{ error.message }}
-      </div>
+      <div v-if="error" class="alert alert-danger mb-0">{{ error.message }}</div>
     </div>
   </BModal>
 </template>

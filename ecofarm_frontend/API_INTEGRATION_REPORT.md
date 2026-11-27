@@ -50,7 +50,7 @@ The client interceptor (`src/api/clients/axios.ts`):
 | POST | `/api/v1/auths/logout` | – | `{ isSuccess }`, clears cookies |
 | POST | `/api/v1/auths/sign-up` | `{ email, password, fullName, … }` | `{ isSuccess }` |
 | POST | `/api/v1/auths/forgot-password` | `{ email }` | `{ isSuccess }` |
-| POST | `/api/v1/auths/change-password` | `{ password, confirmPassword }` | `{ isSuccess, data: boolean }` (backend endpoint exists; the reset-password screen currently resolves locally because the reset link token is not part of this contract) |
+| POST | `/api/v1/auths/change-password` | `{ password, confirmPassword }` | `{ isSuccess, data: boolean }` — the reset link sets the `access_token` cookie, then the screen calls this endpoint |
 
 ### Catalog (`src/api/services/catalog.service.ts`)
 
@@ -82,7 +82,10 @@ The client interceptor (`src/api/clients/axios.ts`):
 | POST | `/api/v1/batches/{id}/activate` | `{ scale, polygonAnchor? }` | `{ data: ActivateResponse }` — **409** when not eligible |
 | GET | `/api/v1/batches/{id}/qr` | `format=pdf\|zpl`, `serials` | binary blob (`responseType: 'blob'`) |
 | GET | `/api/v1/batches/{id}/qr/label` | `serial` | `{ data: QrLabelPreview }` |
-| POST | `/api/v1/batches/{id}/qr/extra` | `{ quantity }` | `{ data: ExtraQrResponse }` |
+| GET | `/api/v1/batches/{id}/qr/codes` | – | `{ data: QrLabelPreview[] }` (all labels; generated + signed on demand) |
+| POST | `/api/v1/batches/{id}/qr/extra` | `{ extraCount, reason }` | `{ data: ExtraQrResponse }` |
+| GET | `/api/v1/batches/{id}/qr/export-history` | – | `{ data: QrExportHistory[] }` (QR_GENERATED / QR_REPRINT audit rows) |
+| GET | `/api/v1/batches/exported` | `batchCode, lastIndex` | cursor page of `ExportedBatch` (QR counts, reprints, anchor status) |
 | GET | `/api/v1/block-chain/batches/{id}/anchor-status` | – | `AnchorStatus` |
 | GET | `/api/v1/block-chain/batches/{id}/proof-bundle` | – | `ProofBundle` (Merkle proof) |
 | GET | `/api/v1/block-chain/public/trace/{code}` | – (public) | `PublicTrace` |
@@ -111,6 +114,23 @@ The client interceptor (`src/api/clients/axios.ts`):
 | POST | `/api/v1/batches/{id}/qc/review` | `{ decision, notes }` | `{ data: QcResponse }` |
 | POST | `/api/v1/batches/{id}/harvest` | `{ harvestDate, quantityKg, … }` | `{ data: HarvestResponse }` |
 
+### Shipments (`src/api/services/shipment.service.ts`)
+
+Lifecycle: `PENDING → SHIPPED → DELIVERED`, with `PENDING|SHIPPED → CANCELLED`. A shipment can only be created for a batch in `ACTIVE` or `SHIPPED`.
+
+| Method | Path | Request | Response |
+|---|---|---|---|
+| GET | `/api/v1/shipments` | `batchId, status, lastIndex` | `{ data: { content, lastIndex, hasMore } }` |
+| GET | `/api/v1/shipments/{id}` | – | `{ data: Shipment }` |
+| GET | `/api/v1/shipments/batch/{batchId}` | – | `{ data: Shipment[] }` |
+| POST | `/api/v1/shipments` | `{ batchId, destination, vehiclePlate, note? }` | **201** `{ data: Shipment }` |
+| PATCH | `/api/v1/shipments/{id}` | `{ destination, vehiclePlate, note?, version }` | `{ data: Shipment }` (PENDING only) |
+| POST | `/api/v1/shipments/{id}/dispatch` | – | `{ data: Shipment }` (PENDING → SHIPPED) |
+| POST | `/api/v1/shipments/{id}/receive` | – | `{ data: Shipment }` (SHIPPED → DELIVERED) |
+| POST | `/api/v1/shipments/{id}/cancel` | – | `{ data: Shipment }` (ADMIN/ENGINEER only) |
+
+UI: `/shipments` (list, filters, create/edit modal, transition actions) and the "Phiếu xuất kho" panel inside the batch detail page.
+
 ### Tasks, attachments, users
 
 | Method | Path | Request |
@@ -137,4 +157,5 @@ The client interceptor (`src/api/clients/axios.ts`):
 
 - The backend contract was **not modified**. No endpoint, payload or status code was changed during this delivery.
 - `mock_backend/server.js` exists only as a two-endpoint stub for offline smoke checks; it cannot satisfy the CRUD/QC/blockchain tests and was not used for the reported run.
-- The reset-password screen validates locally and does not send the reset token; the backend `POST /auths/change-password` contract is documented above but the token-based reset flow is outside this frontend delivery.
+- Reset-password now submits to `POST /auths/change-password`; the verify-token redirect already stores the reset token in the `access_token` cookie, so no token is passed in the URL or body.
+- The shipment module and the exported-batch / QR-code / QR-export-history endpoints were added after the initial delivery and are now wired in `shipment.service.ts` and `batch.service.ts`.

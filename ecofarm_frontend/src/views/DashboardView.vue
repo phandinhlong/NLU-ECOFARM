@@ -95,10 +95,15 @@ const greenhouseLabel = (id: number | null): string => {
 }
 
 const statCards = computed(() => [
-  { label: 'Nhà màng', value: totalGreenhouses.value, hint: 'Đang hoạt động trong hệ thống', icon: 'warehouse', color: 'text-success bg-success-subtle' },
-  { label: 'Giống dưa', value: totalVarieties.value, hint: 'Mã giống đang quản lý', icon: 'seedling', color: 'text-primary bg-primary-subtle' },
-  { label: 'Chứng nhận', value: totalCertificates.value, hint: 'VietGAP / GlobalGAP / Organic', icon: 'shield-halved', color: 'text-info bg-info-subtle' },
-  { label: 'Sắp hết hạn', value: totalExpiring.value, hint: `${windowDays.value} ngày tới`, icon: 'triangle-exclamation', color: 'text-warning bg-warning-subtle' },
+  { label: 'Nhà màng', value: totalGreenhouses.value, hint: 'Đang hoạt động' },
+  { label: 'Giống dưa', value: totalVarieties.value, hint: 'Mã giống đang quản lý' },
+  { label: 'Chứng nhận', value: totalCertificates.value, hint: 'VietGAP · GlobalGAP · Organic' },
+  {
+    label: 'Sắp hết hạn',
+    value: totalExpiring.value,
+    hint: `Trong ${windowDays.value} ngày tới`,
+    warn: totalExpiring.value > 0,
+  },
 ])
 
 const applyFilter = () => {
@@ -114,117 +119,118 @@ const resetFilter = () => {
 
 <template>
   <div>
-    <PageHeader title="Tổng quan hệ thống EcoFarm">
+    <PageHeader
+      title="Tổng quan hệ thống EcoFarm"
+      subtitle="Tình trạng danh mục và chứng nhận của nông trại."
+    >
       <template #actions>
-        <BButton variant="outline-secondary" @click="refreshAll">Làm mới số liệu</BButton>
+        <BButton variant="outline-secondary" :disabled="statsLoading" @click="refreshAll">
+          <FontAwesomeIcon icon="rotate" aria-hidden="true" />
+          Làm mới số liệu
+        </BButton>
       </template>
     </PageHeader>
 
-    <BAlert v-if="statsError" variant="warning" class="mb-3 d-flex align-items-center justify-content-between gap-2">
-      <span>{{ statsError }}</span>
+    <BAlert v-if="statsError" variant="warning" class="mb-4">
+      <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
+      <span class="flex-grow-1">{{ statsError }}</span>
       <BButton size="sm" variant="outline-warning" @click="refreshAll">Thử lại</BButton>
     </BAlert>
 
-    <div class="row g-3 mb-4">
-      <div v-for="card in statCards" :key="card.label" class="col-12 col-sm-6 col-xl-3">
-        <div class="card p-3 p-xl-4 h-100 d-flex flex-column justify-content-between">
-          <div class="d-flex align-items-center justify-content-between mb-2">
-            <span class="small text-uppercase fw-bold text-body-secondary">{{ card.label }}</span>
-            <span
-              class="d-flex align-items-center justify-content-center rounded-3 p-2"
-              :class="card.color"
-              style="width: 36px; height: 36px"
-            >
-              <FontAwesomeIcon :icon="card.icon" aria-hidden="true" />
-            </span>
-          </div>
-          <div>
-            <p v-if="statsLoading" class="placeholder-glow mb-1">
-              <span class="placeholder col-4 rounded fs-3">&nbsp;</span>
-            </p>
-            <p v-else class="fs-2 fw-bold text-body mb-1">{{ card.value }}</p>
-            <p class="small text-body-secondary mb-0">{{ card.hint }}</p>
-          </div>
-        </div>
+    <div class="ef-kpi-row">
+      <div v-for="card in statCards" :key="card.label" class="ef-kpi">
+        <div class="ef-kpi__label">{{ card.label }}</div>
+        <div v-if="statsLoading" class="ef-skeleton mt-2" style="height: 30px; width: 56px" />
+        <div v-else class="ef-kpi__value">{{ card.value }}</div>
+        <div class="ef-kpi__note" :class="{ 'ef-kpi__note--warn': card.warn }">{{ card.hint }}</div>
       </div>
     </div>
 
-    <section class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-      <div class="row g-3 align-items-end">
-        <div class="col-12 col-md-4">
-          <label class="form-label small fw-semibold text-body-secondary mb-1" for="dash-greenhouse">
-            Nhà màng
-          </label>
-          <BFormSelect id="dash-greenhouse" v-model="greenhouseFilter" @change="applyFilter">
+    <section class="ef-panel">
+      <div class="ef-panel__head">
+        <div>
+          <h2 class="ef-panel__title">Chứng nhận sắp hết hạn</h2>
+          <p class="ef-panel__sub">
+            Chứng nhận hết hạn trong {{ windowDays }} ngày tới cần gia hạn.
+          </p>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <label class="visually-hidden" for="dash-greenhouse">Nhà màng</label>
+          <BFormSelect
+            id="dash-greenhouse"
+            v-model="greenhouseFilter"
+            class="form-select-sm"
+            style="width: auto; min-width: 168px"
+            @change="applyFilter"
+          >
             <option value="">Tất cả nhà màng</option>
             <option v-for="item in greenhouses" :key="item.id" :value="String(item.id)">
               {{ item.code }} — {{ item.name }}
             </option>
           </BFormSelect>
-        </div>
-        <div class="col-12 col-md-3">
-          <label class="form-label small fw-semibold text-body-secondary mb-1" for="dash-window">
-            Khoảng thời gian
-          </label>
-          <BFormSelect id="dash-window" v-model.number="windowDays" @change="applyFilter">
+
+          <label class="visually-hidden" for="dash-window">Khoảng thời gian</label>
+          <BFormSelect
+            id="dash-window"
+            v-model.number="windowDays"
+            class="form-select-sm"
+            style="width: auto"
+            @change="applyFilter"
+          >
             <option :value="30">30 ngày tới</option>
             <option :value="60">60 ngày tới</option>
             <option :value="90">90 ngày tới</option>
           </BFormSelect>
-        </div>
-        <div class="col-12 col-md-5 d-flex gap-2">
-          <BButton variant="primary" @click="applyFilter">Lọc dữ liệu</BButton>
-          <BButton variant="outline-secondary" @click="resetFilter">Đặt lại</BButton>
+
+          <BButton size="sm" variant="secondary" @click="applyFilter">Lọc dữ liệu</BButton>
+          <BButton size="sm" variant="outline-secondary" @click="resetFilter">Đặt lại</BButton>
         </div>
       </div>
-    </section>
 
-    <section class="border rounded-3 bg-body">
-      <div class="p-3 border-bottom d-flex flex-wrap gap-2 justify-content-between align-items-center">
-        <div>
-          <p class="mb-1 fw-semibold">Chứng nhận sắp hết hạn</p>
-          <p class="small text-body-secondary mb-0">
-            Danh sách chứng nhận có ngày hết hạn trong {{ windowDays }} ngày tới.
-          </p>
-        </div>
-        <SoftBadge variant="info" label="Chỉ đọc" />
-      </div>
-
-      <BAlert v-if="error" variant="danger" class="mx-3 mt-3 mb-0">
-        Không tải được dữ liệu: {{ error }}
+      <BAlert v-if="error" variant="danger" class="m-4 mb-0">
+        <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
+        <span class="flex-grow-1">Không tải được dữ liệu: {{ error }}</span>
+        <BButton size="sm" variant="outline-danger" @click="load()">Thử lại</BButton>
       </BAlert>
 
-      <div v-if="loading && expiringItems.length === 0" class="d-flex justify-content-center py-5">
-        <BSpinner />
+      <div v-if="loading && expiringItems.length === 0" class="ef-panel__body">
+        <div class="ef-skeleton mb-2" v-for="n in 4" :key="n" style="height: 36px" />
       </div>
 
-      <div v-else class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+      <div v-else class="ef-table-wrap">
+        <table class="table">
           <thead>
             <tr>
               <th scope="col">Nhà màng</th>
               <th scope="col">Số chứng nhận</th>
               <th scope="col">Loại</th>
               <th scope="col">Hiệu lực</th>
-              <th scope="col">Hết hạn</th>
-              <th scope="col">Trạng thái</th>
+              <th scope="col" class="text-end">Còn lại</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="expiringItems.length === 0">
-              <td colspan="6" class="text-center text-body-secondary py-4">
-                Không có chứng nhận nào sắp hết hạn trong {{ windowDays }} ngày tới
+              <td colspan="5">
+                <div class="ef-empty">
+                  <span class="ef-empty__icon">
+                    <FontAwesomeIcon icon="shield-halved" aria-hidden="true" />
+                  </span>
+                  <p class="ef-empty__title">Không có chứng nhận nào sắp hết hạn</p>
+                  <p class="ef-empty__text">
+                    Trong {{ windowDays }} ngày tới mọi chứng nhận đều còn hiệu lực.
+                  </p>
+                </div>
               </td>
             </tr>
             <tr v-for="row in expiringItems" :key="row.id">
-              <td class="fw-semibold">{{ greenhouseLabel(row.greenhouseId) }}</td>
+              <td class="ef-cell-strong">{{ greenhouseLabel(row.greenhouseId) }}</td>
               <td>{{ row.certNo }}</td>
               <td>{{ CERT_TYPE_LABELS[row.certType] ?? row.certType }}</td>
-              <td class="text-nowrap">
+              <td class="ef-nowrap text-body-secondary">
                 {{ row.validFrom ?? '—' }} → {{ row.validTo ?? '—' }}
               </td>
-              <td class="text-nowrap">{{ row.validTo ?? '—' }}</td>
-              <td>
+              <td class="text-end">
                 <SoftBadge
                   :variant="expiryBadge(row.validTo).variant"
                   :label="expiryBadge(row.validTo).label"
@@ -235,9 +241,9 @@ const resetFilter = () => {
         </table>
       </div>
 
-      <div v-if="hasMore" class="p-3 border-top text-center">
-        <BButton variant="outline-secondary" :disabled="loading" @click="loadMore">
-          {{ loading ? 'Đang tải...' : 'Tải thêm' }}
+      <div v-if="hasMore" class="ef-panel__foot justify-content-center">
+        <BButton variant="outline-secondary" size="sm" :disabled="loading" @click="loadMore">
+          {{ loading ? 'Đang tải…' : 'Tải thêm' }}
         </BButton>
       </div>
     </section>

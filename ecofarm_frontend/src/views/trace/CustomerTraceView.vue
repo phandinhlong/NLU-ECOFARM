@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { batchService } from '@/api/services/batch.service'
 import type { PublicTrace, VerifyResult, TimelineEvent } from '@/api/types/batch'
+import { STATUS_META } from '@/api/types/batch'
 
 const route = useRoute()
 
@@ -10,6 +11,18 @@ const isBlockchainOpen = ref(true)
 const inputCode = ref('')
 const currentCode = ref('')
 const traceData = ref<PublicTrace | null>(null)
+
+/**
+ * Nhãn trạng thái lô cho người tiêu dùng.
+ * Trước đây mẫu tự viết `traceData?.batch?.status || 'ACTIVE'`, nên trang luôn
+ * hiện chữ tiếng Anh "ACTIVE" bất kể lô thật đang ở trạng thái nào — và backend
+ * còn không gửi trường này (xem TraceFacadeImpl).
+ */
+const batchStatusLabel = computed(() => {
+  const status = traceData.value?.batch?.status
+  if (!status) return 'Đã kích hoạt'
+  return (STATUS_META as Record<string, { label: string } | undefined>)[status]?.label ?? status
+})
 const verifyData = ref<VerifyResult | null>(null)
 const isLoading = ref(false)
 const errorMessage = ref('')
@@ -217,14 +230,14 @@ watch(
             <svg viewBox="0 0 24 24" fill="none" class="brand-leaf-icon">
               <path
                 d="M12 3C7.03 3 3 7.03 3 12c0 2.22.81 4.25 2.15 5.82L15.82 7.15C14.25 5.81 12.22 3 12 3zm6.85 3.18L8.18 16.85C9.75 18.19 11.78 21 12 21c4.97 0 9-4.03 9-9 0-2.22-.81-4.25-2.15-5.82z"
-                fill="#059669"
+                fill="currentColor"
               />
             </svg>
           </div>
           <div class="brand-info">
             <div class="brand-name-row">
               <span class="brand-title">EcoFarm</span>
-              <svg viewBox="0 0 24 24" fill="#2563eb" class="verify-check-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor" class="verify-check-icon">
                 <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
               </svg>
             </div>
@@ -234,7 +247,7 @@ watch(
 
         <div class="brand-actions">
           <span class="pass-status-pill">
-            <svg viewBox="0 0 24 24" fill="#059669" class="pass-shield-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="pass-shield-icon">
               <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
             </svg>
             Minh bạch chuỗi
@@ -272,12 +285,12 @@ watch(
         <article class="hero-product-card">
           <div class="hero-top-badge-row">
             <div class="verified-badge-pill">
-              <svg viewBox="0 0 24 24" fill="#059669" class="badge-check-svg">
+              <svg viewBox="0 0 24 24" fill="currentColor" class="badge-check-svg">
                 <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
               </svg>
               <span>{{ isVerifiedMatch ? 'Đã xác thực nguồn gốc' : 'Nguồn gốc chuẩn EcoFarm' }}</span>
             </div>
-            <span class="active-status-tag">{{ traceData?.batch?.status || 'ACTIVE' }}</span>
+            <span class="active-status-tag">{{ batchStatusLabel }}</span>
           </div>
 
           <div class="hero-details">
@@ -317,9 +330,9 @@ watch(
               <span class="farm-name">{{ displayLocation }}</span>
             </div>
 
-            <div class="vietgap-cert-row" @click="showCertModal = true">
+            <button type="button" class="vietgap-cert-row" @click="showCertModal = true">
               <div class="cert-left">
-                <svg viewBox="0 0 24 24" fill="#059669" class="cert-shield-icon">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="cert-shield-icon">
                   <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
                 </svg>
                 <span class="cert-text">
@@ -327,7 +340,7 @@ watch(
                 </span>
               </div>
               <span class="cert-valid-tag">Hiệu lực {{ displayCertValidYear }}</span>
-            </div>
+            </button>
           </div>
         </article>
 
@@ -339,10 +352,9 @@ watch(
                 {{ growthSteps.length > 0 ? `${growthSteps.length} giai đoạn chăm sóc minh bạch tại nhà màng` : 'Nhật ký chăm sóc minh bạch tại nhà màng' }}
               </p>
             </div>
-            <svg viewBox="0 0 24 24" fill="none" class="journey-header-leaf">
+            <svg viewBox="0 0 24 24" class="journey-header-leaf" aria-hidden="true">
               <path
                 d="M12 3C7.03 3 3 7.03 3 12c0 2.22.81 4.25 2.15 5.82L15.82 7.15C14.25 5.81 12.22 3 12 3zm6.85 3.18L8.18 16.85C9.75 18.19 11.78 21 12 21c4.97 0 9-4.03 9-9 0-2.22-.81-4.25-2.15-5.82z"
-                fill="#2563eb"
               />
             </svg>
           </div>
@@ -442,7 +454,7 @@ watch(
           <div class="footer-divider"></div>
           <div class="footer-center">
             <div class="footer-title-row">
-              <svg viewBox="0 0 24 24" fill="#059669" class="footer-shield-svg">
+              <svg viewBox="0 0 24 24" fill="currentColor" class="footer-shield-svg">
                 <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
               </svg>
               <span class="footer-title">CHỨNG NHẬN NLU ECOFARM</span>
@@ -466,7 +478,7 @@ watch(
         </div>
         <div class="modal-body">
           <div class="cert-card-badge-preview">
-            <svg viewBox="0 0 24 24" fill="#059669" class="cert-modal-shield">
+            <svg viewBox="0 0 24 24" fill="currentColor" class="cert-modal-shield">
               <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
             </svg>
             <div class="cert-badge-headline">TIÊU CHUẨN VIETGAP CHÍNH THỨC</div>
@@ -485,34 +497,35 @@ watch(
 </template>
 
 <style scoped>
+/* Public trace page — the consumer view of the same record.
+   One column, generous type, no blue/green mix, no decorative shadow. */
+
 .trace-page-bg {
   min-height: 100vh;
-  background-color: #f1f5f9;
   display: flex;
   justify-content: center;
-  padding: 0;
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  color: #0f172a;
+  background: var(--ground);
+  color: var(--ink-900);
+  font-family: var(--font-sans);
 }
 
 .trace-mobile-container {
   width: 100%;
-  max-width: 440px;
+  max-width: 460px;
   min-height: 100vh;
-  background-color: #ffffff;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 0 25px rgba(0, 0, 0, 0.05);
+  background: var(--surface);
 }
 
 @media (min-width: 768px) {
   .trace-mobile-container {
-    max-width: 480px;
-    margin: 16px auto;
-    border-radius: 24px;
+    max-width: 520px;
+    margin: 24px auto;
+    min-height: calc(100vh - 48px);
+    border: 1px solid var(--line);
+    border-radius: var(--r-xl);
     overflow: hidden;
-    min-height: calc(100vh - 32px);
   }
 }
 
@@ -520,102 +533,142 @@ watch(
   position: sticky;
   top: 0;
   z-index: 30;
-  background-color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px;
-  border-bottom: 1px solid #f1f5f9;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
 .brand-left {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .brand-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: #ecfdf5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--brand-600);
+  color: #fff;
+  flex: 0 0 auto;
 }
 
 .brand-leaf-icon {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 .brand-info {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .brand-name-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .brand-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.2;
 }
 
 .verify-check-icon {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
+  fill: var(--brand-500);
 }
 
 .brand-sub {
-  font-size: 10px;
+  font-size: 0.6875rem;
   font-weight: 600;
-  color: #94a3b8;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.09em;
+  color: var(--ink-500);
 }
 
 .brand-actions {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
 }
 
 .pass-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
-  background-color: #ecfdf5;
-  color: #059669;
-  font-size: 11px;
+  padding: 4px 9px;
+  border: 1px solid var(--brand-100);
+  border-radius: 999px;
+  background: var(--brand-050);
+  color: var(--brand-700);
+  font-size: 0.6875rem;
   font-weight: 600;
-  border-radius: 20px;
-  border: 1px solid #d1fae5;
+  white-space: nowrap;
 }
 
 .pass-shield-icon {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
 }
 
+.error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 16px 0;
+  padding: 10px 12px;
+  border: 1px solid #f0d2cf;
+  border-radius: var(--r-md);
+  background: var(--bad-050);
+  color: var(--bad-700);
+  font-size: 0.8125rem;
+}
+
+.btn-retry {
+  padding: 4px 10px;
+  border: 1px solid #e0b6b2;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--bad-700);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.page-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 16px 16px;
+}
+
+/* Search --------------------------------------------------------------- */
+
 .search-box-card {
-  background-color: #ffffff;
-  border-radius: 16px;
-  padding: 16px;
-  margin-bottom: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  border: 1px solid #e2e8f0;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .search-box-title {
-  font-size: 13px;
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
   font-weight: 600;
-  color: #475569;
-  margin-bottom: 10px;
+  color: var(--ink-700);
 }
 
 .search-input-group {
@@ -625,110 +678,91 @@ watch(
 
 .search-input {
   flex: 1;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  font-size: 14px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-900);
+  font-size: 0.875rem;
   outline: none;
-  background-color: #f8fafc;
+}
+
+.search-input::placeholder {
+  color: var(--ink-500);
 }
 
 .search-input:focus {
-  border-color: #2563eb;
-  background-color: #ffffff;
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgb(27 122 75 / 0.14);
 }
 
 .btn-search-main {
-  padding: 10px 16px;
-  background-color: #059669;
-  color: #ffffff;
-  font-size: 13px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--brand-600);
+  color: #fff;
+  font-size: 0.8125rem;
   font-weight: 600;
-  border-radius: 10px;
-  border: none;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-search-main:hover:not(:disabled) {
+  background: var(--brand-700);
 }
 
 .btn-search-main:disabled {
-  opacity: 0.5;
+  background: var(--surface-3);
+  color: var(--ink-500);
   cursor: not-allowed;
 }
 
-.error-banner {
-  background-color: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #dc2626;
-  padding: 12px 16px;
-  margin: 12px 16px 0;
-  border-radius: 12px;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.btn-retry {
-  background-color: #dc2626;
-  color: #ffffff;
-  border: none;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.page-content {
-  flex: 1;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
+/* Hero ----------------------------------------------------------------- */
 
 .hero-product-card {
-  background-color: #ffffff;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  border: 1px solid #f1f5f9;
-  padding: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .hero-top-badge-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
 .verified-badge-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background-color: #ecfdf5;
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 11px;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--brand-100);
+  border-radius: 999px;
+  background: var(--brand-050);
+  color: var(--brand-700);
+  font-size: 0.6875rem;
   font-weight: 600;
-  color: #059669;
-  border: 1px solid #d1fae5;
 }
 
 .badge-check-svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
 }
 
 .active-status-tag {
-  font-size: 10px;
-  font-weight: 700;
-  color: #2563eb;
-  background-color: #eff6ff;
   padding: 3px 8px;
-  border-radius: 6px;
-  letter-spacing: 0.5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+  color: var(--ink-500);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .hero-details {
@@ -737,294 +771,326 @@ watch(
 }
 
 .melon-title {
-  font-size: 20px;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 0 0 6px 0;
-  letter-spacing: -0.3px;
+  margin: 0 0 4px;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink-900);
 }
 
 .melon-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
-  color: #64748b;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  font-size: 0.8125rem;
+  color: var(--ink-500);
 }
 
 .meta-batch strong {
-  color: #2563eb;
+  color: var(--ink-900);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
 }
 
 .meta-dot {
-  color: #cbd5e1;
+  color: var(--ink-500);
 }
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
 .metric-box {
-  background-color: #f8fafc;
-  border-radius: 12px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid #f1f5f9;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
 }
 
 .metric-label {
-  font-size: 10px;
-  font-weight: 700;
-  color: #94a3b8;
-  letter-spacing: 0.5px;
-  margin-bottom: 4px;
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-500);
 }
 
 .metric-value-row {
   display: flex;
   align-items: baseline;
   gap: 3px;
-  margin-bottom: 4px;
+  margin: 2px 0;
 }
 
 .metric-number {
-  font-size: 24px;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.metric-number.text-blue {
-  color: #1e40af;
-}
-
-.metric-number.text-dark {
-  color: #0f172a;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .metric-unit {
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.metric-unit.text-blue {
-  color: #3b82f6;
-}
-
-.metric-unit.text-dark {
-  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-500);
 }
 
 .metric-desc {
-  font-size: 10px;
-  color: #94a3b8;
+  display: block;
+  font-size: 0.6875rem;
+  color: var(--ink-500);
+}
+
+.text-blue {
+  color: var(--brand-700);
+}
+
+.text-dark {
+  color: var(--ink-900);
 }
 
 .farm-location-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 0;
-  border-top: 1px solid #f8fafc;
-  font-size: 12px;
-  color: #475569;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.8125rem;
+  color: var(--ink-700);
 }
 
 .row-icon {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  fill: var(--ink-400);
+  flex: 0 0 auto;
 }
 
 .farm-name {
-  font-weight: 500;
+  min-width: 0;
 }
 
 .vietgap-cert-row {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
-  background-color: #ecfdf5;
-  border: 1px solid #d1fae5;
-  border-radius: 10px;
-  padding: 9px 12px;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--brand-100);
+  border-radius: var(--r-md);
+  background: var(--brand-050);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
-  transition: background-color 0.15s;
 }
 
 .vietgap-cert-row:hover {
-  background-color: #d1fae5;
+  border-color: var(--brand-300);
 }
 
 .cert-left {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .cert-shield-icon {
   width: 15px;
   height: 15px;
-  flex-shrink: 0;
+  fill: var(--brand-600);
+  flex: 0 0 auto;
 }
 
 .cert-text {
-  font-size: 12px;
-  color: #065f46;
+  font-size: 0.8125rem;
+  color: var(--brand-800);
 }
 
-.cert-valid-tag {
-  font-size: 10px;
-  color: #047857;
+.cert-text strong {
   font-weight: 600;
 }
 
+.cert-valid-tag {
+  font-size: 0.6875rem;
+  color: var(--brand-700);
+  white-space: nowrap;
+}
+
+/* Journey -------------------------------------------------------------- */
+
 .growth-journey-card {
-  background-color: #ffffff;
-  border-radius: 16px;
-  padding: 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  border: 1px solid #f1f5f9;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .journey-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
 .journey-heading {
-  font-size: 16px;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 0 0 4px 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .journey-sub {
-  font-size: 11px;
-  color: #94a3b8;
-  margin: 0;
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  color: var(--ink-500);
 }
 
 .journey-header-leaf {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+  fill: var(--brand-300);
+  flex: 0 0 auto;
 }
 
 .steps-timeline {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  padding-left: 18px;
+}
+
+.steps-timeline::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--line);
 }
 
 .timeline-step-item {
-  display: flex;
-  flex-direction: column;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #f1f5f9;
+  position: relative;
+  padding: 8px 0 10px;
 }
 
-.timeline-step-item:last-child {
-  padding-bottom: 0;
-  border-bottom: none;
+.timeline-step-item::before {
+  content: '';
+  position: absolute;
+  left: -15px;
+  top: 14px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand-500);
+  box-shadow: 0 0 0 2px var(--brand-050);
 }
 
 .step-meta-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 6px;
+  gap: 8px;
 }
 
 .step-title-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  min-width: 0;
 }
 
 .step-badge-num {
-  width: 20px;
-  height: 20px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background-color: #2563eb;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  background: var(--surface-3);
+  color: var(--ink-500);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  flex: 0 0 auto;
 }
 
 .step-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-900);
 }
 
 .step-date {
-  font-size: 11px;
-  color: #94a3b8;
+  font-size: 0.6875rem;
+  color: var(--ink-500);
+  white-space: nowrap;
 }
 
 .step-description {
-  font-size: 12px;
-  color: #64748b;
-  margin: 0;
-  line-height: 1.4;
+  margin: 3px 0 0 25px;
+  font-size: 0.75rem;
+  color: var(--ink-500);
 }
 
 .empty-timeline-hint {
-  padding: 24px;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-md);
+  font-size: 0.8125rem;
+  color: var(--ink-500);
   text-align: center;
-  color: #94a3b8;
-  font-size: 13px;
-  background-color: #f8fafc;
-  border-radius: 12px;
 }
 
+/* Blockchain ----------------------------------------------------------- */
+
 .blockchain-card {
-  background-color: #ffffff;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  border: 1px solid #f1f5f9;
+  padding-top: 8px;
 }
 
 .blockchain-accordion-btn {
-  width: 100%;
-  padding: 14px 16px;
-  background-color: #1d4ed8;
-  color: #ffffff;
-  border: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13px;
-  font-weight: 700;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-900);
   cursor: pointer;
+  text-align: left;
+}
+
+.blockchain-accordion-btn:hover {
+  background: var(--surface-2);
 }
 
 .btn-inner-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .bc-shield-icon {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
+  fill: var(--brand-600);
 }
 
 .arrow-icon {
-  width: 18px;
-  height: 18px;
-  transition: transform 0.2s ease;
+  width: 16px;
+  height: 16px;
+  fill: var(--ink-400);
+  transition: transform 0.18s var(--ease-out);
 }
 
 .arrow-icon.rotated {
@@ -1032,145 +1098,139 @@ watch(
 }
 
 .blockchain-body {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background-color: #ffffff;
+  padding: 0 16px 14px;
+  border-top: 1px solid var(--line);
 }
 
 .verify-status-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #f1f5f9;
+  gap: 8px;
+  padding: 10px 0;
 }
 
 .status-title-label {
-  font-size: 10px;
-  font-weight: 700;
-  color: #64748b;
-  letter-spacing: 0.5px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-500);
 }
 
 .status-match-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background-color: #ecfdf5;
-  color: #059669;
-  font-size: 11px;
-  font-weight: 700;
   padding: 3px 8px;
-  border-radius: 12px;
-  border: 1px solid #a7f3d0;
+  border: 1px solid #c7e7dd;
+  border-radius: 999px;
+  background: var(--ok-050);
+  color: var(--ok-700);
+  font-size: 0.6875rem;
+  font-weight: 600;
 }
 
 .status-badge-pending {
-  background-color: #fef3c7;
-  color: #b45309;
-  border-color: #fde68a;
+  border-color: #efdcc0;
+  background: var(--warn-050);
+  color: var(--warn-700);
 }
 
 .check-tiny {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
 }
 
 .bc-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  margin-bottom: 10px;
 }
 
 .bc-field-label {
-  font-size: 10px;
-  font-weight: 700;
-  color: #94a3b8;
-  letter-spacing: 0.5px;
+  display: block;
+  margin-bottom: 3px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--ink-500);
 }
 
 .bc-hash-box {
-  background-color: #f8fafc;
   padding: 8px 10px;
-  border-radius: 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  color: #1e3a8a;
-  word-break: break-all;
-  line-height: 1.4;
-  border: 1px solid #e2e8f0;
+  border-radius: var(--r-xs);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--ink-700);
+  overflow-wrap: anywhere;
 }
 
 .bc-meta-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
 .bc-meta-col {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 11px;
+  flex-direction: column;
 }
 
 .meta-label-dim {
-  color: #94a3b8;
+  font-size: 0.6875rem;
+  color: var(--ink-500);
 }
 
 .meta-val-bold {
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.text-end {
-  justify-content: flex-end;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-900);
 }
 
 .bc-tx-row {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 11px;
-  padding-top: 4px;
-  border-top: 1px solid #f8fafc;
+  margin-top: 8px;
+  font-size: 0.6875rem;
 }
 
 .tx-link-text {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  color: #2563eb;
-  text-decoration: underline;
-  word-break: break-all;
+  font-family: var(--font-mono);
+  color: var(--brand-600);
+  overflow-wrap: anywhere;
 }
 
 .text-muted {
-  color: #94a3b8;
-  text-decoration: none;
+  color: var(--ink-500) !important;
 }
 
+.text-end {
+  text-align: right;
+}
+
+/* Footer --------------------------------------------------------------- */
+
 .consumer-footer {
-  margin-top: 8px;
-  padding: 16px 0 24px;
+  padding: 4px 0 8px;
   text-align: center;
 }
 
 .footer-divider {
-  width: 40px;
-  height: 2px;
-  background-color: #cbd5e1;
-  margin: 0 auto 16px;
-  border-radius: 2px;
+  height: 1px;
+  background: var(--line);
+  margin-bottom: 14px;
 }
 
 .footer-center {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .footer-title-row {
@@ -1180,119 +1240,129 @@ watch(
 }
 
 .footer-shield-svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
+  fill: var(--brand-500);
 }
 
 .footer-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: #059669;
-  letter-spacing: 0.5px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: var(--ink-500);
 }
 
 .footer-desc {
-  font-size: 10px;
-  color: #94a3b8;
+  max-width: 34ch;
   margin: 0;
-  max-width: 320px;
-  line-height: 1.4;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--ink-500);
 }
 
 .footer-copyright {
-  font-size: 10px;
-  color: #cbd5e1;
-  margin: 4px 0 0;
+  margin: 0;
+  font-size: 0.6875rem;
+  color: var(--ink-500);
 }
+
+/* Certificate modal ---------------------------------------------------- */
 
 .modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100;
-  background-color: rgba(15, 23, 42, 0.6);
+  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+  background: rgb(13 26 20 / 0.45);
 }
 
 .modal-card {
-  background-color: #ffffff;
-  border-radius: 16px;
-  max-width: 380px;
   width: 100%;
-  overflow: hidden;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+  max-width: 380px;
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
 
 .modal-head {
-  padding: 14px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #f1f5f9;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
 }
 
 .modal-title {
-  font-size: 14px;
-  font-weight: 700;
   margin: 0;
-  color: #0f172a;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .btn-close-modal {
-  background: none;
-  border: none;
-  font-size: 16px;
-  color: #94a3b8;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--ink-500);
+  font-size: 0.8125rem;
   cursor: pointer;
-  padding: 4px;
+}
+
+.btn-close-modal:hover {
+  background: var(--surface-3);
+  color: var(--ink-900);
 }
 
 .modal-body {
   padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .cert-card-badge-preview {
-  background-color: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  border-radius: 12px;
-  padding: 20px;
+  padding: 14px;
+  border: 1px solid var(--brand-100);
+  border-radius: var(--r-md);
+  background: var(--brand-050);
   text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
 }
 
 .cert-modal-shield {
-  width: 36px;
-  height: 36px;
+  width: 26px;
+  height: 26px;
+  fill: var(--brand-600);
 }
 
 .cert-badge-headline {
-  font-size: 12px;
-  font-weight: 800;
-  color: #065f46;
-  letter-spacing: 0.5px;
+  margin-top: 6px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--brand-800);
 }
 
 .cert-badge-sub {
-  font-size: 11px;
-  color: #047857;
-  font-weight: 600;
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--brand-700);
 }
 
 .modal-cert-meta {
-  font-size: 12px;
-  color: #475569;
-  line-height: 1.6;
+  margin-top: 14px;
+  font-size: 0.8125rem;
+  color: var(--ink-700);
 }
 
 .modal-cert-meta p {
-  margin: 4px 0;
+  margin: 0 0 6px;
+}
+
+.modal-cert-meta strong {
+  color: var(--ink-900);
 }
 </style>

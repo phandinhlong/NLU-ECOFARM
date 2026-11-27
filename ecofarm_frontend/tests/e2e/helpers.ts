@@ -135,6 +135,51 @@ export async function cleanupVariety(context: ApiClient, id: number): Promise<nu
   }
 }
 
+export interface BatchSummary {
+  id: number
+  batchCode: string
+  status: string
+}
+
+/** Lấy lô đầu tiên theo trạng thái từ seed (ACTIVE / SHIPPED). */
+export async function apiFindBatchByStatus(
+  context: ApiClient,
+  status: 'ACTIVE' | 'SHIPPED',
+): Promise<BatchSummary> {
+  const res = await context.request.get(`${BACKEND}/api/v1/batches?status=${status}`)
+  expect(res.status(), `GET /batches?status=${status}`).toBe(200)
+  const body = (await res.json()) as {
+    data?: { content?: BatchSummary[] }
+  }
+  const batch = body.data?.content?.[0]
+  if (!batch) throw new Error(`Seed phải có ít nhất một lô ${status}`)
+  return batch
+}
+
+export interface ShipmentSummary {
+  id: number
+  batchId: number
+  batchCode: string
+  destination: string
+  vehiclePlate: string
+  status: string
+}
+
+/** Tạo phiếu xuất kho PENDING cho một lô đã ACTIVE/SHIPPED. */
+export async function apiCreateShipment(
+  context: ApiClient,
+  batchId: number,
+  destination = uniq('KHO'),
+  vehiclePlate = `51B-${Date.now().toString().slice(-5)}`,
+): Promise<ShipmentSummary> {
+  const res = await context.request.post(`${BACKEND}/api/v1/shipments`, {
+    data: { batchId, destination, vehiclePlate },
+  })
+  expect(res.status(), `POST /shipments -> ${res.status()}`).toBe(201)
+  const body = (await res.json()) as { data: ShipmentSummary }
+  return body.data
+}
+
 export async function cleanupGreenhouse(context: ApiClient, id: number): Promise<number> {
   try {
     const res = await context.request.delete(`${BACKEND}/api/v1/greenhouses/${id}`, { timeout: 8000 })
@@ -243,7 +288,9 @@ export async function clickNav(page: Page, name: string) {
  * nên phải chọn theo href thay vì phạm vi bảng.
  */
 export function firstBatchLink(page: Page) {
-  return page.locator('a[href^="/batches/"]:visible').first()
+  // Loại trừ các route con dạng /batches/exported, /batches/:id/activation, /batches/:id/qc
+  // để chỉ trỏ tới link chi tiết lô /batches/{số}.
+  return page.locator('a[href^="/batches/"]:visible:not([href$="/exported"]):not([href$="/activation"]):not([href$="/qc"])').first()
 }
 
 /**

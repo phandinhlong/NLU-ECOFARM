@@ -37,6 +37,15 @@ const events = computed(() => data.value?.pages.flatMap((page) => page.content) 
 const selectedId = computed(() => store.selectedEventId)
 
 const typeLabel = (type: string) => EVENT_TYPE_LABELS[type as EventType] ?? type
+
+// Below 992px the queue and the detail cannot sit side by side, so the detail
+// replaces the list once the user picks an event.
+const mobileDetailOpen = ref(false)
+
+const openEvent = (id: number) => {
+  store.select(id)
+  mobileDetailOpen.value = true
+}
 const statusOptions = Object.entries(REVIEW_STATUS_LABELS) as [EventReviewStatus, string][]
 
 watch(events, (list) => {
@@ -57,100 +66,124 @@ onMounted(() => store.reset())
 
 <template>
   <div>
-    <PageHeader title="Duyệt nhật ký"/>
+    <PageHeader
+      title="Duyệt nhật ký"
+      subtitle="Xác nhận hoặc từ chối từng sự kiện canh tác trước khi nhật ký được neo chuỗi."
+    >
+      <template #actions>
+        <SoftBadge
+          v-if="reviewCount !== undefined"
+          variant="warning"
+          :label="`${reviewCount} sự kiện chờ duyệt`"
+          :dot="false"
+        />
+      </template>
+    </PageHeader>
 
-    <section class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-      <div class="row g-3 align-items-end">
-        <div class="col-12 col-md-4">
-          <label for="review-status" class="form-label small fw-semibold text-body-secondary mb-1">
-            Trạng thái
-          </label>
-          <BFormSelect id="review-status" v-model="statusFilter">
-            <option value="">Tất cả trạng thái</option>
-            <option v-for="[value, label] in statusOptions" :key="value" :value="value">{{ label }}</option>
-          </BFormSelect>
-        </div>
-        <div class="col-12 col-md-4">
-          <label for="review-greenhouse" class="form-label small fw-semibold text-body-secondary mb-1">
-            Nhà màng
-          </label>
-          <BFormSelect id="review-greenhouse" v-model="greenhouseFilter">
-            <option value="">Tất cả nhà màng</option>
-            <option v-for="gh in greenhouseOptions" :key="gh.id" :value="gh.id">{{ gh.code }}</option>
-          </BFormSelect>
-        </div>
+    <div class="ef-toolbar">
+      <div class="ef-toolbar__field">
+        <label class="ef-label" for="review-status">Trạng thái</label>
+        <BFormSelect id="review-status" v-model="statusFilter">
+          <option value="">Tất cả trạng thái</option>
+          <option v-for="[value, label] in statusOptions" :key="value" :value="value">{{ label }}</option>
+        </BFormSelect>
       </div>
-    </section>
-
-    <div v-if="isLoading" class="d-flex flex-column gap-2 py-3">
-      <span class="placeholder placeholder-glow col-8 rounded" style="height: 20px"></span>
-      <span class="placeholder placeholder-glow col-12 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-10 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-6 rounded" style="height: 14px"></span>
+      <div class="ef-toolbar__field">
+        <label class="ef-label" for="review-greenhouse">Nhà màng</label>
+        <BFormSelect id="review-greenhouse" v-model="greenhouseFilter">
+          <option value="">Tất cả nhà màng</option>
+          <option v-for="gh in greenhouseOptions" :key="gh.id" :value="gh.id">{{ gh.code }}</option>
+        </BFormSelect>
+      </div>
     </div>
 
-    <BAlert v-else-if="isError" variant="danger" class="small">
+    <div v-if="isLoading" class="ef-stack">
+      <div class="ef-skeleton" style="height: 96px" />
+      <div class="ef-skeleton" style="height: 96px" />
+      <div class="ef-skeleton" style="height: 96px" />
+    </div>
+
+    <BAlert v-else-if="isError" variant="danger">
       Không tải được danh sách duyệt: {{ error?.message }}
     </BAlert>
 
-    <div v-else class="row g-3">
-      <div class="col-12 col-lg-5">
-        <div class="border rounded-3 bg-body">
-          <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-            <span class="fw-semibold small">
-              {{ statusFilter === 'UNREVIEWED' ? 'Chờ duyệt' : 'Sự kiện' }}
-              <template v-if="reviewCount !== undefined"> ({{ reviewCount }})</template>
-            </span>
-            <SoftBadge variant="info" :label="`${events.length} sự kiện`" />
+    <div v-else class="row g-4">
+      <div class="col-12 col-lg-5 col-xl-4" :class="{ 'd-none d-lg-block': mobileDetailOpen }">
+        <section class="ef-panel">
+          <div class="ef-panel__head">
+            <div>
+              <h2 class="ef-panel__title">
+                {{ statusFilter === 'UNREVIEWED' ? 'Chờ duyệt' : 'Sự kiện' }}
+              </h2>
+              <p class="ef-panel__sub">{{ events.length }} sự kiện trong danh sách</p>
+            </div>
           </div>
 
-          <p v-if="events.length === 0" class="small text-body-secondary p-3 mb-0">
-            Không có sự kiện nào cần duyệt.
-          </p>
+          <div v-if="events.length === 0" class="ef-empty">
+            <span class="ef-empty__icon">
+              <FontAwesomeIcon icon="list-check" aria-hidden="true" />
+            </span>
+            <p class="ef-empty__title">Không có sự kiện nào cần duyệt.</p>
+            <p class="ef-empty__text">Mọi nhật ký trong bộ lọc này đã được xử lý.</p>
+          </div>
 
-          <div v-else class="review-scroll d-flex flex-column">
+          <div v-else class="review-scroll ef-queue">
             <button
               v-for="event in events"
               :key="event.id"
               type="button"
-              class="btn btn-link text-start text-decoration-none rounded-0 border-bottom p-3"
-              :class="{ 'bg-body-secondary': event.id === selectedId }"
-              @click="store.select(event.id)"
+              class="ef-queue__item"
+              :class="{ 'is-active': event.id === selectedId }"
+              :aria-current="event.id === selectedId ? 'true' : undefined"
+              @click="openEvent(event.id)"
             >
-              <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-                <span class="font-monospace fw-semibold small">{{ event.batchCode ?? `#${event.batchId}` }}</span>
+              <span class="ef-queue__top">
+                <span class="ef-mono fw-semibold">{{ event.batchCode ?? `#${event.batchId}` }}</span>
                 <SoftBadge
                   :label="REVIEW_STATUS_LABELS[event.reviewStatus]"
                   :variant="REVIEW_STATUS_TONES[event.reviewStatus]"
                 />
-              </div>
-              <div class="small fw-semibold text-body">{{ typeLabel(event.eventType) }}</div>
-              <div class="small text-body-secondary">
+              </span>
+              <span class="ef-queue__title">{{ typeLabel(event.eventType) }}</span>
+              <span class="ef-queue__meta">
                 {{ event.recordedByName ?? '—' }} · {{ formatEventTime(event.occurredAt ?? event.recordedAt) }}
-              </div>
-              <div v-if="event.greenhouseName" class="small text-body-secondary">{{ event.greenhouseName }}</div>
+              </span>
+              <span v-if="event.greenhouseName" class="ef-queue__meta">{{ event.greenhouseName }}</span>
             </button>
           </div>
 
-          <div v-if="hasNextPage" class="p-3">
+          <div v-if="hasNextPage" class="ef-panel__foot justify-content-center">
             <BButton
               size="sm"
               variant="outline-secondary"
-              class="w-100"
               :disabled="isFetchingNextPage"
               @click="fetchNextPage()"
             >
               {{ isFetchingNextPage ? 'Đang tải...' : 'Tải thêm' }}
             </BButton>
           </div>
-        </div>
+        </section>
       </div>
 
-      <div class="col-12 col-lg-7">
-        <div class="border rounded-3 bg-body p-3 p-lg-4">
+      <div class="col-12 col-lg-7 col-xl-8" :class="{ 'd-none d-lg-block': !mobileDetailOpen }">
+        <section class="ef-panel ef-detail-panel">
+          <BButton
+            v-if="mobileDetailOpen"
+            variant="outline-secondary"
+            size="sm"
+            class="d-lg-none mb-3"
+            @click="mobileDetailOpen = false"
+          >
+            <FontAwesomeIcon icon="arrow-left" aria-hidden="true" /> Danh sách sự kiện
+          </BButton>
           <EventReviewDetail v-if="selectedId" :key="selectedId" :event-id="selectedId" />
-          <p v-else class="small text-body-secondary mb-0">Chọn một sự kiện để xem chi tiết.</p>
-        </div>
+          <div v-else class="ef-empty">
+            <span class="ef-empty__icon">
+              <FontAwesomeIcon icon="clipboard-check" aria-hidden="true" />
+            </span>
+            <p class="ef-empty__title">Chọn một sự kiện để xem chi tiết.</p>
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -159,8 +192,67 @@ onMounted(() => store.reset())
 <style scoped>
 @media (min-width: 992px) {
   .review-scroll {
-    max-height: 65vh;
+    max-height: 66vh;
     overflow-y: auto;
+  }
+}
+
+.ef-queue {
+  display: flex;
+  flex-direction: column;
+}
+
+.ef-queue__item {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  transition: background-color 0.12s var(--ease-out);
+}
+
+.ef-queue__item:last-child {
+  border-bottom: 0;
+}
+
+.ef-queue__item:hover {
+  background: var(--surface-2);
+}
+
+.ef-queue__item.is-active {
+  background: var(--brand-050);
+}
+
+.ef-queue__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ef-queue__title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.ef-queue__meta {
+  font-size: 0.75rem;
+  color: var(--ink-500);
+}
+
+.ef-detail-panel {
+  padding: 20px;
+}
+
+@media (min-width: 992px) {
+  .ef-detail-panel {
+    min-height: 66vh;
   }
 }
 </style>

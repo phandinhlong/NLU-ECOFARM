@@ -12,10 +12,13 @@ import type {
   BatchUpdateInput,
   CursorPageResponse,
   ExportQrParams,
+  ExportedBatch,
+  ExportedBatchParams,
   ExtraQrRequest,
   ExtraQrResponse,
   ProofBundle,
   PublicTrace,
+  QrExportHistory,
   QrLabelPreview,
   VerifyResult,
   WorkerSummary,
@@ -41,6 +44,21 @@ export const batchService = {
 
   generateExtraQrCodes: (batchId: number, data: ExtraQrRequest) =>
     axios.post<ApiResponse<ExtraQrResponse>>(`${API_V1}/batches/${batchId}/qr/extra`, data),
+
+  listQrLabels: (batchId: number) =>
+    axios
+      .get<ApiResponse<QrLabelPreview[]>>(`${API_V1}/batches/${batchId}/qr/codes`)
+      .then((r) => r.data.data),
+
+  listQrExportHistory: (batchId: number) =>
+    axios
+      .get<ApiResponse<QrExportHistory[]>>(`${API_V1}/batches/${batchId}/qr/export-history`)
+      .then((r) => r.data.data),
+
+  listExportedBatches: (params: ExportedBatchParams) =>
+    axios
+      .get<ApiResponse<CursorPageResponse<ExportedBatch>>>(`${API_V1}/batches/exported`, { params })
+      .then((r) => r.data.data),
 
   getAnchorStatus: (batchId: number) =>
     axios.get<AnchorStatus>(`${API_V1}/block-chain/batches/${batchId}/anchor-status`),

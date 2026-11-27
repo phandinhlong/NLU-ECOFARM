@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import StageRail from '@/components/common/StageRail.vue'
 import { useBatchLookupQuery, useCreateBatchMutation } from '@/composables/useBatches'
 import { useBatchFormStore, useBatchListStore, useUserStore } from '@/stores'
 import {
@@ -78,6 +79,53 @@ const statusLabel = (status: BatchStatus) => STATUS_META[status].label
 
 const expectedOf = (row: Batch) => formatDate(row.expectedHarvestDate)
 
+/**
+ * Số ngày kể từ khi xuống giống — chỉ số canh tác mà kỹ sư nông học đọc mỗi ngày.
+ * Cột "Thu hoạch dự kiến" trước đây trống với gần như mọi lô (backend trả null),
+ * nên nó chiếm một cột mà không mang thông tin gì.
+ */
+const daysInCultivation = (row: Batch) => {
+  if (!row.sowDate) return null
+  const sown = new Date(row.sowDate)
+  if (Number.isNaN(sown.getTime())) return null
+  const days = Math.floor((Date.now() - sown.getTime()) / 86_400_000)
+  return days >= 0 ? days : null
+}
+
+/**
+ * Chữ dẫn đầu trang — cách một trang từ điển in mục đầu và mục cuối ngay trên
+ * đường kẻ đầu cột, để mắt biết mình đang ở khoảng nào mà không phải dò.
+ */
+const guideWords = computed(() => {
+  const first = rows.value.at(0)
+  const last = rows.value.at(-1)
+  if (!first || !last) return null
+  return { first: first.batchCode, last: last.batchCode }
+})
+
+/**
+ * Mục lục ngón tay ở lề vai: các trạng thái đang có trong trang này kèm số lượng.
+ * Bấm một mục để lọc theo đúng trạng thái đó — đây là lối vào, không phải nhãn
+ * trang trí. Đây cũng là chỗ DUY NHẤT trên màn hình được phép có màu.
+ */
+const stateIndex = computed(() => {
+  const counts = new Map<BatchStatus, number>()
+  for (const row of rows.value) counts.set(row.status, (counts.get(row.status) ?? 0) + 1)
+  return [...counts.entries()]
+    .map(([status, count]) => ({
+      status,
+      count,
+      label: STATUS_META[status].label,
+      tone: STATUS_META[status].tone,
+    }))
+    .sort((a, b) => b.count - a.count)
+})
+
+const filterByStatus = (status: BatchStatus) => {
+  statusFilter.value = statusFilter.value === status ? '' : status
+  applyFilter()
+}
+
 const applyFilter = () => {
   store.setFilters(currentFilters())
   store.load()
@@ -149,142 +197,221 @@ onMounted(() => {
 
 <template>
   <div>
-    <PageHeader title="Quản lý lô dưa" />
+    <PageHeader
+      title="Quản lý lô dưa"
+      subtitle="Theo dõi vòng đời từng lô: canh tác, kiểm định, neo chuỗi và kích hoạt tem."
+    >
+      <template #actions>
+        <BButton v-if="canManage" variant="primary" @click="openCreate">
+          <FontAwesomeIcon icon="plus" aria-hidden="true" />
+          Tạo lô mới
+        </BButton>
+      </template>
+    </PageHeader>
 
-    <section class="border rounded-3 bg-body p-3 mb-3">
-      <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <div class="hstack gap-1 flex-nowrap" style="min-width: 200px">
-          <BFormInput v-model="searchText" placeholder="Tìm mã lô" @keyup.enter="applyFilter" />
-          <BButton variant="outline-secondary" aria-label="Lọc dữ liệu" title="Lọc dữ liệu" @click="applyFilter">
-            <FontAwesomeIcon icon="filter" aria-hidden="true" />
-          </BButton>
-          <BButton variant="outline-secondary" aria-label="Đặt lại" title="Đặt lại" @click="resetFilter">
-            <FontAwesomeIcon icon="arrow-rotate-left" aria-hidden="true" />
-          </BButton>
-          <BButton variant="outline-secondary" :aria-label="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'" :title="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'" @click="showAdvanced = !showAdvanced">
-            <FontAwesomeIcon icon="sliders" aria-hidden="true" />
-          </BButton>
-        </div>
-        <BButton v-if="canManage" variant="primary" class="ms-auto" @click="openCreate">
-          <FontAwesomeIcon icon="plus" aria-hidden="true" /> Tạo lô mới
+    <div class="ef-toolbar">
+      <div class="ef-toolbar__field ef-toolbar__field--grow">
+        <label class="ef-label" for="batch-search">Tìm kiếm</label>
+        <BFormInput
+          id="batch-search"
+          v-model="searchText"
+          placeholder="Tìm mã lô"
+          @keyup.enter="applyFilter"
+        />
+      </div>
+
+      <div class="ef-toolbar__actions">
+        <BButton variant="secondary" @click="applyFilter">Lọc dữ liệu</BButton>
+        <BButton variant="outline-secondary" aria-label="Đặt lại" title="Đặt lại" @click="resetFilter">
+          <FontAwesomeIcon icon="arrow-rotate-left" aria-hidden="true" />
+        </BButton>
+        <BButton
+          variant="outline-secondary"
+          :aria-label="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'"
+          :title="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'"
+          :aria-expanded="showAdvanced"
+          @click="showAdvanced = !showAdvanced"
+        >
+          <FontAwesomeIcon icon="sliders" aria-hidden="true" />
         </BButton>
       </div>
-      <div v-show="showAdvanced" class="row g-2 mt-1">
-        <div class="col-12 col-md-6">
-          <BFormSelect v-model="greenhouseFilter">
-            <option value="">Tất cả nhà màng</option>
-            <option v-for="gh in greenhouseOptions" :key="gh.id" :value="gh.id">{{ gh.code }}</option>
-          </BFormSelect>
-        </div>
-        <div class="col-12 col-md-6">
-          <BFormSelect v-model="statusFilter">
-            <option value="">Tất cả trạng thái</option>
-            <option v-for="[value, meta] in statuses" :key="value" :value="value">{{ meta.label }}</option>
-          </BFormSelect>
-        </div>
-      </div>
-    </section>
+    </div>
 
-    <section class="border rounded-3 bg-body">
-      <div class="p-3 border-bottom d-flex flex-wrap gap-2 justify-content-between align-items-center">
-        <p class="mb-0 fw-semibold">Danh sách lô dưa</p>
-        <SoftBadge variant="muted" :label="`${rows.length} lô`" />
+    <div v-show="showAdvanced" class="ef-toolbar">
+      <div class="ef-toolbar__field">
+        <label class="ef-label" for="batch-greenhouse">Nhà màng</label>
+        <BFormSelect id="batch-greenhouse" v-model="greenhouseFilter">
+          <option value="">Tất cả nhà màng</option>
+          <option v-for="gh in greenhouseOptions" :key="gh.id" :value="gh.id">{{ gh.code }}</option>
+        </BFormSelect>
+      </div>
+      <div class="ef-toolbar__field">
+        <label class="ef-label" for="batch-status">Trạng thái</label>
+        <BFormSelect id="batch-status" v-model="statusFilter">
+          <option value="">Tất cả trạng thái</option>
+          <option v-for="[value, meta] in statuses" :key="value" :value="value">{{ meta.label }}</option>
+        </BFormSelect>
+      </div>
+    </div>
+
+    <section class="ef-panel">
+      <div class="ef-panel__head">
+        <div>
+          <h2 class="ef-panel__title">Danh sách lô dưa</h2>
+          <p class="ef-panel__sub">{{ rows.length }} lô trong trang này</p>
+        </div>
+        <SoftBadge variant="muted" :label="`${rows.length} lô`" :dot="false" />
       </div>
 
-      <BAlert v-if="store.error" variant="danger" class="mx-3 mt-3 mb-0 d-flex gap-2 align-items-center">
-        <span>Không tải được danh sách lô: {{ errorMessage }}</span>
+      <BAlert v-if="store.error" variant="danger" class="m-4 mb-0">
+        <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
+        <span class="flex-grow-1">Không tải được danh sách lô: {{ errorMessage }}</span>
         <BButton size="sm" variant="outline-danger" @click="store.load()">
           <FontAwesomeIcon icon="rotate" aria-hidden="true" /> Thử lại
         </BButton>
       </BAlert>
 
-      <div v-if="store.loading && rows.length === 0" class="p-3 d-flex flex-column gap-2">
-        <div v-for="n in 5" :key="n" class="bg-body-secondary rounded" style="height: 38px" />
+      <div v-if="store.loading && rows.length === 0" class="ef-panel__body">
+        <div v-for="n in 5" :key="n" class="ef-skeleton mb-2" style="height: 38px" />
       </div>
 
-      <template v-else-if="rows.length === 0">
-        <div class="text-center text-body-secondary py-5 px-3">
-          <template v-if="hasFilters">
-            <p class="mb-2"><FontAwesomeIcon icon="magnifying-glass" aria-hidden="true" /> Không tìm thấy lô phù hợp</p>
-            <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
-          </template>
-          <template v-else>
-            <p class="mb-2"><FontAwesomeIcon icon="inbox" aria-hidden="true" /> Chưa có lô nào</p>
-            <BButton v-if="canManage" size="sm" variant="primary" @click="openCreate">
-              <FontAwesomeIcon icon="plus" aria-hidden="true" /> Tạo lô mới
-            </BButton>
-          </template>
-        </div>
-      </template>
+      <div v-else-if="rows.length === 0" class="ef-empty">
+        <span class="ef-empty__icon">
+          <FontAwesomeIcon :icon="hasFilters ? 'magnifying-glass' : 'inbox'" aria-hidden="true" />
+        </span>
+        <template v-if="hasFilters">
+          <p class="ef-empty__title">Không tìm thấy lô phù hợp</p>
+          <p class="ef-empty__text">Thử từ khoá khác hoặc xoá bộ lọc để xem toàn bộ danh sách.</p>
+          <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
+        </template>
+        <template v-else>
+          <p class="ef-empty__title">Chưa có lô nào</p>
+          <p class="ef-empty__text">Tạo lô đầu tiên để bắt đầu ghi nhật ký canh tác.</p>
+          <BButton v-if="canManage" size="sm" variant="primary" @click="openCreate">
+            <FontAwesomeIcon icon="plus" aria-hidden="true" /> Tạo lô mới
+          </BButton>
+        </template>
+      </div>
 
       <template v-else>
-        <div class="table-responsive d-none d-md-block">
-          <table class="table table-hover align-middle mb-0">
+        <p v-if="guideWords" class="ef-guidewords">
+          <span class="ef-guidewords__label">Mục đầu</span>
+          <span class="ef-guidewords__code">{{ guideWords.first }}</span>
+          <span class="ef-guidewords__rule" aria-hidden="true"></span>
+          <span class="ef-guidewords__code">{{ guideWords.last }}</span>
+          <span class="ef-guidewords__label">Mục cuối</span>
+        </p>
+
+        <div class="ef-workfield">
+        <div class="ef-table-wrap d-none d-md-block">
+          <table class="table">
             <thead>
               <tr>
-                <th scope="col">Mã lô</th>
+                <th scope="col">Lô</th>
                 <th scope="col">Nhà màng</th>
-                <th scope="col">Giống</th>
-                <th scope="col">Ngày xuống giống</th>
-                <th scope="col">Thu hoạch dự kiến</th>
+                <th scope="col" class="ef-col-wide">Xuống giống</th>
+                <th scope="col">Ngày canh tác</th>
+                <th scope="col" class="ef-col-wide" style="min-width: 96px">Tiến trình</th>
                 <th scope="col">Trạng thái</th>
-                <th scope="col">Công nhân</th>
+                <th scope="col" class="text-end ef-col-wide">Công nhân</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in rows" :key="row.id">
-                <td>
+              <tr
+                v-for="row in rows"
+                :key="row.id"
+                :class="{ 'ef-row--draft': row.status === 'DRAFT' }"
+              >
+                <td class="ef-nowrap">
                   <RouterLink
                     :to="{ name: 'batch-detail', params: { id: row.id } }"
-                    class="fw-semibold text-decoration-none"
+                    class="ef-code fw-semibold text-decoration-none"
                   >
                     {{ row.batchCode }}
                   </RouterLink>
+                  <div class="small text-body-secondary ef-variety">{{ row.varietyName }}</div>
                 </td>
-                <td>{{ row.greenhouseCode }}</td>
-                <td>{{ row.varietyName }}</td>
-                <td class="text-nowrap">{{ formatDate(row.sowDate) }}</td>
-                <td class="text-nowrap">{{ expectedOf(row) }}</td>
+                <td class="ef-nowrap">{{ row.greenhouseCode }}</td>
+                <td class="ef-nowrap ef-col-wide">{{ formatDate(row.sowDate) }}</td>
+                <td class="ef-nowrap">
+                  <span v-if="daysInCultivation(row) !== null" class="ef-daycount">
+                    {{ daysInCultivation(row) }} ngày
+                  </span>
+                  <span v-else class="text-body-secondary">—</span>
+                  <div v-if="row.expectedHarvestDate" class="small text-body-secondary">
+                    Dự kiến {{ expectedOf(row) }}
+                  </div>
+                </td>
+                <td class="ef-col-wide">
+                  <StageRail :status="row.status" />
+                </td>
                 <td>
                   <SoftBadge :variant="badgeTone(row.status)" :label="statusLabel(row.status)" />
                 </td>
-                <td><FontAwesomeIcon icon="users" aria-hidden="true" /> {{ row.workerCount }} người</td>
+                <td class="text-end ef-nowrap ef-col-wide">{{ row.workerCount }}</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <div class="d-md-none d-flex flex-column">
-          <div v-for="row in rows" :key="row.id" class="p-3 border-bottom">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-              <RouterLink
-                :to="{ name: 'batch-detail', params: { id: row.id } }"
-                class="fw-semibold text-decoration-none"
-              >
-                {{ row.batchCode }}
-              </RouterLink>
+        <aside class="ef-shoulder" aria-label="Mục lục theo trạng thái">
+          <div class="ef-plate">
+            <p class="ef-plate__title">Trạng thái trong trang</p>
+            <ul class="ef-plate__list">
+              <li v-for="item in stateIndex" :key="item.status">
+                <button
+                  type="button"
+                  class="ef-index"
+                  :class="[`ef-index--${item.tone}`, { 'is-current': statusFilter === item.status }]"
+                  @click="filterByStatus(item.status)"
+                >
+                  <span class="ef-index__label">{{ item.label }}</span>
+                  <span class="ef-index__count">{{ item.count }}</span>
+                </button>
+              </li>
+            </ul>
+            <p class="ef-plate__note">Bấm một mục để lọc theo trạng thái đó.</p>
+          </div>
+        </aside>
+        </div>
+
+        <div class="d-md-none">
+          <div v-for="row in rows" :key="row.id" class="ef-mcard">
+            <div class="ef-mcard__head">
+              <div class="ef-mcard__id">
+                <RouterLink
+                  :to="{ name: 'batch-detail', params: { id: row.id } }"
+                  class="ef-mcard__code"
+                >
+                  {{ row.batchCode }}
+                </RouterLink>
+                <span class="ef-mcard__sub">{{ row.varietyName }} · {{ row.greenhouseCode }}</span>
+              </div>
               <SoftBadge :variant="badgeTone(row.status)" :label="statusLabel(row.status)" />
             </div>
-            <div class="small text-body-secondary d-flex justify-content-between">
-              <span>Nhà màng</span><span class="text-body">{{ row.greenhouseCode }}</span>
-            </div>
-            <div class="small text-body-secondary d-flex justify-content-between">
-              <span>Giống</span><span class="text-body">{{ row.varietyName }}</span>
-            </div>
-            <div class="small text-body-secondary d-flex justify-content-between">
-              <span>Ngày xuống giống</span><span class="text-body">{{ formatDate(row.sowDate) }}</span>
-            </div>
-            <div class="small text-body-secondary d-flex justify-content-between">
-              <span>Thu hoạch dự kiến</span><span class="text-body">{{ expectedOf(row) }}</span>
-            </div>
-            <div class="small text-body-secondary d-flex justify-content-between">
-              <span>Công nhân</span><span class="text-body"><FontAwesomeIcon icon="users" aria-hidden="true" /> {{ row.workerCount }} người</span>
-            </div>
+
+            <StageRail :status="row.status" />
+
+            <dl class="ef-mcard__meta">
+              <div>
+                <dt>Xuống giống</dt>
+                <dd>{{ formatDate(row.sowDate) }}</dd>
+              </div>
+              <div>
+                <dt>Thu hoạch dự kiến</dt>
+                <dd>{{ expectedOf(row) }}</dd>
+              </div>
+              <div>
+                <dt>Công nhân</dt>
+                <dd>{{ row.workerCount }} người</dd>
+              </div>
+            </dl>
           </div>
         </div>
       </template>
 
-      <div class="px-3 py-2 border-top d-flex align-items-center justify-content-end">
+      <div class="ef-panel__foot">
+        <span>Trang {{ store.pageIndex + 1 }}</span>
         <div class="d-flex align-items-center gap-2">
           <BButton
             size="sm"
@@ -295,7 +422,6 @@ onMounted(() => {
           >
             <FontAwesomeIcon icon="chevron-left" aria-hidden="true" />
           </BButton>
-          <span class="small text-body-secondary">Trang {{ store.pageIndex + 1 }}</span>
           <BButton
             size="sm"
             variant="outline-secondary"
@@ -309,37 +435,37 @@ onMounted(() => {
       </div>
     </section>
 
-    <BModal v-model="showCreate" title="Tạo lô dưa mới">
+    <BModal v-model="showCreate" title="Tạo lô dưa mới" centered>
       <BAlert v-if="generalError" variant="danger" dismissible @close="generalError = ''">{{ generalError }}</BAlert>
       <form class="d-flex flex-column gap-3" novalidate @submit.prevent="submitCreate">
         <div>
-          <label class="form-label small fw-semibold mb-1" for="new-gh">Nhà màng</label>
+          <label class="form-label" for="new-gh">Nhà màng</label>
           <BFormSelect id="new-gh" v-model="form.greenhouseId">
             <option value="">Chọn nhà màng</option>
             <option v-for="gh in greenhouseOptions" :key="gh.id" :value="gh.id">{{ gh.code }} · {{ gh.name }}</option>
           </BFormSelect>
-          <p v-if="formErrors.greenhouseId" class="small text-danger mt-1 mb-0">{{ formErrors.greenhouseId }}</p>
+          <p v-if="formErrors.greenhouseId" class="ef-error">{{ formErrors.greenhouseId }}</p>
         </div>
         <div>
-          <label class="form-label small fw-semibold mb-1" for="new-variety">Giống dưa</label>
+          <label class="form-label" for="new-variety">Giống dưa</label>
           <BFormSelect id="new-variety" v-model="form.varietyId">
             <option value="">Chọn giống dưa</option>
             <option v-for="v in varietyOptions" :key="v.id" :value="v.id">{{ v.name }}</option>
           </BFormSelect>
-          <p v-if="selectedVariety" class="small text-body-secondary mt-1 mb-0">
+          <p v-if="selectedVariety" class="ef-help">
             Thu hoạch sau thụ phấn: {{ selectedVariety.daysPollinationToHarvest }} ngày
           </p>
-          <p v-if="formErrors.varietyId" class="small text-danger mt-1 mb-0">{{ formErrors.varietyId }}</p>
+          <p v-if="formErrors.varietyId" class="ef-error">{{ formErrors.varietyId }}</p>
         </div>
         <div>
-          <label class="form-label small fw-semibold mb-1" for="new-sow">Ngày xuống giống</label>
+          <label class="form-label" for="new-sow">Ngày xuống giống</label>
           <BFormInput id="new-sow" v-model="form.sowDate" type="date" />
-          <p v-if="formErrors.sowDate" class="small text-danger mt-1 mb-0">{{ formErrors.sowDate }}</p>
+          <p v-if="formErrors.sowDate" class="ef-error">{{ formErrors.sowDate }}</p>
         </div>
         <div>
-          <label class="form-label small fw-semibold mb-1" for="new-code">Mã lô (dự kiến)</label>
+          <label class="form-label" for="new-code">Mã lô (dự kiến)</label>
           <BFormInput id="new-code" :model-value="codePreview" readonly />
-          <p class="small text-body-secondary mt-1 mb-0">dự kiến, mã chính thức do hệ thống cấp</p>
+          <p class="ef-help">Mã chính thức do hệ thống cấp sau khi lưu.</p>
         </div>
       </form>
       <template #footer>

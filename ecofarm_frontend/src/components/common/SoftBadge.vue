@@ -2,20 +2,24 @@
 withDefaults(
   defineProps<{
     label: string
-    variant?: 'success' | 'warning' | 'danger' | 'info' | 'muted'
+    variant?: 'success' | 'warning' | 'danger' | 'info' | 'muted' | 'brand'
+    dot?: boolean
   }>(),
-  { variant: 'muted' },
+  { variant: 'muted', dot: true },
 )
 
-const variantClasses: Record<string, string> = {
-  success: 'bg-success-subtle text-success-emphasis border border-success-subtle',
-  warning: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
-  danger: 'bg-danger-subtle text-danger-emphasis border border-danger-subtle',
-  info: 'bg-primary-subtle text-primary-emphasis border border-primary-subtle',
-  muted: 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle',
+const variantClass: Record<string, string> = {
+  success: 'ef-chip--success',
+  warning: 'ef-chip--warning',
+  danger: 'ef-chip--danger',
+  info: 'ef-chip--info',
+  brand: 'ef-chip--brand',
+  muted: 'ef-chip--muted',
 }
 </script>
 
 <template>
-  <span class="badge fw-semibold" :class="variantClasses[variant]">{{ label }}</span>
+  <span class="ef-chip" :class="[variantClass[variant], { 'ef-chip--plain': !dot }]">
+    {{ label }}
+  </span>
 </template>

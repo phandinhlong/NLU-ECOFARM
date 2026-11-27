@@ -22,6 +22,8 @@ const router = createRouter({
     'varieties',
     'certificates',
     'batch-activation',
+    'exported-batches',
+    'shipments',
     'event-review',
     'qc-harvest',
     'customer-trace',
@@ -50,22 +52,32 @@ describe('Sidebar role-driven navigation', () => {
     expect(items).toContain('Quản lý lô dưa')
     expect(items).toContain('Nhà màng')
     expect(items).toContain('Kích hoạt lô & In tem')
+    expect(items).toContain('Lô đã xuất')
+    expect(items).toContain('Phiếu xuất kho')
     expect(items).toContain('Duyệt nhật ký')
     expect(items).toContain('Kiểm định & Thu hoạch')
-    expect(items).toHaveLength(8)
-    expect(wrapper.text()).toContain('Quản lý vụ mùa')
+    expect(items).toHaveLength(10)
+    expect(wrapper.text()).toContain('Vụ mùa')
     expect(wrapper.text()).toContain('Danh mục')
-    expect(wrapper.text()).toContain('Chất lượng & Truy xuất')
+    expect(wrapper.text()).toContain('Chất lượng & truy xuất')
   })
 
-  it('PACKER sees only batch activation', () => {
+  it('PACKER sees batch activation and the shipping pages', () => {
     useUserStore().setUser(user(['PACKER']))
-    expect(links(mountSidebar())).toEqual(['Kích hoạt lô & In tem'])
+    expect(links(mountSidebar())).toEqual([
+      'Kích hoạt lô & In tem',
+      'Lô đã xuất',
+      'Phiếu xuất kho',
+    ])
   })
 
-  it('QUALITY_CONTROL sees only QC harvest', () => {
+  it('QUALITY_CONTROL sees QC harvest and the shipping pages', () => {
     useUserStore().setUser(user(['QUALITY_CONTROL']))
-    expect(links(mountSidebar())).toEqual(['Kiểm định & Thu hoạch'])
+    expect(links(mountSidebar())).toEqual([
+      'Lô đã xuất',
+      'Phiếu xuất kho',
+      'Kiểm định & Thu hoạch',
+    ])
   })
 
   it('FARMER sees batches and the catalog but no dashboard or quality items', () => {
@@ -84,7 +96,7 @@ describe('Sidebar role-driven navigation', () => {
     expect(items).toContain('Tổng quan')
     expect(items).toContain('Duyệt nhật ký')
     expect(items).toContain('Kiểm định & Thu hoạch')
-    expect(items).toHaveLength(8)
+    expect(items).toHaveLength(10)
   })
 
   it('no user renders no nav links', () => {

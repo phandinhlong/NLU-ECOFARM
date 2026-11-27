@@ -83,15 +83,11 @@ describe('router role logic', () => {
     expect(await nav('/')).toBe('dashboard')
   })
 
-  // KNOWN BUG: homeFor() has no branch for the plain USER role and falls back
-  // to 'dashboard', whose meta.roles is ['ADMIN','ENGINEER']. The guard then
-  // redirects back to homeFor() == dashboard -> infinite redirect.
-  it('documents USER role redirect loop on login home', async () => {
+  // USER has no dashboard permission. homeFor() used to fall back to
+  // 'dashboard', which the guard bounced back to homeFor() → redirect loop.
+  it('sends a plain USER to a stable authorized home (no redirect loop)', async () => {
     useUserStore().setUser(user(['USER']))
-    const result = await nav('/')
-    // Either Vue Router aborts the infinite redirect or it lands somewhere;
-    // the assertion records that it never reaches a stable authorized home.
-    expect(['ERROR', 'ABORTED', 'dashboard']).toContain(result)
+    expect(await nav('/')).toBe('batch-activation')
   })
 
   // ---- hasRequiredRole on child routes ----

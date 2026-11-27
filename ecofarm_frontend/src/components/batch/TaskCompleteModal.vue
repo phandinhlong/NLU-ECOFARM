@@ -61,16 +61,17 @@ const onConfirm = () => {
     cancel-title="Hủy"
     :ok-loading="isPending"
     @ok.prevent="onConfirm"
+    centered
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3">
-      <div v-if="task?.note" class="p-2 bg-body-secondary rounded-2 small">{{ task.note }}</div>
+    <div class="ef-stack">
+      <div v-if="task?.note" class="ef-callout">{{ task.note }}</div>
       <div>
-        <label for="task-occurred-at" class="form-label small fw-semibold mb-1">Thời điểm</label>
+        <label for="task-occurred-at" class="ef-label">Thời điểm</label>
         <input id="task-occurred-at" v-model="occurredAt" type="datetime-local" class="form-control" />
       </div>
       <div v-for="f in fields" :key="f.key">
-        <label :for="`task-field-${f.key}`" class="form-label small fw-semibold mb-1">{{ f.label }}</label>
+        <label :for="`task-field-${f.key}`" class="ef-label">{{ f.label }}</label>
         <BFormSelect v-if="f.type === 'select'" :id="`task-field-${f.key}`" v-model="data[f.key]">
           <option value="">Chọn</option>
           <option v-for="opt in f.options" :key="opt" :value="opt">{{ opt }}</option>
@@ -84,7 +85,7 @@ const onConfirm = () => {
           :step="f.type === 'number' ? 'any' : undefined"
         />
       </div>
-      <div v-if="error" class="alert alert-danger p-2 small mb-0">{{ error.message }}</div>
+      <div v-if="error" class="alert alert-danger mb-0">{{ error.message }}</div>
     </div>
   </BModal>
 </template>

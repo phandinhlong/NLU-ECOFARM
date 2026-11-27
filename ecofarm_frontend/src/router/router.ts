@@ -28,10 +28,10 @@ export const homeFor = (user: User) => {
   if (user.role.includes('ADMIN') || user.role.includes('ENGINEER')) return 'dashboard'
   if (user.role.includes('PACKER')) return 'batch-activation'
   if (user.role.includes('QUALITY_CONTROL')) return 'qc-harvest'
-  // USER thường chỉ có quyền đọc danh mục (backend chưa mở /batches cho USER),
-  // nên đáp xuống trang danh mục thay vì dashboard (chỉ ADMIN/ENGINEER).
-  // Default fallback: USER role without specific home should trigger redirect loop for testing
-  return 'dashboard'
+  // USER không có quyền vào dashboard (chỉ ADMIN/ENGINEER). Trước đây fallback
+  // về dashboard khiến guard đá ngược về chính homeFor() → redirect loop sau
+  // khi đăng nhập. Đáp xuống batch-activation (route đã cho phép USER).
+  return NON_ADMIN_HOME
 }
 
 const router = createRouter({
@@ -97,7 +97,7 @@ const router = createRouter({
         {
           path: 'register',
           name: 'register',
-          component: () => import('@/views/PlaceholderView.vue'),
+          component: () => import('@/views/auth/LoginView.vue'),
           meta: { title: 'Đăng ký' },
         },
       ],
@@ -146,6 +146,24 @@ const router = createRouter({
           name: 'batches',
           component: () => import('@/views/batches/BatchListView.vue'),
           meta: { title: 'Quản lý lô dưa', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'] },
+        },
+        {
+          path: 'batches/exported',
+          name: 'exported-batches',
+          component: () => import('@/views/batches/ExportedBatchView.vue'),
+          meta: {
+            title: 'Lô đã xuất',
+            roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'],
+          },
+        },
+        {
+          path: 'shipments',
+          name: 'shipments',
+          component: () => import('@/views/shipments/ShipmentListView.vue'),
+          meta: {
+            title: 'Phiếu xuất kho',
+            roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'],
+          },
         },
         {
           path: 'batches/:id',

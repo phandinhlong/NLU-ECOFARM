@@ -43,3 +43,7 @@ __screenshots__/
 # Playwright generated artifacts
 test-results/
 trace/
+playwright-report/
+
+# Impeccable working state (design tooling)
+.impeccable/

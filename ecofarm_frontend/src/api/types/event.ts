@@ -11,6 +11,8 @@ export type EventType =
   | 'TASK_ASSIGNED'
   | 'EVENT_APPROVED'
   | 'EVENT_REJECTED'
+  // Backend ghi sự kiện loại này khi lưu kết quả QC (`QcServiceImpl`).
+  | 'QC'
 
 export type EventReviewStatus = 'UNREVIEWED' | 'APPROVED' | 'REJECTED'
 
@@ -100,6 +102,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   TASK_ASSIGNED: 'Giao việc',
   EVENT_APPROVED: 'Duyệt',
   EVENT_REJECTED: 'Từ chối',
+  QC: 'Kiểm định',
 }
 
 export const EVENT_TYPE_ICONS: Record<string, string> = {

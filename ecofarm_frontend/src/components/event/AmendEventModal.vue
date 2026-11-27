@@ -97,28 +97,31 @@ const onSubmit = () => {
     :ok-loading="mutation.isPending.value"
     :ok-disabled="!canSubmit"
     @ok.prevent="onSubmit"
+    centered
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3">
-      <div v-if="event" class="border rounded-3 p-2 bg-body-secondary small">
-        <div class="fw-semibold mb-1">Giá trị hiện tại</div>
-        <div v-for="entry in currentEntries" :key="entry.key" class="d-flex gap-2">
-          <span class="text-body-secondary flex-shrink-0" style="min-width: 120px">{{ entry.label }}</span>
-          <span class="text-body">{{ String(entry.value) }}</span>
-        </div>
-        <div class="d-flex gap-2 mt-1">
-          <span class="text-body-secondary flex-shrink-0" style="min-width: 120px">Người ghi</span>
-          <span class="text-body">{{ event.recordedByName ?? '—' }}</span>
-        </div>
+    <div class="ef-stack">
+      <div v-if="event" class="ef-ledger">
+        <div class="ef-ledger__title mb-2">Giá trị hiện tại</div>
+        <dl class="ef-data-list">
+          <div v-for="entry in currentEntries" :key="entry.key" class="ef-data-list__row">
+            <dt>{{ entry.label }}</dt>
+            <dd>{{ String(entry.value) }}</dd>
+          </div>
+          <div class="ef-data-list__row">
+            <dt>Người ghi</dt>
+            <dd>{{ event.recordedByName ?? '—' }}</dd>
+          </div>
+        </dl>
       </div>
 
       <div>
-        <label for="amend-occurred-at" class="form-label small fw-semibold mb-1">Thời điểm</label>
+        <label for="amend-occurred-at" class="ef-label">Thời điểm</label>
         <BFormInput id="amend-occurred-at" v-model="occurredAt" type="datetime-local" />
       </div>
 
       <div v-for="f in fields" :key="f.key">
-        <label :for="`amend-field-${f.key}`" class="form-label small fw-semibold mb-1">{{ f.label }}</label>
+        <label :for="`amend-field-${f.key}`" class="ef-label">{{ f.label }}</label>
         <BFormSelect v-if="f.type === 'select'" :id="`amend-field-${f.key}`" v-model="formData[f.key]">
           <option value="">Chọn</option>
           <option v-for="opt in f.options" :key="opt" :value="opt">{{ opt }}</option>
@@ -133,20 +136,20 @@ const onSubmit = () => {
       </div>
 
       <div>
-        <label for="amend-reason" class="form-label small fw-semibold mb-1">Lý do</label>
+        <label for="amend-reason" class="ef-label">Lý do</label>
         <BFormSelect id="amend-reason" v-model="reasonCode">
           <option v-for="[value, label] in reasonOptions" :key="value" :value="value">{{ label }}</option>
         </BFormSelect>
       </div>
 
       <div>
-        <label for="amend-note" class="form-label small fw-semibold mb-1">
+        <label for="amend-note" class="ef-label">
           Ghi chú<span v-if="noteRequired" class="text-danger"> *</span>
         </label>
         <textarea id="amend-note" v-model="note" class="form-control" rows="2" />
       </div>
 
-      <div v-if="mutation.isError.value" class="alert alert-danger p-2 small mb-0">
+      <div v-if="mutation.isError.value" class="alert alert-danger mb-0">
         {{ mutation.error.value?.message }}
       </div>
     </div>

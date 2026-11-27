@@ -7,6 +7,7 @@ import { useUserStore } from '@/stores'
 import {
   CHAIN_STATUS_LABELS,
   CHAIN_STATUS_TONES,
+  EVENT_FIELDS,
   EVENT_TYPE_LABELS,
   REVIEW_STATUS_LABELS,
   REVIEW_STATUS_TONES,
@@ -38,31 +39,94 @@ const openAmend = (event: CultivationEvent) => {
 
 const typeLabel = (type: string) => EVENT_TYPE_LABELS[type as keyof typeof EVENT_TYPE_LABELS] ?? type
 
-const summary = (event: CultivationEvent) =>
-  Object.entries(event.data ?? {}).filter(([, value]) => value !== null && typeof value !== 'object')
+/** Internal bookkeeping keys that add noise without informing the reader. */
+const SKIP_KEYS = new Set([
+  'clientEventId',
+  'eventHash',
+  'seq',
+  'status',
+  'attemptNumber',
+  'systemSuggestedPassed',
+  'daysSinceSowing',
+  'quarantineDaysDeficit',
+])
+
+const FIELD_LABELS: Record<string, string> = {
+  avgBrix: 'Brix trung bình',
+  avgWeightKg: 'Khối lượng TB (kg)',
+  passed: 'Kết quả',
+  quarantineDaysRequired: 'Số ngày cách ly',
+  expectedHarvestDate: 'Thu hoạch dự kiến',
+  note: 'Ghi chú',
+  text: 'Nội dung',
+}
+
+const prettify = (key: string) =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/^./, (char) => char.toUpperCase())
+
+const formatValue = (key: string, value: unknown): string => {
+  if (typeof value === 'boolean') return value ? 'Đạt' : 'Không đạt'
+  const text = String(value)
+  if (/(Date|At)$/.test(key) && /^\d{4}-\d{2}-\d{2}/.test(text)) return formatEventTime(text)
+  return text
+}
+
+const summary = (event: CultivationEvent) => {
+  const defs = EVENT_FIELDS[event.eventType] ?? []
+  const data = event.data ?? {}
+  const rows: { key: string; label: string; value: string }[] = []
+
+  for (const field of defs) {
+    const value = data[field.key]
+    if (value === null || value === undefined || value === '') continue
+    rows.push({ key: field.key, label: field.label, value: formatValue(field.key, value) })
+  }
+
+  for (const [key, value] of Object.entries(data)) {
+    if (defs.some((field) => field.key === key)) continue
+    if (SKIP_KEYS.has(key)) continue
+    if (value === null || value === undefined || typeof value === 'object') continue
+    rows.push({ key, label: FIELD_LABELS[key] ?? prettify(key), value: formatValue(key, value) })
+  }
+
+  return rows.slice(0, 6)
+}
+
+const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
+  if (event.status === 'SUPERSEDED') return 'neutral'
+  if (event.reviewStatus === 'APPROVED') return 'ok'
+  if (event.reviewStatus === 'REJECTED') return 'bad'
+  if (event.reviewStatus === 'UNREVIEWED') return 'warn'
+  return 'neutral'
+}
 </script>
 
 <template>
   <div>
-    <div v-if="isLoading" class="d-flex justify-content-center py-4">
-      <BSpinner small />
+    <div v-if="isLoading" class="d-flex flex-column gap-2">
+      <div v-for="n in 3" :key="n" class="ef-skeleton" style="height: 64px" />
     </div>
 
     <BAlert v-else-if="isError" variant="danger" class="small mb-0">
       Không tải được sự kiện: {{ error?.message }}
     </BAlert>
 
-    <p v-else-if="events.length === 0" class="small text-body-secondary mb-0">Chưa có sự kiện nào</p>
+    <p v-else-if="events.length === 0" class="small text-body-secondary mb-0">
+      Chưa có sự kiện nào
+    </p>
 
-    <div v-else class="d-flex flex-column gap-2">
-      <div
+    <div v-else class="ef-timeline">
+      <article
         v-for="event in events"
         :key="event.id"
-        class="border rounded-3 p-2 p-md-3"
-        :class="{ 'opacity-50': event.status === 'SUPERSEDED' }"
+        class="ef-timeline__item"
+        :data-tone="toneOf(event)"
+        :class="{ 'is-muted': event.status === 'SUPERSEDED' }"
       >
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-          <span class="fw-semibold">{{ typeLabel(event.eventType) }}</span>
+        <div class="ef-timeline__head">
+          <span class="ef-timeline__title">{{ typeLabel(event.eventType) }}</span>
           <SoftBadge
             :label="REVIEW_STATUS_LABELS[event.reviewStatus]"
             :variant="REVIEW_STATUS_TONES[event.reviewStatus]"
@@ -75,23 +139,25 @@ const summary = (event: CultivationEvent) =>
           <BButton
             v-if="isEngineer"
             size="sm"
-            variant="outline-secondary"
-            class="ms-auto"
+            variant="link"
+            class="ms-auto text-body-secondary"
             @click="openAmend(event)"
           >
             <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Đính chính
           </BButton>
         </div>
-        <div class="small text-body-secondary mb-1">
+
+        <div class="ef-timeline__when mt-1">
           {{ formatEventTime(event.occurredAt ?? event.recordedAt) }} · {{ event.recordedByName ?? '—' }}
         </div>
-        <div v-if="summary(event).length" class="d-flex flex-column gap-1 small">
-          <div v-for="[key, value] in summary(event)" :key="key" class="d-flex gap-1 text-body-secondary" style="min-width: 0">
-            <span class="text-nowrap">{{ key }}:</span>
-            <span class="text-body text-truncate" :title="String(value)">{{ value }}</span>
-          </div>
+
+        <div v-if="summary(event).length" class="ef-timeline__data">
+          <template v-for="row in summary(event)" :key="row.key">
+            <span class="ef-timeline__key">{{ row.label }}</span>
+            <span class="ef-timeline__val">{{ row.value }}</span>
+          </template>
         </div>
-      </div>
+      </article>
     </div>
 
     <AmendEventModal v-if="amendId !== null" v-model="amendOpen" :event-id="amendId" />

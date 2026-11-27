@@ -23,120 +23,142 @@ const detailTarget = computed(() =>
 </script>
 
 <template>
-  <div class="ef-farmer min-vh-100 bg-body-tertiary d-flex flex-column">
-    <header class="d-lg-none ef-farmer-header sticky-top bg-body border-bottom px-3 py-2">
-      <div class="d-flex align-items-center gap-2 mx-auto" style="max-width: 640px">
-        <span class="ef-brand-icon d-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary">
-          <FontAwesomeIcon icon="leaf" aria-hidden="true" />
-        </span>
-        <span class="fw-bold">EcoFarm</span>
-        <span
-          class="ef-avatar ms-auto d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary fw-bold"
-          :title="displayName"
-        >
-          {{ initials }}
-        </span>
-        <BButton
-          size="sm"
-          variant="outline-secondary"
-          :disabled="isLoggingOut"
-          title="Đăng xuất"
-          aria-label="Đăng xuất"
-          @click="logout()"
-        >
-          <FontAwesomeIcon icon="right-from-bracket" aria-hidden="true" />
-        </BButton>
-      </div>
-    </header>
-
-    <header class="d-none d-lg-flex ef-farmer-topbar sticky-top bg-body border-bottom px-4 py-2 align-items-center gap-3">
-      <div class="d-flex align-items-center gap-2">
-        <span class="ef-brand-icon d-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary">
-          <FontAwesomeIcon icon="leaf" aria-hidden="true" />
-        </span>
-        <span class="fw-bold">EcoFarm</span>
-      </div>
-      <nav class="d-flex align-items-center gap-3 ms-4">
-        <RouterLink :to="{ name: 'farmer-home' }" class="small fw-semibold text-decoration-none">
-          Lô của tôi
+  <div class="ef-farmer">
+    <header class="ef-farmer__top">
+      <div class="ef-farmer__bar">
+        <RouterLink :to="{ name: 'farmer-home' }" class="ef-brand">
+          <span class="ef-brand-icon" aria-hidden="true">
+            <FontAwesomeIcon icon="leaf" />
+          </span>
+          <span class="lh-1">
+            EcoFarm
+            <span class="ef-brand-sub">Lô của tôi</span>
+          </span>
         </RouterLink>
+
         <RouterLink
           v-if="detailTarget"
           :to="detailTarget"
-          class="small fw-semibold text-decoration-none text-body-secondary"
+          class="d-none d-md-inline small text-decoration-none ms-3"
         >
           Chi tiết lô
         </RouterLink>
-      </nav>
-      <div class="ms-auto d-flex align-items-center gap-2">
-        <span class="small fw-semibold text-truncate">{{ displayName }}</span>
-        <span
-          class="ef-avatar d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary fw-bold"
-          :title="displayName"
-        >
-          {{ initials }}
-        </span>
-        <BButton size="sm" variant="outline-secondary" :disabled="isLoggingOut" @click="logout()">
-          Đăng xuất
-        </BButton>
+
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <span class="ef-avatar" :title="displayName" aria-hidden="true">{{ initials }}</span>
+          <span class="ef-user d-none d-sm-flex">
+            <span class="ef-user-name">{{ displayName }}</span>
+            <span class="ef-user-role">Công nhân</span>
+          </span>
+          <BButton
+            size="sm"
+            variant="outline-secondary"
+            :disabled="isLoggingOut"
+            title="Đăng xuất"
+            aria-label="Đăng xuất"
+            @click="logout()"
+          >
+            <FontAwesomeIcon icon="right-from-bracket" aria-hidden="true" />
+          </BButton>
+        </div>
       </div>
     </header>
 
-    <main class="flex-grow-1 px-3 py-3 px-lg-4 py-lg-4 mx-auto w-100 ef-farmer-main">
+    <main class="ef-farmer__main">
       <RouterView />
     </main>
 
-    <nav class="d-lg-none ef-farmer-nav bg-body border-top">
-      <div class="d-flex mx-auto" style="max-width: 640px">
-        <RouterLink
-          :to="{ name: 'farmer-home' }"
-          class="ef-farmer-nav-item flex-fill text-center text-primary fw-semibold text-decoration-none py-2"
-        >
-          <FontAwesomeIcon icon="seedling" aria-hidden="true" />
-          <span class="d-block small">Lô của tôi</span>
-        </RouterLink>
-      </div>
+    <nav class="ef-farmer__nav" aria-label="Điều hướng">
+      <RouterLink :to="{ name: 'farmer-home' }" class="ef-farmer__nav-item">
+        <FontAwesomeIcon icon="seedling" aria-hidden="true" />
+        <span>Lô của tôi</span>
+      </RouterLink>
     </nav>
   </div>
 </template>
 
 <style scoped>
-.ef-farmer-main {
-  max-width: 640px;
+.ef-farmer {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
 }
 
-.ef-brand-icon {
-  width: 36px;
-  height: 36px;
+.ef-farmer__top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
-.ef-avatar {
-  width: 32px;
-  height: 32px;
-  font-size: 0.72rem;
+.ef-farmer__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 10px 16px;
 }
 
-.ef-farmer-nav-item {
-  min-height: 48px;
+.ef-farmer__main {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 16px 96px;
 }
 
-@media (max-width: 991.98px) {
-  .ef-farmer-main {
-    padding-bottom: 5rem;
-  }
+.ef-farmer__nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
 
-  .ef-farmer-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 1030;
-  }
+.ef-farmer__nav-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 54px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--ink-500);
+  text-decoration: none;
+}
+
+.ef-farmer__nav-item svg {
+  font-size: 0.9rem;
+}
+
+.ef-farmer__nav-item.router-link-active {
+  color: var(--brand-700);
+  font-weight: 600;
 }
 
 @media (min-width: 992px) {
-  .ef-farmer-main {
-    max-width: 1100px;
+  .ef-farmer__bar,
+  .ef-farmer__main {
+    max-width: 960px;
+  }
+
+  /* Single destination: the top bar already identifies the section. */
+  .ef-farmer__nav {
+    display: none;
+  }
+
+  .ef-farmer__main {
+    padding-bottom: 24px;
   }
 }
 </style>

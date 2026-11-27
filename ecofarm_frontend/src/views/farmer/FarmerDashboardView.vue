@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import StageRail from '@/components/common/StageRail.vue'
 import { useMyBatchesQuery } from '@/composables/useBatches'
 import { STATUS_META, formatDate, type Batch } from '@/api/types/batch'
 
@@ -17,66 +18,75 @@ const openBatch = (batch: Batch) => {
 </script>
 
 <template>
-  <div>
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-      <h1 class="h4 fw-bold mb-0">Lô của tôi</h1>
-      <SoftBadge variant="info" :label="`${batches.length} lô`" />
+  <div class="ef-page">
+    <header class="ef-page-head">
+      <div>
+        <h1 class="ef-page-title">Lô của tôi</h1>
+        <p class="ef-page-sub">Các lô dưa bạn được phân công phụ trách.</p>
+      </div>
+      <div class="ef-page-actions">
+        <SoftBadge variant="muted" :dot="false" :label="`${batches.length} lô`" />
+      </div>
+    </header>
+
+    <div v-if="isLoading" class="ef-batch-grid" aria-hidden="true">
+      <div v-for="n in 3" :key="n" class="ef-skeleton" style="height: 176px"></div>
     </div>
 
-    <div v-if="isLoading" class="d-flex flex-column gap-2 py-3">
-      <span class="placeholder placeholder-glow col-8 rounded" style="height: 20px"></span>
-      <span class="placeholder placeholder-glow col-12 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-10 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-6 rounded" style="height: 14px"></span>
-    </div>
-
-    <BAlert v-else-if="isError" variant="danger" class="d-flex gap-2 align-items-center">
-      <span>Không tải được danh sách lô: {{ error?.message }}</span>
+    <BAlert v-else-if="isError" variant="danger" class="d-flex flex-wrap gap-2 align-items-center">
+      <span class="flex-grow-1">Không tải được danh sách lô: {{ error?.message }}</span>
       <BButton size="sm" variant="outline-danger" @click="refetch()">Thử lại</BButton>
     </BAlert>
 
-    <div v-else-if="batches.length === 0" class="text-center text-body-secondary py-5">
-      <FontAwesomeIcon icon="inbox" aria-hidden="true" />
-      <p class="mb-0 mt-2">Bạn chưa được phân công lô nào</p>
+    <div v-else-if="batches.length === 0" class="ef-empty">
+      <div class="ef-empty__icon">
+        <FontAwesomeIcon icon="inbox" aria-hidden="true" />
+      </div>
+      <p class="ef-empty__title">Bạn chưa được phân công lô nào</p>
+      <p class="ef-empty__text">Kỹ sư sẽ gán lô cho bạn khi công việc được giao.</p>
     </div>
 
-    <div v-else class="row g-3">
-      <div v-for="batch in batches" :key="batch.id" class="col-12 col-md-6 col-lg-4">
-        <div
-          class="border rounded-3 bg-body p-3 h-100 d-flex flex-column gap-2 cursor-pointer"
-          role="button"
-          tabindex="0"
-          @click="openBatch(batch)"
-          @keyup.enter="openBatch(batch)"
-        >
-          <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
-            <span class="font-monospace fw-bold">{{ batch.batchCode }}</span>
-            <SoftBadge :variant="statusOf(batch).tone" :label="statusOf(batch).label" />
-          </div>
-          <div class="small text-body-secondary">
-            <FontAwesomeIcon icon="warehouse" aria-hidden="true" />
-            {{ batch.greenhouseCode }} · {{ batch.greenhouseName }}
-          </div>
-          <div class="small">
-            <FontAwesomeIcon icon="seedling" aria-hidden="true" />
-            {{ batch.varietyName }}
-          </div>
-          <div class="small text-body-secondary">
-            <FontAwesomeIcon icon="calendar-days" aria-hidden="true" />
-            Xuống giống: {{ formatDate(batch.sowDate) }}
-          </div>
-          <div v-if="batch.expectedHarvestDate" class="small text-body-secondary">
-            <FontAwesomeIcon icon="hourglass-half" aria-hidden="true" />
-            Thu hoạch dự kiến: {{ formatDate(batch.expectedHarvestDate) }}
-          </div>
+    <div v-else class="ef-batch-grid">
+      <button
+        v-for="batch in batches"
+        :key="batch.id"
+        type="button"
+        class="ef-batch-card"
+        @click="openBatch(batch)"
+      >
+        <div class="ef-batch-card__head">
+          <span class="ef-batch-card__code" :title="batch.batchCode">{{ batch.batchCode }}</span>
+          <SoftBadge :variant="statusOf(batch).tone" :label="statusOf(batch).label" />
         </div>
-      </div>
+
+        <StageRail :status="batch.status" />
+
+        <dl class="ef-batch-card__meta">
+          <div>
+            <dt>Nhà màng</dt>
+            <dd :title="`${batch.greenhouseCode} · ${batch.greenhouseName}`">
+              {{ batch.greenhouseName }}
+            </dd>
+          </div>
+          <div>
+            <dt>Giống</dt>
+            <dd>{{ batch.varietyName }}</dd>
+          </div>
+          <div>
+            <dt>Xuống giống</dt>
+            <dd>{{ formatDate(batch.sowDate) }}</dd>
+          </div>
+          <div v-if="batch.expectedHarvestDate">
+            <dt>Thu hoạch dự kiến</dt>
+            <dd>{{ formatDate(batch.expectedHarvestDate) }}</dd>
+          </div>
+        </dl>
+
+        <span class="ef-batch-card__cta">
+          Xem chi tiết
+          <FontAwesomeIcon icon="arrow-right" aria-hidden="true" />
+        </span>
+      </button>
     </div>
   </div>
 </template>
-
-<style scoped>
-.cursor-pointer {
-  cursor: pointer;
-}
-</style>

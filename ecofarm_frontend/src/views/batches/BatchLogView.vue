@@ -96,157 +96,158 @@ onMounted(() => {
 
 <template>
   <div>
-    <div v-if="isLoading" class="d-flex justify-content-center py-5">
-      <BSpinner />
+    <div v-if="isLoading" class="ef-stack">
+      <div class="ef-skeleton" style="height: 80px" />
+      <div class="ef-skeleton" style="height: 260px" />
     </div>
 
-    <BAlert v-else-if="isError" variant="danger" class="small">
+    <BAlert v-else-if="isError" variant="danger">
       Không tải được lô: {{ error?.message }}
     </BAlert>
 
     <template v-else-if="batch">
-      <div class="row gy-3 gx-0 gx-lg-3">
+      <div class="row g-4">
         <div class="d-none d-lg-block col-lg-4">
-          <div class="border rounded-3 bg-body p-3 mb-3">
-            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-              <span class="font-monospace fw-bold">{{ batch.batchCode }}</span>
-              <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
+          <section class="ef-panel mb-4">
+            <div class="ef-panel__body">
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <span class="ef-mono fw-semibold">{{ batch.batchCode }}</span>
+                <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
+              </div>
+              <div class="ef-meta">
+                <div>
+                  <div class="ef-meta__label">Nhà màng</div>
+                  <div class="ef-meta__value">{{ batch.greenhouseCode }}</div>
+                </div>
+                <div>
+                  <div class="ef-meta__label">Giống</div>
+                  <div class="ef-meta__value">{{ batch.varietyName }}</div>
+                </div>
+                <div>
+                  <div class="ef-meta__label">Ngày xuống giống</div>
+                  <div class="ef-meta__value">{{ formatDate(batch.sowDate) }}</div>
+                </div>
+              </div>
             </div>
-            <div class="row g-2 small">
-              <div class="col-12">
-                <span class="text-body-secondary">Nhà màng: </span>
-                <span class="fw-semibold">{{ batch.greenhouseCode }} · {{ batch.greenhouseName }}</span>
-              </div>
-              <div class="col-12">
-                <span class="text-body-secondary">Giống: </span>
-                <span class="fw-semibold">{{ batch.varietyName }}</span>
-              </div>
-              <div class="col-12">
-                <span class="text-body-secondary">Ngày xuống giống: </span>
-                <span class="fw-semibold">{{ formatDate(batch.sowDate) }}</span>
-              </div>
-            </div>
-          </div>
+          </section>
 
-          <div class="border rounded-3 bg-body p-3">
-            <div class="small text-uppercase text-body-secondary fw-semibold mb-2">Nhật ký gần đây</div>
-            <EventTimeline :batch-id="id" />
-          </div>
+          <section class="ef-panel">
+            <div class="ef-panel__head">
+              <h2 class="ef-panel__title">Nhật ký gần đây</h2>
+            </div>
+            <div class="ef-panel__body">
+              <EventTimeline :batch-id="id" />
+            </div>
+          </section>
         </div>
 
         <div class="col-12 col-lg-8">
-          <div class="d-lg-none border rounded-3 bg-body p-3 mb-3">
-            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-              <span class="font-monospace fw-bold">{{ batch.batchCode }}</span>
-              <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
-            </div>
-            <div class="row g-2 small">
-              <div class="col-12">
-                <span class="text-body-secondary">Nhà màng: </span>
-                <span class="fw-semibold">{{ batch.greenhouseCode }} · {{ batch.greenhouseName }}</span>
+          <section class="ef-panel mb-4 d-lg-none">
+            <div class="ef-panel__body py-3">
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="ef-mono fw-semibold">{{ batch.batchCode }}</span>
+                <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
               </div>
-              <div class="col-12">
-                <span class="text-body-secondary">Giống: </span>
-                <span class="fw-semibold">{{ batch.varietyName }}</span>
-              </div>
-              <div class="col-12">
-                <span class="text-body-secondary">Ngày xuống giống: </span>
-                <span class="fw-semibold">{{ formatDate(batch.sowDate) }}</span>
+              <div class="small text-body-secondary">
+                {{ batch.varietyName }} · {{ batch.greenhouseCode }} ·
+                {{ formatDate(batch.sowDate) }}
               </div>
             </div>
-          </div>
+          </section>
 
-          <BAlert v-if="locked" variant="warning" class="small">
-            <FontAwesomeIcon icon="lock" aria-hidden="true" /> Lô đã khóa, không thể ghi nhật ký.
+          <BAlert v-if="locked" variant="warning" class="mb-4">
+            <FontAwesomeIcon icon="lock" aria-hidden="true" />
+            <span>Lô đã khóa, không thể ghi nhật ký.</span>
           </BAlert>
 
-          <div class="mb-3">
-            <div class="d-flex justify-content-between align-items-center px-1 mb-1">
-              <span class="small text-uppercase text-body-secondary fw-semibold">Loại công việc</span>
-              <span class="small text-primary">Bắt buộc</span>
-            </div>
-            <div class="d-flex gap-2 overflow-auto pb-1 flex-lg-wrap">
-              <button
-                v-for="type in LOG_EVENT_TYPES"
-                :key="type"
-                type="button"
-                class="btn d-flex align-items-center gap-2 flex-shrink-0"
-                :class="form.eventType === type ? 'btn-primary' : 'btn-outline-secondary'"
-                style="min-height: 48px"
-                @click="selectType(type)"
-              >
-                <FontAwesomeIcon :icon="chipIcon(type)" aria-hidden="true" />
-                <span class="text-nowrap">{{ chipLabel(type) }}</span>
-              </button>
-            </div>
+          <div class="ef-section-title">
+            <h2>Loại công việc</h2>
+            <p>Bắt buộc</p>
           </div>
 
-          <div class="border rounded-3 bg-body p-3 mb-3">
-            <div class="d-flex justify-content-between align-items-center bg-body-secondary rounded-2 px-2 py-2 mb-3">
-              <span class="small fw-semibold">
-                <FontAwesomeIcon icon="clock-rotate-left" aria-hidden="true" /> Thời điểm ghi nhận
-              </span>
-              <span class="small fw-bold">{{ occurredLabel }}</span>
-            </div>
-            <div class="mb-3">
-              <label for="event-occurred-at" class="form-label small fw-semibold mb-1">Thời điểm</label>
-              <BFormInput id="event-occurred-at" v-model="form.occurredAt" type="datetime-local" />
-            </div>
+          <div class="ef-chips">
+            <button
+              v-for="type in LOG_EVENT_TYPES"
+              :key="type"
+              type="button"
+              class="ef-chip-btn"
+              :class="{ 'is-active': form.eventType === type }"
+              :aria-pressed="form.eventType === type"
+              @click="selectType(type)"
+            >
+              <FontAwesomeIcon :icon="chipIcon(type)" aria-hidden="true" />
+              <span>{{ chipLabel(type) }}</span>
+            </button>
+          </div>
 
-            <div v-for="f in fields" :key="f.key" class="mb-3">
-              <label :for="`event-field-${f.key}`" class="form-label small fw-semibold mb-1">{{ f.label }}</label>
-              <BFormSelect
-                v-if="f.type === 'select'"
-                :id="`event-field-${f.key}`"
-                v-model="data[f.key]"
-              >
-                <option value="">Chọn</option>
-                <option v-for="opt in f.options" :key="opt" :value="opt">{{ opt }}</option>
-              </BFormSelect>
-              <div
-                v-else-if="form.eventType === 'POLLINATION' && f.key === 'flowerCount'"
-                class="d-flex align-items-center gap-2"
-              >
-                <BButton variant="secondary" class="flex-shrink-0" @click="adjustFlowerCount(-50)">-</BButton>
-                <BFormInput
+          <section class="ef-panel mt-4 mb-4">
+            <div class="ef-panel__head">
+              <h2 class="ef-panel__title">Thời điểm ghi nhận</h2>
+              <span class="small fw-semibold text-body">{{ occurredLabel }}</span>
+            </div>
+            <div class="ef-panel__body">
+              <div class="mb-3">
+                <label for="event-occurred-at" class="ef-label">Thời điểm</label>
+                <BFormInput id="event-occurred-at" v-model="form.occurredAt" type="datetime-local" />
+              </div>
+
+              <div v-for="f in fields" :key="f.key" class="mb-3">
+                <label :for="`event-field-${f.key}`" class="ef-label">{{ f.label }}</label>
+                <BFormSelect
+                  v-if="f.type === 'select'"
                   :id="`event-field-${f.key}`"
                   v-model="data[f.key]"
-                  type="number"
-                  step="any"
-                  min="0"
-                  class="text-center"
+                >
+                  <option value="">Chọn</option>
+                  <option v-for="opt in f.options" :key="opt" :value="opt">{{ opt }}</option>
+                </BFormSelect>
+                <div
+                  v-else-if="form.eventType === 'POLLINATION' && f.key === 'flowerCount'"
+                  class="d-flex align-items-center gap-2"
+                >
+                  <BButton variant="secondary" class="flex-shrink-0" @click="adjustFlowerCount(-50)">−</BButton>
+                  <BFormInput
+                    :id="`event-field-${f.key}`"
+                    v-model="data[f.key]"
+                    type="number"
+                    step="any"
+                    min="0"
+                    class="text-center"
+                  />
+                  <BButton variant="secondary" class="flex-shrink-0" @click="adjustFlowerCount(50)">+</BButton>
+                </div>
+                <BFormInput
+                  v-else
+                  :id="`event-field-${f.key}`"
+                  v-model="data[f.key]"
+                  :type="f.type"
+                  :step="f.type === 'number' ? 'any' : undefined"
                 />
-                <BButton variant="secondary" class="flex-shrink-0" @click="adjustFlowerCount(50)">+</BButton>
               </div>
-              <BFormInput
-                v-else
-                :id="`event-field-${f.key}`"
-                v-model="data[f.key]"
-                :type="f.type"
-                :step="f.type === 'number' ? 'any' : undefined"
-              />
             </div>
-          </div>
+          </section>
 
-          <div class="border rounded-3 bg-body p-3 mb-3">
-            <div class="d-flex align-items-center gap-2 mb-2">
-              <FontAwesomeIcon icon="camera" aria-hidden="true" class="text-primary" />
-              <span class="small fw-semibold">Hình ảnh thực địa</span>
+          <section class="ef-panel mb-4">
+            <div class="ef-panel__head">
+              <h2 class="ef-panel__title">Hình ảnh thực địa</h2>
             </div>
-            <BButton variant="outline-secondary" size="sm" disabled>
-              Đính kèm ảnh (sắp có)
-            </BButton>
-          </div>
+            <div class="ef-panel__body">
+              <BButton variant="outline-secondary" size="sm" disabled>
+                <FontAwesomeIcon icon="camera" aria-hidden="true" />
+                Đính kèm ảnh (sắp có)
+              </BButton>
+            </div>
+          </section>
 
-          <BAlert v-if="saved" variant="success" class="small">Đã lưu nhật ký canh tác.</BAlert>
-          <BAlert v-if="mutation.isError.value" variant="danger" class="small">
+          <BAlert v-if="saved" variant="success" class="mb-3">Đã lưu nhật ký canh tác.</BAlert>
+          <BAlert v-if="mutation.isError.value" variant="danger" class="mb-3">
             Lưu thất bại: {{ mutation.error.value?.message }}
           </BAlert>
 
           <BButton
             variant="primary"
-            class="w-100 fw-bold text-uppercase"
-            style="min-height: 52px"
+            size="lg"
+            class="w-100"
             :disabled="!canSave"
             @click="save"
           >
@@ -258,3 +259,4 @@ onMounted(() => {
     </template>
   </div>
 </template>
+

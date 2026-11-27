@@ -31,6 +31,8 @@ const NAV_ITEMS: NavItem[] = [
   { name: 'varieties', label: 'Giống dưa', icon: 'leaf', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
   { name: 'certificates', label: 'Chứng nhận VietGAP', icon: 'shield-halved', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
   { name: 'batch-activation', label: 'Kích hoạt lô & In tem', icon: 'box-open', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], section: 'quality' },
+  { name: 'exported-batches', label: 'Lô đã xuất', icon: 'file-export', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
+  { name: 'shipments', label: 'Phiếu xuất kho', icon: 'truck', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
   { name: 'event-review', label: 'Duyệt nhật ký', icon: 'list-check', roles: ['ENGINEER', 'ADMIN'], section: 'quality' },
   { name: 'qc-harvest', label: 'Kiểm định & Thu hoạch', icon: 'clipboard-check', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], section: 'quality' },
 ]
@@ -41,9 +43,9 @@ const canAccess = (roles?: string[]) =>
 const visibleItems = computed(() => NAV_ITEMS.filter((item) => canAccess(item.roles)))
 
 const sections = computed(() => [
-  { key: 'main', title: 'Quản lý vụ mùa', items: visibleItems.value.filter((i) => i.section === 'main') },
+  { key: 'main', title: 'Vụ mùa', items: visibleItems.value.filter((i) => i.section === 'main') },
   { key: 'catalog', title: 'Danh mục', items: visibleItems.value.filter((i) => i.section === 'catalog') },
-  { key: 'quality', title: 'Chất lượng & Truy xuất', items: visibleItems.value.filter((i) => i.section === 'quality') },
+  { key: 'quality', title: 'Chất lượng & truy xuất', items: visibleItems.value.filter((i) => i.section === 'quality') },
 ].filter((s) => s.items.length > 0))
 
 const isActive = (name: string) => {
@@ -57,29 +59,27 @@ const isActive = (name: string) => {
 
 <template>
   <div>
-    <!-- Backdrop for mobile drawer -->
     <div
       v-if="props.mobileOpen"
-      class="ef-sidebar-backdrop d-lg-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50"
+      class="ef-sidebar-backdrop d-lg-none position-fixed top-0 start-0 w-100 h-100"
       aria-hidden="true"
       @click="emit('close')"
     />
 
     <aside
-      class="ef-sidebar d-flex flex-column bg-body border-end flex-shrink-0"
+      class="ef-sidebar"
       :class="{ 'is-open': props.mobileOpen }"
       aria-label="Điều hướng chính"
     >
-      <div class="ef-sidebar-header d-flex align-items-center justify-content-between px-3 border-bottom">
-        <RouterLink
-          :to="{ name: 'dashboard' }"
-          class="d-flex align-items-center gap-2 text-decoration-none text-body fw-bold"
-          @click="emit('close')"
-        >
-          <span class="ef-brand-icon d-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary">
+      <div class="ef-sidebar-header">
+        <RouterLink :to="{ name: 'dashboard' }" class="ef-brand" @click="emit('close')">
+          <span class="ef-brand-icon">
             <FontAwesomeIcon icon="leaf" aria-hidden="true" />
           </span>
-          <span>EcoFarm</span>
+          <span class="lh-1">
+            EcoFarm
+            <span class="ef-brand-sub">Melon Trace</span>
+          </span>
         </RouterLink>
 
         <BButton
@@ -93,17 +93,16 @@ const isActive = (name: string) => {
         </BButton>
       </div>
 
-      <nav class="flex-grow-1 overflow-y-auto p-3 d-flex flex-column gap-3">
+      <nav class="ef-nav" aria-label="Chức năng">
         <div v-for="section in sections" :key="section.key">
-          <p class="ef-nav-title text-uppercase text-body-secondary fw-bold mb-2 px-2">
-            {{ section.title }}
-          </p>
-          <ul class="nav nav-pills flex-column gap-1">
-            <li v-for="item in section.items" :key="item.name" class="nav-item">
+          <p class="ef-nav-title">{{ section.title }}</p>
+          <ul class="ef-nav-list">
+            <li v-for="item in section.items" :key="item.name">
               <RouterLink
                 :to="{ name: item.name }"
-                class="nav-link d-flex align-items-center gap-2 px-2 py-2 small fw-medium"
-                :class="isActive(item.name) ? 'active' : 'text-body'"
+                class="nav-link ef-nav-link"
+                :class="{ active: isActive(item.name) }"
+                :aria-current="isActive(item.name) ? 'page' : undefined"
                 @click="emit('close')"
               >
                 <FontAwesomeIcon :icon="item.icon" fixed-width aria-hidden="true" />
@@ -114,10 +113,10 @@ const isActive = (name: string) => {
         </div>
       </nav>
 
-      <div class="p-3 border-top">
+      <div class="ef-sidebar-foot">
         <RouterLink
           :to="{ name: 'customer-trace' }"
-          class="btn btn-outline-primary btn-sm w-100 d-flex align-items-center justify-content-center gap-2"
+          class="btn btn-outline-primary btn-sm"
           @click="emit('close')"
         >
           <FontAwesomeIcon icon="magnifying-glass" aria-hidden="true" />
@@ -127,49 +126,3 @@ const isActive = (name: string) => {
     </aside>
   </div>
 </template>
-
-<style scoped>
-.ef-sidebar {
-  width: 260px;
-  height: 100%;
-  background-color: var(--bs-body-bg);
-}
-
-.ef-sidebar-header {
-  min-height: 64px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.ef-brand-icon {
-  width: 36px;
-  height: 36px;
-  font-size: 1.05rem;
-}
-
-.ef-nav-title {
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  color: var(--text-light);
-}
-
-.ef-sidebar-backdrop {
-  z-index: 1040;
-}
-
-@media (max-width: 991.98px) {
-  .ef-sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    z-index: 1045;
-    transform: translateX(-100%);
-    transition: transform 0.2s ease-in-out;
-  }
-
-  .ef-sidebar.is-open {
-    transform: translateX(0);
-    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.2);
-  }
-}
-</style>
