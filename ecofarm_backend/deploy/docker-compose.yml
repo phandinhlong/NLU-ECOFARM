@@ -41,6 +41,9 @@ services:
       QR_SIGNING_KID: ${QR_SIGNING_KID:-qr-prod-01}
       QR_SIGNING_PRIVATE_KEY_B64: ${QR_SIGNING_PRIVATE_KEY_B64:?QR_SIGNING_PRIVATE_KEY_B64 phai duoc set trong .env}
       QR_SIGNING_PUBLIC_KEY_B64: ${QR_SIGNING_PUBLIC_KEY_B64:?QR_SIGNING_PUBLIC_KEY_B64 phai duoc set trong .env}
+      MAIL_USERNAME: ${ECOFARM_MAIL_USERNAME:?ECOFARM_MAIL_USERNAME phai duoc set trong .env}
+      MAIL_PASSWORD: ${ECOFARM_MAIL_PASSWORD:?ECOFARM_MAIL_PASSWORD phai duoc set trong .env}
+      MAIL_FROM: ${ECOFARM_MAIL_FROM:?ECOFARM_MAIL_FROM phai duoc set trong .env}
       JAVA_OPTS: >-
         -Xms512m -Xmx1024m
         -Djwt.secret=${ECOFARM_JWT_SECRET:?ECOFARM_JWT_SECRET phai duoc set trong .env}

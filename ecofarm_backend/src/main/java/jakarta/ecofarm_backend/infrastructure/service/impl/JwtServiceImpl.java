@@ -30,7 +30,10 @@ public class JwtServiceImpl implements JwtService {
     public static final String TYPE_ACCOUNT_ACTIVATION_TOKEN ="account-activation";
     public static final String TYPE_FORGOT_PASSWORD_TOKEN ="forgot-password";
 
-    private String secret = "change-me-to-a-long-random-string-at-least-32-chars";
+    private static final String DEFAULT_SECRET = "change-me-to-a-long-random-string-at-least-32-chars";
+
+    private String secret = DEFAULT_SECRET;
+    private boolean prodProfile;
     private String issuer = "my-backend";
     private long accessMinutes = 15;
     private long forgotPasswordTokenExpirationMinutes = 5;
@@ -46,6 +49,8 @@ public class JwtServiceImpl implements JwtService {
             config.getOptionalValue("jwt.issuer", String.class).ifPresent(v -> this.issuer = v);
             config.getOptionalValue("jwt.access.expiration.minutes", Long.class).ifPresent(v -> this.accessMinutes = v);
             config.getOptionalValue("jwt.refresh.expiration.days", Long.class).ifPresent(v -> this.refreshDays = v);
+            config.getOptionalValue("mp.config.profile", String.class)
+                    .ifPresent(v -> this.prodProfile = v.toLowerCase().contains("prod"));
         } catch (Throwable ignored) {
             try (InputStream is = Thread.currentThread().getContextClassLoader().getResourceAsStream("META-INF/microprofile-config.properties")) {
                 if (is != null) {
@@ -63,6 +68,10 @@ public class JwtServiceImpl implements JwtService {
             } catch (Throwable e) {
                 // ignore
             }
+        }
+
+        if (prodProfile && DEFAULT_SECRET.equals(secret)) {
+            throw new IllegalStateException("jwt.secret must be overridden when the prod profile is active");
         }
 
         byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);

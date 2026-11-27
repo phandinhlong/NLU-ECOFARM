@@ -305,6 +305,7 @@ public class EventFacadeImpl implements EventFacade {
 
         long now = System.currentTimeMillis();
         event.setReviewStatus(EventReviewStatus.APPROVED);
+        event.setStatus(EventChainStatus.CONFIRMED);
         event.setReviewedBy(userService.findById(principal.getId()).orElse(null));
         event.setReviewedAt(now);
         cultivationEventService.save(event);
@@ -534,7 +535,7 @@ public class EventFacadeImpl implements EventFacade {
                 .eventType(type)
                 .payload(json)
                 .eventHash(hash)
-                .status(EventChainStatus.PENDING)
+                .status(EventChainStatus.CONFIRMED)
                 .occurredAt(now)
                 .reviewStatus(EventReviewStatus.APPROVED)
                 .recordedBy(userService.findById(actorId).orElse(null))

@@ -8,6 +8,7 @@ import jakarta.ecofarm_backend.common.dto.response.PublicChainStatus;
 import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
 import jakarta.ecofarm_backend.common.enums.AnchorEvent;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.BatchEvent;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
@@ -46,8 +47,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import jakarta.transaction.Transactional;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 @ApplicationScoped
 public class BlockchainServiceImpl implements BlockchainService {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Inject
     private AnchorService anchorService;
@@ -223,6 +230,7 @@ public class BlockchainServiceImpl implements BlockchainService {
     }
 
     @Override
+    @Transactional
     public Anchor retryAnchor(Long anchorId) {
         Anchor anchor = Optional.ofNullable(anchorService.findById(anchorId))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.ANCHOR_NOT_FOUND));
@@ -232,16 +240,56 @@ public class BlockchainServiceImpl implements BlockchainService {
             throw new ConflictException(ErrorCode.ANCHOR_NOT_RETRYABLE);
         }
 
+        MerkleSnapshot snapshot = anchor.getSnapshot();
+        Batch batch = snapshot != null ? snapshot.getBatch() : null;
+        if (snapshot == null || batch == null) {
+            throw new ConflictException(ErrorCode.ANCHOR_NOT_RETRYABLE,
+                    List.of("Anchor không gắn với Merkle snapshot nào nên không thể neo lại"));
+        }
+
         anchor.setStatus(current.fire(AnchorEvent.RETRY).name());
-        anchor.setAnchoredAt(System.currentTimeMillis());
+        anchor.setAnchoredAt(null);
         anchorService.persist(anchor);
+
+        String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batch.getId());
+        String batchIdHash = Hash.sha3String(batchKey);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("action", "FINALIZE_BATCH");
+        payload.put("batchId", batch.getId());
+        payload.put("batchCode", batch.getBatchCode());
+        payload.put("snapshotId", snapshot.getId());
+        payload.put("merkleRoot", snapshot.getMerkleRoot());
+        payload.put("leafCount", snapshot.getLeafCount());
+        try {
+            outboxEventService.persist(OutboxEvent.builder()
+                    .batchIdHash(batchIdHash)
+                    .seq(outboxEventService.findNextSeqByBatchIdHash(batchIdHash))
+                    .eventData(JSON.writeValueAsString(payload))
+                    .status(OutboxEvent.OutboxStatus.PENDING)
+                    .attempts(0)
+                    .build());
+        } catch (Exception e) {
+            throw new IllegalStateException("Không xếp lại được hàng đợi neo cho anchor " + anchorId, e);
+        }
+
         return anchor;
     }
 
     @Override
+    @Transactional
     public Recall recallBatch(Long batchId, RecallRequest req, User currentUser) {
         Batch batch = Optional.ofNullable(batchService.findById(batchId))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
+
+        BatchStatus current = batch.getStatus() != null
+                ? BatchStatus.valueOf(batch.getStatus())
+                : BatchStatus.DRAFT;
+        if (!current.canFire(BatchEvent.RECALL)) {
+            throw new ConflictException(ErrorCode.BATCH_NOT_RECALLABLE,
+                    List.of("Lô đang ở trạng thái " + current.name()));
+        }
+        batch.setStatus(current.fire(BatchEvent.RECALL).name());
+        batchService.save(batch);
 
         Recall recall = Recall.builder()
                 .batch(batch)

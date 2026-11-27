@@ -71,6 +71,7 @@ public enum ErrorCode {
     SHIPMENT_NOT_FOUND(2025, "Không tìm thấy phiếu xuất kho"),
     SHIPMENT_STATUS_INVALID(2026, "Trạng thái phiếu xuất kho không hợp lệ cho thao tác này"),
     BATCH_NOT_SHIPPABLE(2027, "Lô không ở trạng thái có thể xuất kho"),
+    BATCH_NOT_RECALLABLE(2028, "Lô không ở trạng thái có thể thu hồi"),
     RATE_LIMITED(429, "Too many requests");
     private final Integer code;
     private final String message;

@@ -72,6 +72,7 @@ public class BlockchainResource {
 
     @POST
     @Path("/batches/{batchId}/recall")
+    @RequireRoles(value = {"ADMIN"})
     @Operation(summary = "Thu hồi lô hàng", description = "Ghi nhận sự kiện thu hồi lô hàng khẩn cấp")
     public Recall recallBatch(@PathParam("batchId") @Positive Long batchId, @Valid RecallRequest req) {
         return this.blockchainFacade.recallBatch(batchId, req);

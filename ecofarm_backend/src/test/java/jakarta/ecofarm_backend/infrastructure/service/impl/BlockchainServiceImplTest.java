@@ -13,6 +13,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
+import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,12 +30,15 @@ class BlockchainServiceImplTest {
     private MerkleSnapshot snapshot;
     private Anchor anchor;
     private int persisted;
+    private int outboxPersisted;
 
     @BeforeEach
     void setUp() {
-        snapshot = MerkleSnapshot.builder().id(3L).merkleRoot("0xROOT").build();
-        anchor = Anchor.builder().id(4L).status("CONFIRMED").txHash("0xHASH").build();
+        snapshot = MerkleSnapshot.builder().id(3L).merkleRoot("0xROOT")
+                .batch(Batch.builder().id(1L).batchCode("DL-1").build()).build();
+        anchor = Anchor.builder().id(4L).status("CONFIRMED").txHash("0xHASH").snapshot(snapshot).build();
         persisted = 0;
+        outboxPersisted = 0;
 
         service = new BlockchainServiceImpl();
         inject(service, "config", new BlockchainConfig());
@@ -52,6 +56,19 @@ class BlockchainServiceImplTest {
         inject(service, "reconciliationService", proxy(ReconciliationService.class, (p, m, a) -> List.of(
                 ReconciliationItem.builder().batchId(1L).result("OK").build(),
                 ReconciliationItem.builder().batchId(2L).result("MISMATCH_DB_PRIVATE").build())));
+        inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
+            case "findNextSeqByBatchIdHash" -> 1;
+            case "persist" -> { outboxPersisted++; yield null; }
+            default -> throw new AssertionError("Unexpected: " + m.getName());
+        }));
+    }
+
+    @Test
+    void retryWithoutSnapshotIsRejected() {
+        anchor.setStatus("FAILED");
+        anchor.setSnapshot(null);
+        assertThrows(ConflictException.class, () -> service.retryAnchor(4L));
+        assertEquals(0, outboxPersisted);
     }
 
     @Test
@@ -132,8 +149,9 @@ class BlockchainServiceImplTest {
         anchor.setStatus("FAILED");
         Anchor result = service.retryAnchor(4L);
         assertEquals("PENDING", result.getStatus());
-        assertNotNull(result.getAnchoredAt());
+        assertNull(result.getAnchoredAt());
         assertEquals(1, persisted);
+        assertEquals(1, outboxPersisted);
     }
 
     @Test

@@ -5,9 +5,11 @@ import jakarta.inject.Inject;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
-import java.util.Optional;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
@@ -45,27 +47,39 @@ public class ReconciliationServiceImpl implements ReconciliationService {
         List<MerkleSnapshot> snapshots = snapshotService.findAll();
         List<ReconciliationItem> items = new ArrayList<>();
 
+        Map<String, String> rootCache = new HashMap<>();
+
         for (MerkleSnapshot snapshot : snapshots) {
             List<Anchor> anchors = snapshot.getId() != null
                     ? anchorService.findBySnapshotId(snapshot.getId())
                     : Collections.emptyList();
-            Optional<Anchor> anchorOpt = anchors.stream().findFirst();
 
-            String privateRoot = anchorOpt.map(Anchor::getTxHash).orElse(null);
-            String result = anchorOpt.isPresent() ? "OK" : "MISMATCH_DB_PRIVATE";
+            Anchor privateAnchor = latestAnchor(anchors, false);
+            Anchor publicAnchor = latestAnchor(anchors, true);
+
+            String privateRoot = cachedRoot(privateAnchor, false, rootCache);
+            String publicRoot = cachedRoot(publicAnchor, true, rootCache);
 
             ReconciliationItem item = ReconciliationItem.builder()
                     .batchId(snapshot.getBatch() != null ? snapshot.getBatch().getId() : null)
                     .batchCode(snapshot.getBatch() != null ? snapshot.getBatch().getBatchCode() : "BATCH-?")
                     .dbRoot(snapshot.getMerkleRoot())
                     .privateRoot(privateRoot)
-                    .result(result)
+                    .publicRoot(publicRoot)
+                    .result(resolveResult(snapshot.getMerkleRoot(), privateAnchor, privateRoot, publicAnchor, publicRoot))
                     .build();
 
             items.add(item);
         }
 
         return items;
+    }
+
+    private String cachedRoot(Anchor anchor, boolean publicChain, Map<String, String> cache) {
+        if (anchor == null || anchor.getTxHash() == null || anchor.getTxHash().isBlank()) {
+            return null;
+        }
+        return cache.computeIfAbsent(anchor.getTxHash(), key -> readRoot(anchor, publicChain));
     }
 
     /**

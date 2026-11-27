@@ -31,11 +31,15 @@ target/
 build/
 !**/src/main/**/build/
 !**/src/test/**/build/
-/block_chain
+block_chain/anchor-key/
+block_chain/data.bak/
+block_chain/node-data-1/
+block_chain/node-data-2/
+block_chain/node-data-3/
+block_chain/node-data-4/
 ### VS Code ###
 .vscode/
 .env/
-block_chain
 src/.env
 ### Mac OS ###
 .DS_Store

@@ -7,6 +7,8 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
+import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
+import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +34,19 @@ class ReconciliationServiceImplTest {
                 "findAll".equals(m.getName()) ? snapshots : null));
         inject(service, "anchorService", proxy(AnchorService.class, (p, m, a) ->
                 "findBySnapshotId".equals(m.getName()) ? anchors : null));
+        inject(service, "besuClient", new BesuClient() {
+            @Override
+            public String getTransactionInput(String txHash) {
+                return BESU_TX_INPUT;
+            }
+        });
+        inject(service, "polygonClient", new PolygonClient());
     }
+
+    private static final String ROOT = "0x" + "ab".repeat(32);
+    private static final String BESU_TX_INPUT = "0x"
+            + java.util.HexFormat.of().formatHex(
+                    ("{\"merkleRoot\":\"" + ROOT + "\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
     private static MerkleSnapshot snapshot(Long id, String root) {
         return MerkleSnapshot.builder().id(id).merkleRoot(root)
@@ -46,14 +60,22 @@ class ReconciliationServiceImplTest {
 
     @Test
     void snapshotWithAnchorIsOk() {
-        snapshots = List.of(snapshot(3L, "0xROOT"));
+        snapshots = List.of(snapshot(3L, ROOT));
         anchors = List.of(Anchor.builder().id(4L).txHash("0xHASH").build());
         ReconciliationItem item = service.reconcileAll().get(0);
         assertEquals(1L, item.getBatchId());
         assertEquals("DL-1", item.getBatchCode());
-        assertEquals("0xROOT", item.getDbRoot());
-        assertEquals("0xHASH", item.getPrivateRoot());
+        assertEquals(ROOT, item.getDbRoot());
+        assertEquals(ROOT, item.getPrivateRoot());
         assertEquals("OK", item.getResult());
+    }
+
+    @Test
+    void tamperedDbRootIsReportedAsMismatch() {
+        snapshots = List.of(snapshot(3L, "0x" + "cd".repeat(32)));
+        anchors = List.of(Anchor.builder().id(4L).txHash("0xHASH").build());
+        ReconciliationItem item = service.reconcileAll().get(0);
+        assertEquals("MISMATCH_DB_PRIVATE", item.getResult());
     }
 
     @Test
