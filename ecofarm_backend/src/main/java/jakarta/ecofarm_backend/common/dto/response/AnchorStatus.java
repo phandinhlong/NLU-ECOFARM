@@ -23,4 +23,16 @@ public class AnchorStatus {
     String lastError;
     Long nextAttemptAt;
 
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SnapshotInfo {
+        @Positive
+        Long id;
+        String merkleRoot;
+        @Positive
+        Integer leafCount;
+    }
 }

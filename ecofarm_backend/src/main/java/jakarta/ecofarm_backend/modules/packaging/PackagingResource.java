@@ -50,7 +50,7 @@ public class PackagingResource {
             @PathParam("batchId") Long batchId,
             @Valid ActivateBatchRequest request) {
         BaseResponse<ActivateResponse> result = packagingFacade.activateBatch(
-                batchId, request, resolveActorId(), resolveActorName(), resolveClientIp());
+                batchId, request, resolveActor());
         return Response.status(Response.Status.ACCEPTED).entity(result).build();
     }
 
@@ -75,9 +75,14 @@ public class PackagingResource {
             @QueryParam("fromSerial") Integer fromSerial,
             @QueryParam("toSerial") Integer toSerial,
             @QueryParam("format") @DefaultValue("pdf") String format) {
+        ExportQrLabelsRequest exportRequest = ExportQrLabelsRequest.builder()
+                .reprint(reprint)
+                .fromSerial(fromSerial)
+                .toSerial(toSerial)
+                .format(format)
+                .build();
         byte[] content = packagingFacade.exportQrLabels(
-                batchId, reprint, fromSerial, toSerial, format,
-                resolveActorId(), resolveActorName(), resolveClientIp());
+                batchId, exportRequest, resolveActor());
 
         String normalized = format == null ? "pdf" : format.trim().toLowerCase();
         String mediaType;
@@ -102,6 +107,17 @@ public class PackagingResource {
                 .build();
     }
 
+    @GET
+    @Path("/{batchId}/qr/codes")
+    @RequireRoles({"PACKER", "ENGINEER", "ADMIN", "QUALITY_CONTROL", "USER"})
+    @Operation(
+            summary = "Liệt kê toàn bộ tem QR của lô (1 tem/đơn vị đóng gói)",
+            description = "Trả đủ danh sách tem theo unitCount của package; tem chưa có sẽ được sinh và ký theo Merkle snapshot của lô."
+    )
+    public BaseResponse<java.util.List<QrLabelResponse>> listQrLabels(@PathParam("batchId") Long batchId) {
+        return packagingFacade.listQrLabels(batchId);
+    }
+
     @POST
     @Path("/{batchId}/qr/extra")
     @RequireRoles({"PACKER"})
@@ -113,7 +129,32 @@ public class PackagingResource {
             @PathParam("batchId") Long batchId,
             @Valid ExtraQrRequest request) {
         return packagingFacade.generateExtraQrCodes(
-                batchId, request, resolveActorId(), resolveActorName(), resolveClientIp());
+                batchId, request, resolveActor());
+    }
+
+    @GET
+    @Path("/exported")
+    @RequireRoles({"PACKER", "ENGINEER", "ADMIN", "QUALITY_CONTROL"})
+    @Operation(
+            summary = "Danh sách lô đã xuất ra thị trường",
+            description = "Lô đã kích hoạt/xuất tem (ACTIVE, SHIPPED) kèm số tem phát hành, đã in, chưa in, số lần in lại và trạng thái neo blockchain."
+    )
+    public BaseResponse<jakarta.ecofarm_backend.common.dto.response.CursorPageResponse<
+            jakarta.ecofarm_backend.common.dto.response.ExportedBatchResponse>> findExportedBatches(
+            @BeanParam jakarta.ecofarm_backend.common.dto.request.ExportedBatchCriteria criteria) {
+        return packagingFacade.findExportedBatches(criteria);
+    }
+
+    @GET
+    @Path("/{batchId}/qr/export-history")
+    @RequireRoles({"PACKER", "ENGINEER", "ADMIN", "QUALITY_CONTROL"})
+    @Operation(
+            summary = "Lịch sử xuất/in tem QR của lô",
+            description = "Các lần sinh/in/in lại tem (QR_GENERATED, QR_REPRINT) kèm người thực hiện và định dạng file."
+    )
+    public BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.QrExportHistoryResponse>>
+    findQrExportHistory(@PathParam("batchId") Long batchId) {
+        return packagingFacade.findQrExportHistory(batchId);
     }
 
     private ActorContext resolveActor() {

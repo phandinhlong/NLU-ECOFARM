@@ -9,8 +9,6 @@ public interface MerkleSnapshotService {
 
     void persist(MerkleSnapshot snapshot);
 
-    void updateLeavesJson(@Positive Long snapshotId, String leavesJson);
-
     MerkleSnapshot findById(@Positive Long id);
 
     List<MerkleSnapshot> findAll();

@@ -36,6 +36,6 @@ public class GreenhouseRequest {
     private String status;
 
     private Boolean active;
-    @Positive
+    @PositiveOrZero
     private Long version;
 }

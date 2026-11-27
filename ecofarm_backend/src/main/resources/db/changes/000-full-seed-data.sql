@@ -300,32 +300,32 @@ BEGIN
             INSERT INTO cultivation_events (batch_id, seq, event_type, payload, event_hash, status,
                                             recorded_by, recorded_at, client_event_id,
                                             version, is_active, created_at, updated_at)
-            VALUES (v_batch_pub, 1, 'GIEO_TRONG', 100,
-                    '0x' || repeat('a1', 32), 'RECORDED', v_farmer, v_now, 'EVT-DEMO-PUB-001',
+            VALUES (v_batch_pub, 1, 'SOWING', 100,
+                    '0x' || repeat('a1', 32), 'CONFIRMED', v_farmer, v_now, 'EVT-DEMO-PUB-001',
                     0, TRUE, v_now, v_now);
         END IF;
         IF NOT EXISTS (SELECT 1 FROM cultivation_events WHERE client_event_id = 'EVT-DEMO-PUB-002') THEN
             INSERT INTO cultivation_events (batch_id, seq, event_type, payload, event_hash, status,
                                             recorded_by, recorded_at, client_event_id,
                                             version, is_active, created_at, updated_at)
-            VALUES (v_batch_pub, 2, 'THU_PHAN', 20,
-                    '0x' || repeat('b2', 32), 'RECORDED', v_eng, v_now, 'EVT-DEMO-PUB-002',
+            VALUES (v_batch_pub, 2, 'POLLINATION', 20,
+                    '0x' || repeat('b2', 32), 'CONFIRMED', v_eng, v_now, 'EVT-DEMO-PUB-002',
                     0, TRUE, v_now, v_now);
         END IF;
         IF NOT EXISTS (SELECT 1 FROM cultivation_events WHERE client_event_id = 'EVT-DEMO-PUB-003') THEN
             INSERT INTO cultivation_events (batch_id, seq, event_type, payload, event_hash, status,
                                             recorded_by, recorded_at, client_event_id,
                                             version, is_active, created_at, updated_at)
-            VALUES (v_batch_pub, 3, 'THU_HOACH', 850,
-                    '0x' || repeat('c3', 32), 'RECORDED', v_farmer, v_now, 'EVT-DEMO-PUB-003',
+            VALUES (v_batch_pub, 3, 'HARVEST', 850,
+                    '0x' || repeat('c3', 32), 'CONFIRMED', v_farmer, v_now, 'EVT-DEMO-PUB-003',
                     0, TRUE, v_now, v_now);
         END IF;
         IF NOT EXISTS (SELECT 1 FROM cultivation_events WHERE client_event_id = 'EVT-DEMO-PRIV-001') THEN
             INSERT INTO cultivation_events (batch_id, seq, event_type, payload, event_hash, status,
                                             recorded_by, recorded_at, client_event_id,
                                             version, is_active, created_at, updated_at)
-            VALUES (v_batch_priv, 1, 'GIEO_TRONG', 80,
-                    '0x' || repeat('d4', 32), 'RECORDED', v_farmer, v_now, 'EVT-DEMO-PRIV-001',
+            VALUES (v_batch_priv, 1, 'SOWING', 80,
+                    '0x' || repeat('d4', 32), 'CONFIRMED', v_farmer, v_now, 'EVT-DEMO-PRIV-001',
                     0, TRUE, v_now, v_now);
         END IF;
 

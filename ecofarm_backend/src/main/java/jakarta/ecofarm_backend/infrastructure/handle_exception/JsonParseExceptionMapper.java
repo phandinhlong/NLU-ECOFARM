@@ -12,9 +12,13 @@ public class JsonParseExceptionMapper implements ExceptionMapper<JsonProcessingE
     @Override
     public Response toResponse(com.fasterxml.jackson.core.JsonProcessingException e) {
 
-        ExceptionResponse exceptionResponse = ExceptionResponse.builder().code(4000).isSuccess(false).message(e.getMessage()).build();
+        ExceptionResponse exceptionResponse = ExceptionResponse.builder()
+                .code(Response.Status.BAD_REQUEST.getStatusCode())
+                .isSuccess(false)
+                .message(e.getMessage())
+                .build();
 
-        return Response.status(4000)
+        return Response.status(Response.Status.BAD_REQUEST)
                 .type(MediaType.APPLICATION_JSON)
                 .entity(exceptionResponse)
                 .build();

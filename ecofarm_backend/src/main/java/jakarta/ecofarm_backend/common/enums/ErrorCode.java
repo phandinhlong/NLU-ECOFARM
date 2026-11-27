@@ -50,6 +50,7 @@ public enum ErrorCode {
     FILE_TOO_LARGE(4013, "File exceeds maximum allowed size"),
     FILE_TYPE_NOT_ALLOWED(4014, "File type is not supported"),
     FILE_CONTENT_MISMATCH(4015, "File content does not match declared MIME type"),
+    ATTACHMENT_NOT_FOUND(4016, "Attachment not found"),
     QC_SAMPLE_COUNT_INVALID(2014, "Độ Brix và cân nặng phải nhập đúng 5 mẫu"),
     QC_SAMPLE_VALUE_INVALID(2015, "Giá trị mẫu Brix hoặc cân nặng không hợp lệ"),
     QC_ISOLATION_NOT_MET(2016, "Thời gian cách ly chưa đủ; không thể đánh giá đạt"),
@@ -63,10 +64,13 @@ public enum ErrorCode {
     ANCHOR_NOT_RETRYABLE(3002, "Anchor is not in FAILED state; cannot retry"),
     INTERNAL_SERVER_ERROR(5000, "Internal server error"),
     FILE_READ_ERROR(5001, "Failed to read file content"),
-    SYSTEM_HASH_ERROR(5002, "SHA-256 algorithm not available on system");
-    INVALID_STATUS_FILTER(2014, "Invalid batch status"),
-    QR_SIGNING_NOT_READY(2015, "Không thể ký tem QR: thiếu khoá ký, Merkle snapshot hoặc dữ liệu lô/tem không hợp lệ"),
-    QR_COUNT_MISMATCH(2016, "Số lượng tem QR không khớp số lượng trái của lô"),
+    SYSTEM_HASH_ERROR(5002, "SHA-256 algorithm not available on system"),
+    INVALID_STATUS_FILTER(2022, "Invalid batch status"),
+    QR_SIGNING_NOT_READY(2023, "Không thể ký tem QR: thiếu khoá ký, Merkle snapshot hoặc dữ liệu lô/tem không hợp lệ"),
+    QR_COUNT_MISMATCH(2024, "Số lượng tem QR không khớp số lượng trái của lô"),
+    SHIPMENT_NOT_FOUND(2025, "Không tìm thấy phiếu xuất kho"),
+    SHIPMENT_STATUS_INVALID(2026, "Trạng thái phiếu xuất kho không hợp lệ cho thao tác này"),
+    BATCH_NOT_SHIPPABLE(2027, "Lô không ở trạng thái có thể xuất kho"),
     RATE_LIMITED(429, "Too many requests");
     private final Integer code;
     private final String message;

@@ -11,6 +11,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
 import jakarta.ecofarm_backend.modules.blockchain.facade.BlockchainFacade;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.ws.rs.*;
@@ -27,6 +28,8 @@ import java.util.Map;
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class BlockchainResource {
+
+    private static final String TX_HASH_PATTERN = "^0x[0-9a-fA-F]{64}$";
 
     @Inject
     private BlockchainFacade blockchainFacade;
@@ -54,6 +57,7 @@ public class BlockchainResource {
 
     @GET
     @Path("/batches/{batchId}/anchor-status")
+    @RequireRoles({"PACKER", "ENGINEER", "ADMIN"})
     @Operation(summary = "Trạng thái neo của lô hàng", description = "Kiểm tra tiến độ neo on-chain, số lượt thử và txHash")
     public AnchorStatus getAnchorStatus(@PathParam("batchId") @Positive Long batchId) {
         return this.blockchainFacade.getAnchorStatus(batchId);
@@ -75,6 +79,7 @@ public class BlockchainResource {
 
     @GET
     @Path("/batches/{batchId}/proof-bundle")
+    @RequireRoles({"PACKER", "ENGINEER", "ADMIN"})
     @Operation(summary = "Lấy gói chứng minh Merkle", description = "Cung cấp leaf, salt và Merkle proof cho lô hàng")
     public ProofBundle getProofBundle(@PathParam("batchId") @Positive Long batchId) {
         return this.blockchainFacade.getProofBundle(batchId);
@@ -104,14 +109,14 @@ public class BlockchainResource {
     @GET
     @Path("/admin/polygon/confirmations/{txHash}")
     @Operation(summary = "Kiểm tra số confirmations", description = "Tra cứu số lượng xác nhận khối cho giao dịch")
-    public Map<String, Object> testPolygonConfirmations(@PathParam("txHash") String txHash) throws Exception {
+    public Map<String, Object> testPolygonConfirmations(@PathParam("txHash") @Pattern(regexp = TX_HASH_PATTERN, message = "txHash phải có dạng 0x + 64 ký tự hex") String txHash) throws Exception {
         return this.blockchainFacade.getPolygonConfirmations(txHash);
     }
 
     @GET
     @Path("/admin/transactions/{txHash}")
     @Operation(summary = "Chi tiết giao dịch", description = "Lấy thông tin biên lai và log giao dịch từ Polygon")
-    public Map<String, Object> getTransactionDetail(@PathParam("txHash") String txHash) throws Exception {
+    public Map<String, Object> getTransactionDetail(@PathParam("txHash") @Pattern(regexp = TX_HASH_PATTERN, message = "txHash phải có dạng 0x + 64 ký tự hex") String txHash) throws Exception {
         return this.blockchainFacade.getTransactionDetail(txHash);
     }
 }

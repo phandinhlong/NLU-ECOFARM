@@ -3,7 +3,9 @@ package jakarta.ecofarm_backend.common.util;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -54,6 +56,16 @@ class BlockchainChainUtilTest {
         BlockchainConfig config = config();
         assertFalse(BlockchainChainUtil.isPublicChain(999999, config));
         assertFalse(BlockchainChainUtil.isPrivateChain(999999, config));
+    }
+
+    @Test
+    void resolvesPrivateChainIdFromConfig() {
+        assertEquals(1337, BlockchainChainUtil.privateChainId(config()));
+        assertNull(BlockchainChainUtil.privateChainId(null));
+
+        BlockchainConfig invalid = new BlockchainConfig();
+        invalid.setPrivateNetworkId("not-a-number");
+        assertNull(BlockchainChainUtil.privateChainId(invalid));
     }
 
     @Test

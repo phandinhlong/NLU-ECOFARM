@@ -21,22 +21,16 @@ public class MerkleSnapshotRepositoryImpl implements MerkleSnapshotRepository {
     }
 
     @Override
-    public void updateLeavesJson(Long snapshotId, String leavesJson) {
-        em.flush();
-        em.createNativeQuery("UPDATE merkle_snapshots SET leaves = CAST(:leaves AS json), is_active = true, version = COALESCE(version, 1) WHERE id = :id")
-                .setParameter("leaves", leavesJson)
-                .setParameter("id", snapshotId)
-                .executeUpdate();
-    }
-
-    @Override
     public MerkleSnapshot findById(Long id) {
         return em.find(MerkleSnapshot.class, id);
     }
 
     @Override
     public List<MerkleSnapshot> findAll() {
-        TypedQuery<MerkleSnapshot> q = em.createQuery("select s from MerkleSnapshot s", MerkleSnapshot.class);
+        // Fetch join batch (quan he lazy duoc ReconciliationServiceImpl doc ngoai transaction).
+        TypedQuery<MerkleSnapshot> q = em.createQuery(
+                "select distinct s from MerkleSnapshot s left join fetch s.batch",
+                MerkleSnapshot.class);
         return q.getResultList();
     }
 

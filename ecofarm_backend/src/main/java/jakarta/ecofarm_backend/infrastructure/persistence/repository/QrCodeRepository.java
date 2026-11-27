@@ -65,4 +65,23 @@ public class QrCodeRepository {
                 .getSingleResult();
         return max != null ? max : 0;
     }
+
+    public int countByPackageIdAndStatus(Long packageId, String status) {
+        Long cnt = em.createQuery(
+                        "select count(q) from QrCode q where q.pkg.id = :packageId and q.status = :status",
+                        Long.class)
+                .setParameter("packageId", packageId)
+                .setParameter("status", status)
+                .getSingleResult();
+        return cnt != null ? cnt.intValue() : 0;
+    }
+
+    public long sumReprintCountByPackageId(Long packageId) {
+        Long total = em.createQuery(
+                        "select coalesce(sum(q.reprintCount), 0) from QrCode q where q.pkg.id = :packageId",
+                        Long.class)
+                .setParameter("packageId", packageId)
+                .getSingleResult();
+        return total != null ? total : 0L;
+    }
 }

@@ -453,7 +453,9 @@ public class TraceFacadeImpl implements TraceFacade {
                 .timeline(data.getTimeline());
 
         if (data.getBatchCode() != null) {
-            BatchInfo batch = BatchInfo.builder().batchCode(data.getBatchCode()).varietyName(data.getVarietyName()).greenhouseCode(data.getGreenhouseCode()).greenhouseName(data.getGreenhouseName()).sowDate(data.getSowDate()).harvestDate(data.getHarvestDate()).activatedAt(data.getActivatedAt()).active(data.getBatchActive()).publishPublic(data.getPublishPublic()).recalled(data.getRecalled()).build();
+            // `batchStatus` đã được VerTraceRepositoryImpl nạp sẵn; thiếu dòng .status(...)
+            // thì BatchInfo.status luôn null và trang tra cứu phải tự bịa trạng thái.
+            BatchInfo batch = BatchInfo.builder().batchCode(data.getBatchCode()).status(data.getBatchStatus()).varietyName(data.getVarietyName()).greenhouseCode(data.getGreenhouseCode()).greenhouseName(data.getGreenhouseName()).sowDate(data.getSowDate()).harvestDate(data.getHarvestDate()).activatedAt(data.getActivatedAt()).active(data.getBatchActive()).publishPublic(data.getPublishPublic()).recalled(data.getRecalled()).build();
             trace.batch(batch);
         }
 

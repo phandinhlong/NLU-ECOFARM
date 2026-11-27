@@ -6,6 +6,9 @@ import jakarta.ecofarm_backend.infrastructure.service.EventAttachmentService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import java.util.List;
+import java.util.Optional;
+
 @ApplicationScoped
 public class EventAttachmentServiceImpl implements EventAttachmentService {
 
@@ -15,5 +18,20 @@ public class EventAttachmentServiceImpl implements EventAttachmentService {
     @Override
     public EventAttachment persist(EventAttachment attachment) {
         return eventAttachmentRepository.persist(attachment);
+    }
+
+    @Override
+    public Optional<EventAttachment> findById(Long id) {
+        return eventAttachmentRepository.findById(id);
+    }
+
+    @Override
+    public Optional<EventAttachment> findByFileKey(String fileKey) {
+        return eventAttachmentRepository.findByFileKey(fileKey);
+    }
+
+    @Override
+    public List<EventAttachment> findByEventId(Long eventId) {
+        return eventAttachmentRepository.findByEventIdOrderByIdAsc(eventId);
     }
 }

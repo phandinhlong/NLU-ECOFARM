@@ -7,8 +7,6 @@ import java.util.List;
 public interface MerkleSnapshotRepository {
     void persist(MerkleSnapshot snapshot);
 
-    void updateLeavesJson(Long snapshotId, String leavesJson);
-
     MerkleSnapshot findById(Long id);
 
     List<MerkleSnapshot> findAll();

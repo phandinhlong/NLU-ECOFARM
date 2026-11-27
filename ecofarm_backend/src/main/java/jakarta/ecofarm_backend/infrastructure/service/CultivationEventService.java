@@ -15,7 +15,7 @@ public interface CultivationEventService {
 
     List<CultivationEvent> findReviewPage(Long greenhouseId, EventPageCriteria criteria);
 
-    Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus);
+    Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById);
 
     CultivationEvent save(CultivationEvent event);
 

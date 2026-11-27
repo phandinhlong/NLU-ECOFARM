@@ -43,7 +43,7 @@ public class BatchResource {
     private BatchFacade batchFacade;
 
     @GET
-    @RequireRoles({"ENGINEER", "FARMER"})
+    @RequireRoles({"ADMIN", "ENGINEER", "FARMER", "PACKER", "QUALITY_CONTROL"})
     public BaseResponse<CursorPageResponse<BatchListItemResponse>> findBatchesByCriteria(@BeanParam PageCriteria criteria) {
         return batchFacade.findBatchesByCriteria(criteria);
     }
@@ -57,7 +57,7 @@ public class BatchResource {
 
     @GET
     @Path("/{id}")
-    @RequireRoles({"ENGINEER", "FARMER"})
+    @RequireRoles({"ADMIN", "ENGINEER", "FARMER", "PACKER", "QUALITY_CONTROL"})
     public BaseResponse<BatchDetailResponse> findBatchDetail(@PathParam("id") Long id) {
         return batchFacade.findBatchDetail(id);
     }

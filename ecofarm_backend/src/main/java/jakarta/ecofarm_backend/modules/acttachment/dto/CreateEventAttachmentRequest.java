@@ -9,12 +9,14 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.jboss.resteasy.plugins.providers.multipart.InputPart;
 
 import java.math.BigDecimal;
 
 /**
  * Request body (multipart/form-data) to create an EventAttachment.
- * Injected using {@code @BeanParam} with individual {@code @FormParam} annotations.
+ * Bound by RESTEasy via {@code @MultipartForm} on the resource parameter: each
+ * {@code @FormParam} field is filled from the corresponding part of the body.
  */
 @Getter
 @ToString
@@ -44,4 +46,8 @@ public class CreateEventAttachmentRequest {
 
     @FormParam("gpsAccuracyM")
     private Double gpsAccuracyM;
+
+    /** Uploaded file part. */
+    @FormParam("file")
+    private InputPart file;
 }

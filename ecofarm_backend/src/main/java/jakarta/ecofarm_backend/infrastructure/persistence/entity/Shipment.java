@@ -38,6 +38,9 @@ public class Shipment extends BaseEntity {
     @Column(name = "status")
     private String status;
 
+    @Column(name = "note", columnDefinition = "TEXT")
+    private String note;
+
     @Override
     public String toString() {
         return "Shipment{id=" + getId() + ", destination='" + destination + "', status='" + status + "'}";

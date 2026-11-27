@@ -12,7 +12,19 @@ public interface BatchRepository {
 
     List<Batch> findPage(PageCriteria criteria);
 
+    /**
+     * Danh sách lô đã xuất ra thị trường (đã kích hoạt/xuất tem): ACTIVE + SHIPPED,
+     * lọc theo mã lô, phân trang theo con trỏ id giảm dần.
+     */
+    List<Batch> findExportedPage(String batchCodeKeyword, Long lastIndex, int limit);
+
     Batch findById(Long id);
+
+    /**
+     * Lấy lô gắn với một Merkle snapshot (dùng khi anchor đã CONFIRMED để
+     * chuyển lô ANCHORING -> ACTIVE mà không phụ thuộc lazy loading).
+     */
+    Batch findBySnapshotId(Long snapshotId);
 
     Batch findByBatchCode(String batchCode);
 

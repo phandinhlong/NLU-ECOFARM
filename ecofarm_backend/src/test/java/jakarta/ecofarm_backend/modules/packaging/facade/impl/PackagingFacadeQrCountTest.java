@@ -9,26 +9,28 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Test guard đảm bảo số tem QR khớp số trái (unitCount) trước khi xuất tem.
+ * Guard chỉ chặn khi số tem đã sinh vượt quá số trái; tem thiếu được sinh bù
+ * để bảo đảm mỗi trái có đúng một mã QR.
  */
 class PackagingFacadeQrCountTest {
 
     @Test
-    void zeroExistingCodesIsAllowedForFirstPrint() {
-        assertDoesNotThrow(() -> PackagingFacadeImpl.requireQrCountMatches(0, 5));
-        assertDoesNotThrow(() -> PackagingFacadeImpl.requireQrCountMatches(0, 0));
+    void missingCodesAreAllowedAndBackfilled() {
+        assertDoesNotThrow(() -> PackagingFacadeImpl.requireNoExtraQrCodes(0, 5));
+        assertDoesNotThrow(() -> PackagingFacadeImpl.requireNoExtraQrCodes(1, 3));
+        assertDoesNotThrow(() -> PackagingFacadeImpl.requireNoExtraQrCodes(0, 0));
     }
 
     @Test
     void matchingCountIsAllowed() {
-        assertDoesNotThrow(() -> PackagingFacadeImpl.requireQrCountMatches(5, 5));
-        assertDoesNotThrow(() -> PackagingFacadeImpl.requireQrCountMatches(1, 1));
+        assertDoesNotThrow(() -> PackagingFacadeImpl.requireNoExtraQrCodes(5, 5));
+        assertDoesNotThrow(() -> PackagingFacadeImpl.requireNoExtraQrCodes(1, 1));
     }
 
     @Test
-    void mismatchedCountIsRejected() {
+    void extraCodesAreRejected() {
         ConflictException error = assertThrows(ConflictException.class,
-                () -> PackagingFacadeImpl.requireQrCountMatches(4, 5));
+                () -> PackagingFacadeImpl.requireNoExtraQrCodes(6, 5));
 
         assertEquals(ErrorCode.QR_COUNT_MISMATCH.getCode(), error.getCode());
         assertEquals(1, error.getErrors().size());

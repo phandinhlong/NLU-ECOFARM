@@ -13,6 +13,7 @@ import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
 import jakarta.ecofarm_backend.common.dto.response.AuditError;
 import jakarta.ecofarm_backend.common.enums.AnchorEvent;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
@@ -165,12 +166,13 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                     .batchIdHash(event.getBatchIdHash())
                     .seq(event.getSeq())
                     .build();
-            auditLogService.persist(buildAuditLog(AuditLogParam.builder()
-                .action("OUTBOX_PROCESS_ERROR")
-                .entity("outboxEvents")
-                .entityId(event.getId())
-                .detail(auditError.toString())
-                .build()));
+            auditLogService.persist(buildAuditLog(
+                null,
+                "OUTBOX_PROCESS_ERROR",
+                "outboxEvents",
+                event.getId(),
+                auditError.toString(),
+                null));
         } catch (Exception ex) {
 
         }
@@ -265,6 +267,10 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                         anchor.setBlockNumber(client.getCurrentBlockNumber());
                     }
                     if (confirmations >= required) {
+                        // Chuyển lô ANCHORING -> ACTIVE trước khi đánh dấu anchor CONFIRMED.
+                        // Nếu bước này lỗi, anchor vẫn ở SUBMITTED để chu kỳ sau retry
+                        // (markBatchActive idempotent: chỉ chuyển khi lô đang ANCHORING).
+                        markBatchActive(anchor);
                         anchor.setStatus("CONFIRMED");
                         anchor.setAnchoredAt(System.currentTimeMillis());
                         auditLogService.persist(buildAuditLog(
@@ -279,6 +285,25 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         } catch (Exception e) {
             System.err.println("Error in checkConfirmations: " + e.getMessage());
         }
+    }
+
+    /**
+     * Khi anchor đã đủ số confirmations, chuyển lô ANCHORING -> ACTIVE để đồng bộ
+     * `batches.status` với trạng thái neo. Idempotent: bỏ qua nếu lô không còn ở
+     * ANCHORING (đã ACTIVE/đã thu hồi) hoặc không xác định được lô.
+     */
+    private void markBatchActive(Anchor anchor) {
+        // anchor.snapshot là proxy LAZY: chỉ đọc id (không khởi tạo), rồi tra lô
+        // qua query riêng để tránh LazyInitializationException ngoài transaction.
+        if (anchor.getSnapshot() == null || anchor.getSnapshot().getId() == null) {
+            return;
+        }
+        Batch batch = batchRepository.findBySnapshotId(anchor.getSnapshot().getId());
+        if (batch == null || !BatchStatus.ANCHORING.name().equalsIgnoreCase(batch.getStatus())) {
+            return;
+        }
+        batch.setStatus(BatchStatus.ACTIVE.name());
+        batchRepository.save(batch);
     }
 
     private AuditLog buildAuditLog(Long actorId, String action, String entity, Long entityId, String detail, String ipAddr) {

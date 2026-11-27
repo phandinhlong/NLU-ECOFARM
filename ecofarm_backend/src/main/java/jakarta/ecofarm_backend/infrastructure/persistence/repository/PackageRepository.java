@@ -34,4 +34,13 @@ public class PackageRepository {
                 .getResultList();
         return results.isEmpty() ? null : results.get(0);
     }
+
+    public List<PackageEntity> findByBatchIdOrderByIdAsc(Long batchId) {
+        return em.createQuery(
+                        "select p from PackageEntity p where p.batch.id = :batchId "
+                                + "and (p.isActive is null or p.isActive = true) order by p.id asc",
+                        PackageEntity.class)
+                .setParameter("batchId", batchId)
+                .getResultList();
+    }
 }

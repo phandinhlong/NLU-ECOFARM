@@ -6,6 +6,9 @@ import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import java.util.Collection;
+import java.util.List;
+
 @ApplicationScoped
 public class AuditLogServiceImpl implements AuditLogService {
 
@@ -20,5 +23,10 @@ public class AuditLogServiceImpl implements AuditLogService {
     @Override
     public AuditLog findById(Long id) {
         return this.auditLogRepository.findById(id);
+    }
+
+    @Override
+    public List<AuditLog> findByEntityAndEntityIdIn(String entity, Collection<Long> entityIds, int limit) {
+        return this.auditLogRepository.findByEntityAndEntityIdInOrderByIdDesc(entity, entityIds, limit);
     }
 }

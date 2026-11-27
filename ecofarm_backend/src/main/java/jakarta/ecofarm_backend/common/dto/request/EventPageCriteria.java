@@ -17,5 +17,7 @@ public class EventPageCriteria {
     private Long batchId;
     private Long lastIndex;
     private EventReviewStatus reviewStatus;
+    /** Loại sự kiện do chính người đang xem ghi (không thể tự duyệt). */
+    private Long excludeRecordedById;
     private int limit;
 }

@@ -118,7 +118,8 @@ public class BatchFacadeImpl implements BatchFacade {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        if (hasRole(principal, RoleEnum.FARMER) && !batchService.isAssigned(batchId, principal.getId())) {
+        if (hasRole(principal, RoleEnum.FARMER) && !hasRole(principal, RoleEnum.ENGINEER)
+                && !batchService.isAssigned(batchId, principal.getId())) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }
 

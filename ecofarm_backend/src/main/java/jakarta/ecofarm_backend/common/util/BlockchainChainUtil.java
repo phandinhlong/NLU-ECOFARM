@@ -17,6 +17,18 @@ public final class BlockchainChainUtil {
         return chainId != null && config != null && chainId.equals(config.getPublicChainId());
     }
 
+    /** chainId của Besu private, null nếu cấu hình không phải số. */
+    public static Integer privateChainId(BlockchainConfig config) {
+        if (config == null || config.getPrivateNetworkId() == null) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(config.getPrivateNetworkId().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     /**
      * chainId null = anchor legacy (trước khi lưu cột chainId) → luôn là Besu
      * private. So sánh số để không phụ thuộc vào việc config viết "1337" hay "01337".

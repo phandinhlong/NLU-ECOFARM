@@ -46,7 +46,6 @@ import jakarta.transaction.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
@@ -260,6 +259,7 @@ public class EventFacadeImpl implements EventFacade {
         EventPageCriteria criteria = EventPageCriteria.builder()
                 .lastIndex(cursor)
                 .reviewStatus(filter)
+                .excludeRecordedById(principal.getId())
                 .limit(PageCriteria.LENGTH + 1)
                 .build();
         List<CultivationEvent> rows = cultivationEventService.findReviewPage(greenhouseId, criteria);
@@ -276,7 +276,7 @@ public class EventFacadeImpl implements EventFacade {
         requireEngineer(principal);
 
         EventReviewStatus filter = reviewStatus == null ? EventReviewStatus.UNREVIEWED : reviewStatus;
-        return BaseResponse.build(cultivationEventService.countReviewPage(greenhouseId, filter));
+        return BaseResponse.build(cultivationEventService.countReviewPage(greenhouseId, filter, principal.getId()));
     }
 
     @Override
@@ -478,26 +478,27 @@ public class EventFacadeImpl implements EventFacade {
 
     private void approvalScope(CultivationEvent event, UserSecurityDetailsPrincipal principal, boolean allowAdminOverride) {
         User recorder = event.getRecordedBy();
-        BatchAssignment assignment = findRecorderAssignment(event);
-        User assigner = assignment == null ? null : assignment.getAssigner();
-        boolean assignerActive = assigner != null && assigner.isActive();
-        boolean isAdmin = principal.hasRole(RoleEnum.ADMIN.name());
 
+        // Không cho tự duyệt/từ chối sự kiện do chính mình ghi.
         if (recorder != null && recorder.getId().equals(principal.getId())) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
+        // Người duyệt được chỉ định luôn hợp lệ.
         if (event.getPendingApprover() != null && event.getPendingApprover().getId().equals(principal.getId())) {
             return;
         }
-        if (assignerActive) {
-            if (!assigner.getId().equals(principal.getId()) && !(allowAdminOverride && isAdmin)) {
-                throw new PermissionDeniedException(ErrorCode.EVENT_APPROVER_NOT_ASSIGNED);
-            }
-        } else {
-            if (!isAdmin) {
-                throw new PermissionDeniedException(ErrorCode.EVENT_APPROVER_NOT_ASSIGNED);
-            }
+
+        // Theo đặc tả API (FR-LOG-007), role ENGINEER được duyệt/từ chối sự kiện.
+        // Trước đây chỉ cho phép "assigner" của công nhân nên kỹ sư không duyệt được
+        // các lô do admin phân công (403 "You are not the assigned approver").
+        // Admin vẫn có quyền override.
+        boolean isEngineer = principal.hasRole(RoleEnum.ENGINEER.name());
+        boolean isAdmin = principal.hasRole(RoleEnum.ADMIN.name());
+        if (isEngineer || (allowAdminOverride && isAdmin)) {
+            return;
         }
+
+        throw new PermissionDeniedException(ErrorCode.EVENT_APPROVER_NOT_ASSIGNED);
     }
 
     private void requireEngineer(UserSecurityDetailsPrincipal principal) {
@@ -581,8 +582,8 @@ public class EventFacadeImpl implements EventFacade {
                 .eventHash(event.getEventHash())
                 .recordedById(event.getRecordedBy() == null ? null : event.getRecordedBy().getId())
                 .recordedByName(event.getRecordedBy() == null ? null : event.getRecordedBy().getFullName())
-                .occurredAt(toLocalDateTime(event.getOccurredAt()))
-                .recordedAt(toLocalDateTime(event.getRecordedAt()))
+                .occurredAt(event.getOccurredAt())
+                .recordedAt(event.getRecordedAt())
                 .clientEventId(event.getClientEventId())
                 .amendsEventId(event.getAmendsEvent() == null ? null : event.getAmendsEvent().getId())
                 .batchCode(event.getBatch() == null ? null : event.getBatch().getBatchCode())
@@ -595,11 +596,6 @@ public class EventFacadeImpl implements EventFacade {
                 .amendReason(event.getAmendReason() == null ? null : event.getAmendReason().name())
                 .amendNote(event.getAmendNote())
                 .build();
-    }
-
-    private static LocalDateTime toLocalDateTime(Long epochMillis) {
-        return epochMillis == null ? null
-                : LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault());
     }
 
     @SuppressWarnings("unchecked")

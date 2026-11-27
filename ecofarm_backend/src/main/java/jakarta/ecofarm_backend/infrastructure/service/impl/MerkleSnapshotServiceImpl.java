@@ -20,11 +20,6 @@ public class MerkleSnapshotServiceImpl implements MerkleSnapshotService {
     }
 
     @Override
-    public void updateLeavesJson(Long snapshotId, String leavesJson) {
-        this.merkleSnapshotRepository.updateLeavesJson(snapshotId, leavesJson);
-    }
-
-    @Override
     public MerkleSnapshot findById(Long id) {
         return this.merkleSnapshotRepository.findById(id);
     }
