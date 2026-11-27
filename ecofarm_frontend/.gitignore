@@ -47,3 +47,6 @@ playwright-report/
 
 # Impeccable working state (design tooling)
 .impeccable/
+
+# Generated acceptance screenshots (npm run capture-screenshots)
+artifacts/screenshots/
