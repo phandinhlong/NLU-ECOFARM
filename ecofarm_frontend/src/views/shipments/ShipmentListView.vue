@@ -2,6 +2,10 @@
 import { computed, ref } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import PagerBar from '@/components/common/PagerBar.vue'
+import SortHeader from '@/components/common/SortHeader.vue'
+import { useSortable } from '@/composables/useSortable'
+import { useTablePage } from '@/composables/useTablePage'
 import ShipmentFormModal from '@/components/shipment/ShipmentFormModal.vue'
 import { useUserStore } from '@/stores'
 import {
@@ -48,6 +52,11 @@ const {
 const batchOptionsQuery = useShipmentBatchOptionsQuery()
 
 const rows = computed<Shipment[]>(() => data.value?.pages.flatMap((page) => page.content) ?? [])
+
+// Sắp xếp 3 trạng thái + phân trang phía client.
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => rows.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const pageRows = pager.rows
 const batchOptions = computed(() => batchOptionsQuery.data.value ?? [])
 const statuses = Object.entries(SHIPMENT_STATUS_META) as [ShipmentStatus, { label: string }][]
 const hasFilters = computed(() => Boolean(batchFilter.value || statusFilter.value))
@@ -229,16 +238,16 @@ const confirmCancel = () => {
             <thead>
               <tr>
                 <th scope="col">Phiếu</th>
-                <th scope="col">Lô</th>
-                <th scope="col">Điểm đến</th>
-                <th scope="col">Biển số xe</th>
-                <th scope="col">Trạng thái</th>
-                <th scope="col">Ngày xuất</th>
+                <SortHeader field="batchCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Lô</SortHeader>
+                <SortHeader field="destination" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Điểm đến</SortHeader>
+                <SortHeader field="vehiclePlate" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Biển số xe</SortHeader>
+                <SortHeader field="status" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Trạng thái</SortHeader>
+                <SortHeader field="exportedAt" :sort-key="sortKey" :sort-dir="sortDir" numeric @toggle="toggleSort">Ngày xuất</SortHeader>
                 <th scope="col" class="text-end">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in rows" :key="row.id">
+              <tr v-for="row in pageRows" :key="row.id">
                 <td class="fw-semibold">#{{ row.id }}</td>
                 <td>
                   {{ row.batchCode }}
@@ -298,7 +307,7 @@ const confirmCancel = () => {
         </div>
 
         <div class="d-md-none">
-          <div v-for="row in rows" :key="row.id" class="ef-mcard">
+          <div v-for="row in pageRows" :key="row.id" class="ef-mcard">
             <div class="ef-mcard__head">
               <div class="ef-mcard__id">
                 <span class="ef-mcard__code">Phiếu #{{ row.id }}</span>
@@ -349,16 +358,17 @@ const confirmCancel = () => {
         </div>
       </template>
 
-      <div v-if="hasNextPage" class="ef-panel__foot">
-        <BButton
-          size="sm"
-          variant="outline-secondary"
-          :disabled="isFetchingNextPage"
-          @click="fetchNextPage()"
-        >
-          {{ isFetchingNextPage ? 'Đang tải...' : 'Tải thêm' }}
-        </BButton>
-      </div>
+      <PagerBar
+        :page="pager.page.value"
+        :size="pager.size.value"
+        :total="pager.total.value"
+        :has-more="hasNextPage"
+        :loading="isFetchingNextPage"
+        unit="phiếu xuất"
+        @update:page="pager.goTo"
+        @update:size="(value: number) => (pager.size.value = value)"
+        @load-more="fetchNextPage()"
+      />
     </section>
 
     <ShipmentFormModal

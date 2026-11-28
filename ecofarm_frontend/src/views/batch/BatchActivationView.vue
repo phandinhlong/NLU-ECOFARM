@@ -711,18 +711,16 @@ const downloadFile = (blob: Blob, filename: string) => {
 
     <ol class="ef-steps mb-4">
       <li class="ef-steps__item" :class="{ 'is-active': currentStep === 1 }">
-        <button
-          type="button"
-          class="ef-steps__btn"
+        <div
+          class="ef-steps__btn is-static"
           :aria-current="currentStep === 1 ? 'step' : undefined"
-          @click="currentStep = 1"
         >
           <span class="ef-steps__num">1</span>
           <span class="ef-steps__text">
             <strong>Kiểm tra điều kiện</strong>
             <small>{{ checklistItems.filter(i => i.valid).length }}/5 tiêu chuẩn đạt</small>
           </span>
-        </button>
+        </div>
       </li>
       <li class="ef-steps__item" :class="{ 'is-active': currentStep === 2 }">
         <div class="ef-steps__btn is-static">
@@ -734,19 +732,16 @@ const downloadFile = (blob: Blob, filename: string) => {
         </div>
       </li>
       <li class="ef-steps__item" :class="{ 'is-active': currentStep === 3 }">
-        <button
-          type="button"
-          class="ef-steps__btn"
-          aria-label="3. In tem QR cả lô"
+        <div
+          class="ef-steps__btn is-static"
           :aria-current="currentStep === 3 ? 'step' : undefined"
-          @click="currentStep = 3"
         >
           <span class="ef-steps__num">3</span>
           <span class="ef-steps__text">
             <strong>In tem QR cả lô</strong>
             <small>1 tem cho mỗi trái</small>
           </span>
-        </button>
+        </div>
       </li>
     </ol>
 
@@ -808,9 +803,18 @@ const downloadFile = (blob: Blob, filename: string) => {
           Tất cả dữ liệu đáp ứng yêu cầu kích hoạt.
         </span>
 
-        <BButton variant="primary" @click="currentStep = 2">
-          Tiếp tục: Bước 2 (Khóa dữ liệu) →
-        </BButton>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <BButton
+            v-if="isAlreadyAnchored"
+            variant="outline-secondary"
+            @click="currentStep = 2"
+          >
+            Xem Bước 2 (Merkle) →
+          </BButton>
+          <BButton variant="primary" @click="currentStep = isAlreadyAnchored ? 3 : 2">
+            {{ isAlreadyAnchored ? 'Chuyển sang Bước 3 (In tem QR) →' : 'Tiếp tục: Bước 2 (Khóa dữ liệu) →' }}
+          </BButton>
+        </div>
       </div>
     </section>
 

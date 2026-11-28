@@ -4,6 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import StageRail from '@/components/common/StageRail.vue'
+import PagerBar from '@/components/common/PagerBar.vue'
+import SortHeader from '@/components/common/SortHeader.vue'
+import { useSortable } from '@/composables/useSortable'
+import { useTablePage } from '@/composables/useTablePage'
 import { useBatchLookupQuery, useCreateBatchMutation } from '@/composables/useBatches'
 import { useBatchFormStore, useBatchListStore, useUserStore } from '@/stores'
 import {
@@ -63,6 +67,11 @@ const lookups = useBatchLookupQuery()
 const createMutation = useCreateBatchMutation()
 
 const rows = computed(() => store.items)
+
+// Sắp xếp 3 trạng thái + phân trang phía client cho trang hiện tại.
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => rows.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const pageRows = pager.rows
 const hasFilters = computed(
   () =>
     Boolean(store.params.batchCode) ||
@@ -307,18 +316,31 @@ onMounted(() => {
           <table class="table">
             <thead>
               <tr>
-                <th scope="col">Lô</th>
-                <th scope="col">Nhà màng</th>
-                <th scope="col" class="ef-col-wide">Xuống giống</th>
+                <SortHeader field="batchCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Lô</SortHeader>
+                <SortHeader field="greenhouseCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Nhà màng</SortHeader>
+                <SortHeader
+                  field="sowDate"
+                  :sort-key="sortKey"
+                  :sort-dir="sortDir"
+                  class="ef-col-wide"
+                  @toggle="toggleSort"
+                >Xuống giống</SortHeader>
                 <th scope="col">Ngày canh tác</th>
                 <th scope="col" class="ef-col-wide" style="min-width: 96px">Tiến trình</th>
-                <th scope="col">Trạng thái</th>
-                <th scope="col" class="text-end ef-col-wide">Công nhân</th>
+                <SortHeader field="status" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Trạng thái</SortHeader>
+                <SortHeader
+                  field="workerCount"
+                  :sort-key="sortKey"
+                  :sort-dir="sortDir"
+                  class="text-end ef-col-wide"
+                  numeric
+                  @toggle="toggleSort"
+                >Công nhân</SortHeader>
               </tr>
             </thead>
             <tbody>
               <tr
-                v-for="row in rows"
+                v-for="row in pageRows"
                 :key="row.id"
                 :class="{ 'ef-row--draft': row.status === 'DRAFT' }"
               >
@@ -376,7 +398,7 @@ onMounted(() => {
         </div>
 
         <div class="d-md-none">
-          <div v-for="row in rows" :key="row.id" class="ef-mcard">
+          <div v-for="row in pageRows" :key="row.id" class="ef-mcard">
             <div class="ef-mcard__head">
               <div class="ef-mcard__id">
                 <RouterLink
@@ -410,29 +432,17 @@ onMounted(() => {
         </div>
       </template>
 
-      <div class="ef-panel__foot">
-        <span>Trang {{ store.pageIndex + 1 }}</span>
-        <div class="d-flex align-items-center gap-2">
-          <BButton
-            size="sm"
-            variant="outline-secondary"
-            aria-label="Trang trước"
-            :disabled="!store.hasPrev || store.loading"
-            @click="store.prev()"
-          >
-            <FontAwesomeIcon icon="chevron-left" aria-hidden="true" />
-          </BButton>
-          <BButton
-            size="sm"
-            variant="outline-secondary"
-            aria-label="Trang sau"
-            :disabled="!store.hasMore || store.loading"
-            @click="store.next()"
-          >
-            <FontAwesomeIcon icon="chevron-right" aria-hidden="true" />
-          </BButton>
-        </div>
-      </div>
+      <PagerBar
+        :page="pager.page.value"
+        :size="pager.size.value"
+        :total="pager.total.value"
+        :has-more="store.hasMore"
+        :loading="store.loading"
+        unit="lô"
+        @update:page="pager.goTo"
+        @update:size="(value: number) => (pager.size.value = value)"
+        @load-more="store.next()"
+      />
     </section>
 
     <BModal v-model="showCreate" title="Tạo lô dưa mới" centered>

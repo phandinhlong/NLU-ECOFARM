@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   BACKEND,
   ENGINEER,
@@ -9,6 +9,19 @@ import {
   loginViaApi,
   watchPage,
 } from './helpers'
+
+/**
+ * Đi tới Bước 3 của wizard kích hoạt bằng nút ở chân panel.
+ * Dải 3 bước chỉ là chỉ báo trạng thái nên không bấm được; lô đã neo thì
+ * nút ở Bước 1 nhảy thẳng Bước 3, lô chưa neo thì đi qua Bước 2.
+ */
+async function gotoActivationStep3(page: Page) {
+  await page.locator('.ef-panel__foot .btn-primary').last().click()
+  if (await page.getByRole('heading', { name: /Bước 2/ }).isVisible().catch(() => false)) {
+    await page.locator('.ef-panel__foot .btn-primary').last().click()
+  }
+  await expect(page.getByRole('heading', { name: /Bước 3/ })).toBeVisible()
+}
 
 test.describe('Neo blockchain — API', () => {
   test.beforeEach(async ({ context }) => {
@@ -180,11 +193,12 @@ test.describe('Kích hoạt lô & In tem — giao diện', () => {
     await expect(page.getByRole('heading', { name: 'Kích hoạt lô & In tem' })).toBeVisible()
     await expect(page.getByText('Mã lô:')).toBeVisible()
     await expect(page.getByText(/Bước 1/).first()).toBeVisible()
-    await expect(page.getByText(/Bước 2/).first()).toBeVisible()
-    // Bước 3 chỉ tồn tại dưới dạng tab của wizard; bấm tab để mở nội dung in tem.
-    const step3 = page.getByRole('button', { name: /3\. In tem QR cả lô/ })
-    await expect(step3).toBeVisible()
-    await step3.click()
+    // Dải 3 bước là chỉ báo trạng thái (không bấm được): chỉ kiểm tra nó hiển thị.
+    const steps = page.locator('.ef-steps__text strong')
+    await expect(steps).toHaveCount(3)
+    await expect(steps.nth(1)).toHaveText('Xác nhận khóa dữ liệu')
+    await expect(steps.nth(2)).toHaveText('In tem QR cả lô')
+    await gotoActivationStep3(page)
     await expect(page.getByRole('heading', { name: /Bước 3/ })).toBeVisible()
 
     expect(watch.serverErrors).toEqual([])
@@ -239,8 +253,8 @@ test.describe('Kích hoạt lô & In tem — giao diện', () => {
     await historyDialog.getByRole('button', { name: /Đóng|Close/ }).first().click()
     await expect(historyDialog).toBeHidden()
 
-    // Nút chi tiết Merkle nằm ở bước 2 của wizard.
-    await page.getByRole('button', { name: /Tiếp tục: Bước 2/ }).click()
+    // Nút chi tiết Merkle nằm ở bước 2 của wizard (lô đã neo: "Xem Bước 2").
+    await page.getByRole('button', { name: /Bước 2/ }).first().click()
     await expect(page.getByText(/Bước 2/).first()).toBeVisible()
     const merkle = page.getByRole('button', { name: /Merkle/ }).first()
     await expect(merkle).toBeVisible()
@@ -257,8 +271,8 @@ test.describe('Kích hoạt lô & In tem — giao diện', () => {
     const watch = watchPage(page)
     await page.goto('/batches/1/activation')
 
-    await page.getByRole('button', { name: /3\. In tem QR cả lô/ }).click()
-    await expect(page.getByRole('heading', { name: /Bước 3/ })).toBeVisible()
+    // Dải bước không còn bấm được: đi bằng nút ở chân từng bước.
+    await gotoActivationStep3(page)
 
     // PDF tem được render vào iframe ẩn rồi gọi print() — không phát sự kiện download.
     const pdfButton = page.getByRole('button', { name: 'In 1 tem QR lô dưa' })

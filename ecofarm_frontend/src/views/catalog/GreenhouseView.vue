@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import PagerBar from '@/components/common/PagerBar.vue'
+import SortHeader from '@/components/common/SortHeader.vue'
+import { useSortable } from '@/composables/useSortable'
+import { useTablePage } from '@/composables/useTablePage'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import { useDeleteGreenhouseMutation, useGreenhouseList, useSaveGreenhouseMutation } from '@/composables/useGreenhouses'
 import {
@@ -14,6 +18,11 @@ import {
 const params = ref<GreenhouseQuery>({})
 
 const { items, hasMore, loading, error, load, loadMore } = useGreenhouseList(params)
+
+// Sắp xếp 3 trạng thái + phân trang phía client.
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => items.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const pageRows = pager.rows
 const { save, isSaving, saveError, resetSaveError } = useSaveGreenhouseMutation()
 const { remove, isDeleting, deleteError, resetDeleteError } = useDeleteGreenhouseMutation()
 
@@ -195,12 +204,12 @@ const formatArea = (value: number | null) =>
         <table class="table">
           <thead>
             <tr>
-              <th scope="col">Mã</th>
-              <th scope="col">Nhà màng</th>
+              <SortHeader field="code" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã</SortHeader>
+              <SortHeader field="name" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Nhà màng</SortHeader>
               <th scope="col">Toạ độ GPS</th>
-              <th scope="col" class="text-end">Diện tích</th>
-              <th scope="col" class="text-end">Số lô</th>
-              <th scope="col">Trạng thái</th>
+              <SortHeader field="areaM2" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Diện tích</SortHeader>
+              <SortHeader field="batchCount" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Số lô</SortHeader>
+              <SortHeader field="status" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Trạng thái</SortHeader>
               <th scope="col" class="text-end">Thao tác</th>
             </tr>
           </thead>
@@ -223,7 +232,7 @@ const formatArea = (value: number | null) =>
                 </div>
               </td>
             </tr>
-            <tr v-for="row in items" :key="row.id">
+            <tr v-for="row in pageRows" :key="row.id">
               <td class="ef-cell-strong">{{ row.code }}</td>
               <td>
                 <div class="fw-semibold">{{ row.name }}</div>
@@ -255,11 +264,17 @@ const formatArea = (value: number | null) =>
         </table>
       </div>
 
-      <div v-if="hasMore" class="ef-panel__foot justify-content-center">
-        <BButton variant="outline-secondary" size="sm" :disabled="loading" @click="loadMore">
-          {{ loading ? 'Đang tải...' : 'Tải thêm' }}
-        </BButton>
-      </div>
+      <PagerBar
+        :page="pager.page.value"
+        :size="pager.size.value"
+        :total="pager.total.value"
+        :has-more="hasMore"
+        :loading="loading"
+        unit="nhà màng"
+        @update:page="pager.goTo"
+        @update:size="(value: number) => (pager.size.value = value)"
+        @load-more="loadMore"
+      />
     </section>
 
     <BModal v-model="showModal" :title="editing ? 'Sửa nhà màng' : 'Thêm nhà màng'" centered>

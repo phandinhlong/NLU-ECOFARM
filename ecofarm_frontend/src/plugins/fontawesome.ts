@@ -51,6 +51,9 @@ import {
   faXmark,
   faFileExport,
   faTruck,
+  faSort,
+  faSortUp,
+  faSortDown,
 } from '@fortawesome/free-solid-svg-icons'
 
 library.add(
@@ -104,4 +107,7 @@ library.add(
   faXmark,
   faFileExport,
   faTruck,
+  faSort,
+  faSortUp,
+  faSortDown,
 )

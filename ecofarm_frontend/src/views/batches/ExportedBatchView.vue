@@ -2,6 +2,10 @@
 import { computed, ref } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import PagerBar from '@/components/common/PagerBar.vue'
+import SortHeader from '@/components/common/SortHeader.vue'
+import { useSortable } from '@/composables/useSortable'
+import { useTablePage } from '@/composables/useTablePage'
 import QrCodeListModal from '@/components/batch/QrCodeListModal.vue'
 import QrExportHistoryModal from '@/components/batch/QrExportHistoryModal.vue'
 import { useExportedBatchesQuery } from '@/composables/useExportedBatches'
@@ -29,6 +33,11 @@ const {
 const rows = computed<ExportedBatch[]>(
   () => data.value?.pages.flatMap((page) => page.content) ?? [],
 )
+// Sắp xếp 3 trạng thái + phân trang phía client.
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => rows.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const pageRows = pager.rows
+
 const hasFilters = computed(() => Boolean(keyword.value.trim()))
 const errorMessage = computed(() => (error.value as Error | null)?.message ?? 'Đã xảy ra lỗi.')
 
@@ -126,16 +135,16 @@ const openHistory = (row: ExportedBatch) => {
           <table class="table">
             <thead>
               <tr>
-                <th scope="col">Mã lô</th>
+                <SortHeader field="batchCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã lô</SortHeader>
                 <th scope="col">Nhà màng / Giống</th>
                 <th scope="col">Tem QR</th>
-                <th scope="col">In lại</th>
-                <th scope="col">Neo blockchain</th>
+                <SortHeader field="reprintTotal" :sort-key="sortKey" :sort-dir="sortDir" numeric @toggle="toggleSort">In lại</SortHeader>
+                <SortHeader field="anchorStatus" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Neo blockchain</SortHeader>
                 <th scope="col" class="text-end">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in rows" :key="row.batchId">
+              <tr v-for="row in pageRows" :key="row.batchId">
                 <td>
                   <RouterLink
                     :to="{ name: 'batch-activation-detail', params: { id: row.batchId } }"
@@ -176,7 +185,7 @@ const openHistory = (row: ExportedBatch) => {
         </div>
 
         <div class="d-md-none">
-          <div v-for="row in rows" :key="row.batchId" class="ef-mcard">
+          <div v-for="row in pageRows" :key="row.batchId" class="ef-mcard">
             <div class="ef-mcard__head">
               <div class="ef-mcard__id">
                 <RouterLink
@@ -212,16 +221,17 @@ const openHistory = (row: ExportedBatch) => {
         </div>
       </template>
 
-      <div v-if="hasNextPage" class="ef-panel__foot">
-        <BButton
-          size="sm"
-          variant="outline-secondary"
-          :disabled="isFetchingNextPage"
-          @click="fetchNextPage()"
-        >
-          {{ isFetchingNextPage ? 'Đang tải...' : 'Tải thêm' }}
-        </BButton>
-      </div>
+      <PagerBar
+        :page="pager.page.value"
+        :size="pager.size.value"
+        :total="pager.total.value"
+        :has-more="hasNextPage"
+        :loading="isFetchingNextPage"
+        unit="lô đã xuất"
+        @update:page="pager.goTo"
+        @update:size="(value: number) => (pager.size.value = value)"
+        @load-more="fetchNextPage()"
+      />
     </section>
 
     <QrCodeListModal

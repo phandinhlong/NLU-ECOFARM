@@ -39,6 +39,7 @@ declare module 'vue' {
     ShipmentFormModal: typeof import('./src/components/shipment/ShipmentFormModal.vue')['default']
     Sidebar: typeof import('./src/components/Layout/Sidebar.vue')['default']
     SoftBadge: typeof import('./src/components/common/SoftBadge.vue')['default']
+    SortHeader: typeof import('./src/components/common/SortHeader.vue')['default']
     StageRail: typeof import('./src/components/common/StageRail.vue')['default']
     StickerPreview: typeof import('./src/components/batch/StickerPreview.vue')['default']
     TaskCompleteModal: typeof import('./src/components/batch/TaskCompleteModal.vue')['default']

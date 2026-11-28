@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import PagerBar from '@/components/common/PagerBar.vue'
+import SortHeader from '@/components/common/SortHeader.vue'
+import { useSortable } from '@/composables/useSortable'
+import { useTablePage } from '@/composables/useTablePage'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import { catalogService } from '@/api/services/catalog.service'
 import { formatDate } from '@/api/types/batch'
@@ -16,6 +20,11 @@ import {
 const params = ref<CertificateQuery>({})
 
 const { items, hasMore, loading, error, load, loadMore } = useCertificateList(params)
+
+// Sắp xếp 3 trạng thái + phân trang phía client.
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => items.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const pageRows = pager.rows
 const { save, isSaving, saveError, resetSaveError } = useSaveCertificateMutation()
 
 const greenhouses = ref<Greenhouse[]>([])
@@ -202,10 +211,10 @@ const resetFilter = () => {
         <table class="table">
           <thead>
             <tr>
-              <th scope="col">Số chứng nhận</th>
-              <th scope="col">Loại</th>
-              <th scope="col">Nhà màng</th>
-              <th scope="col">Hiệu lực</th>
+              <SortHeader field="certificateNumber" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Số chứng nhận</SortHeader>
+              <SortHeader field="certType" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Loại</SortHeader>
+              <SortHeader field="greenhouseCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Nhà màng</SortHeader>
+              <SortHeader field="validTo" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Hiệu lực</SortHeader>
               <th scope="col">Còn lại</th>
               <th scope="col">Tệp</th>
               <th scope="col" class="text-end">Thao tác</th>
@@ -230,7 +239,7 @@ const resetFilter = () => {
                 </div>
               </td>
             </tr>
-            <tr v-for="row in items" :key="row.id">
+            <tr v-for="row in pageRows" :key="row.id">
               <td class="ef-cell-strong">{{ row.certNo }}</td>
               <td>
                 <SoftBadge
@@ -271,11 +280,17 @@ const resetFilter = () => {
         </table>
       </div>
 
-      <div v-if="hasMore" class="ef-panel__foot justify-content-center">
-        <BButton variant="outline-secondary" size="sm" :disabled="loading" @click="loadMore">
-          {{ loading ? 'Đang tải...' : 'Tải thêm' }}
-        </BButton>
-      </div>
+      <PagerBar
+        :page="pager.page.value"
+        :size="pager.size.value"
+        :total="pager.total.value"
+        :has-more="hasMore"
+        :loading="loading"
+        unit="chứng nhận"
+        @update:page="pager.goTo"
+        @update:size="(value: number) => (pager.size.value = value)"
+        @load-more="loadMore"
+      />
     </section>
 
     <BModal v-model="showModal" :title="editing ? 'Sửa chứng nhận' : 'Thêm chứng nhận'" centered>

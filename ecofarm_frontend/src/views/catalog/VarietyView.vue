@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import PagerBar from '@/components/common/PagerBar.vue'
+import SortHeader from '@/components/common/SortHeader.vue'
+import { useSortable } from '@/composables/useSortable'
+import { useTablePage } from '@/composables/useTablePage'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import { useDeleteVarietyMutation, useSaveVarietyMutation, useVarietyList } from '@/composables/useVarieties'
 import type { Variety, VarietyInput, VarietyQuery } from '@/api/types/catalog'
@@ -8,6 +12,11 @@ import type { Variety, VarietyInput, VarietyQuery } from '@/api/types/catalog'
 const params = ref<VarietyQuery>({})
 
 const { items, hasMore, loading, error, load, loadMore } = useVarietyList(params)
+
+// Sắp xếp 3 trạng thái + phân trang phía client.
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => items.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const pageRows = pager.rows
 const { save, isSaving, saveError, resetSaveError } = useSaveVarietyMutation()
 const { remove, isDeleting, deleteError, resetDeleteError } = useDeleteVarietyMutation()
 
@@ -171,12 +180,12 @@ const brixVariant = (value: number | null): 'success' | 'warning' | 'muted' => {
         <table class="table">
           <thead>
             <tr>
-              <th scope="col">Mã</th>
-              <th scope="col">Giống dưa</th>
-              <th scope="col" class="text-end">Thụ phấn → thu hoạch</th>
-              <th scope="col" class="text-end">Brix tối thiểu</th>
-              <th scope="col" class="text-end">Cách ly</th>
-              <th scope="col" class="text-end">Số lô</th>
+              <SortHeader field="code" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã</SortHeader>
+              <SortHeader field="name" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Giống dưa</SortHeader>
+              <SortHeader field="daysPollinationToHarvest" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Thụ phấn → thu hoạch</SortHeader>
+              <SortHeader field="minBrix" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Brix tối thiểu</SortHeader>
+              <SortHeader field="minIsolationDays" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Cách ly</SortHeader>
+              <SortHeader field="batchCount" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Số lô</SortHeader>
               <th scope="col" class="text-end">Thao tác</th>
             </tr>
           </thead>
@@ -199,7 +208,7 @@ const brixVariant = (value: number | null): 'success' | 'warning' | 'muted' => {
                 </div>
               </td>
             </tr>
-            <tr v-for="row in items" :key="row.id">
+            <tr v-for="row in pageRows" :key="row.id">
               <td class="ef-cell-strong">{{ row.code }}</td>
               <td>
                 <div class="fw-semibold">{{ row.name }}</div>
@@ -228,11 +237,17 @@ const brixVariant = (value: number | null): 'success' | 'warning' | 'muted' => {
         </table>
       </div>
 
-      <div v-if="hasMore" class="ef-panel__foot justify-content-center">
-        <BButton variant="outline-secondary" size="sm" :disabled="loading" @click="loadMore">
-          {{ loading ? 'Đang tải...' : 'Tải thêm' }}
-        </BButton>
-      </div>
+      <PagerBar
+        :page="pager.page.value"
+        :size="pager.size.value"
+        :total="pager.total.value"
+        :has-more="hasMore"
+        :loading="loading"
+        unit="giống"
+        @update:page="pager.goTo"
+        @update:size="(value: number) => (pager.size.value = value)"
+        @load-more="loadMore"
+      />
     </section>
 
     <BModal v-model="showModal" :title="editing ? 'Sửa giống dưa' : 'Thêm giống dưa'" centered>
