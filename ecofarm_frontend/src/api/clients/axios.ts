@@ -120,7 +120,14 @@ const applyInterceptors = (instance: AxiosInstance) => {
   return instance
 }
 
-const backendURL = import.meta.env.VITE_BACKEND;
+// Mặc định mọi request đi tương đối (`/api/v1/...`) để Vite dev server (proxy /api)
+// và nginx ở production đều phục vụ cùng origin — không cần CORS, cookie session
+// không bị SameSite chặn. Chỉ khi thật sự phục vụ frontend tách host khỏi backend
+// (không có proxy) mới đặt VITE_API_ABSOLUTE=1 và VITE_BACKEND=https://...; khi đó
+// backend phải khai báo origin trong `cors.allowed.origins`.
+const backendURL = (
+  import.meta.env.VITE_API_ABSOLUTE === '1' ? (import.meta.env.VITE_BACKEND ?? '') : ''
+).replace(/\/+$/, '');
 
 export const createClient = () =>
   applyInterceptors(
