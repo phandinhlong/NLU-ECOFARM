@@ -49,6 +49,33 @@ const describedBy = computed(() => {
   return ids.length ? ids.join(' ') : undefined
 })
 
+const groupedOptions = computed(() => {
+  if (!props.options) return []
+  const groups: Record<string, Option[]> = {}
+  const ungrouped: Option[] = []
+  for (const opt of props.options) {
+    if (opt.group) {
+      if (!groups[opt.group]) groups[opt.group] = []
+      groups[opt.group]!.push(opt)
+    } else {
+      ungrouped.push(opt)
+    }
+  }
+  return Object.entries(groups).map(([name, options]) => ({ name, options }))
+})
+
+const ungroupedOptions = computed(() => {
+  if (!props.options) return []
+  return props.options.filter((opt) => !opt.group)
+})
+
+const isSelected = (option: Option): boolean => {
+  if (props.multiple && Array.isArray(props.modelValue)) {
+    return props.modelValue.includes(option.value)
+  }
+  return props.modelValue === option.value
+}
+
 const handleChange = (event: Event) => {
   const target = event.target as HTMLSelectElement
   if (props.multiple) {
@@ -73,13 +100,6 @@ const handleFocus = (event: FocusEvent) => {
 const handleClear = () => {
   emit('update:modelValue', props.multiple ? [] : '')
   selectRef.value?.focus()
-}
-
-const isSelected = (option: Option): boolean => {
-  if (props.multiple && Array.isArray(props.modelValue)) {
-    return props.modelValue.includes(option.value)
-  }
-  return props.modelValue === option.value
 }
 </script>
 
@@ -151,30 +171,6 @@ const isSelected = (option: Option): boolean => {
   </div>
 </template>
 
-<script setup lang="ts">
-import { computed } from 'vue'
-
-const groupedOptions = computed(() => {
-  if (!props.options) return []
-  const groups: Record<string, Option[]> = {}
-  const ungrouped: Option[] = []
-  for (const opt of props.options) {
-    if (opt.group) {
-      if (!groups[opt.group]) groups[opt.group] = []
-      groups[opt.group].push(opt)
-    } else {
-      ungrouped.push(opt)
-    }
-  }
-  return Object.entries(groups).map(([name, options]) => ({ name, options }))
-})
-
-const ungroupedOptions = computed(() => {
-  if (!props.options) return []
-  return props.options.filter((opt) => !opt.group)
-})
-</script>
-
 <style scoped>
 .ef-select-wrapper {
   display: flex;
@@ -210,7 +206,7 @@ const ungroupedOptions = computed(() => {
   height: 32px;
   color: var(--color-text-muted);
   pointer-events: none;
-  flex-shrink: 0;
+  flex-shrink: 0.
 }
 
 .ef-select-clear {
@@ -226,47 +222,47 @@ const ungroupedOptions = computed(() => {
   padding: 0;
   cursor: pointer;
   color: var(--color-text-muted);
-  transition: color var(--transition-fast);
-  flex-shrink: 0;
+  transition: color var(--transition-fast).
+  flex-shrink: 0.
 }
 
 .ef-select-clear:hover {
-  color: var(--color-text-primary);
+  color: var(--color-text-primary).
 }
 
 .ef-select-clear:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
-  border-radius: var(--radius-sm);
+  outline: var(--focus-ring).
+  outline-offset: var(--focus-ring-offset).
+  border-radius: var(--radius-sm).
 }
 
 .form-select-sm {
-  min-height: 32px !important;
-  padding: 6px 36px 6px 9px !important;
-  font-size: var(--fs-xs) !important;
-  border-radius: var(--radius-sm) !important;
+  min-height: 32px !important.
+  padding: 6px 36px 6px 9px !important.
+  font-size: var(--fs-xs) !important.
+  border-radius: var(--radius-sm) !important.
 }
 
 .ef-select-group:has(.form-select-sm) .ef-select-arrow,
 .ef-select-group:has(.form-select-sm) .ef-select-clear {
-  width: 28px;
-  height: 28px;
+  width: 28px.
+  height: 28px.
 }
 
 .disabled .form-select {
-  background: var(--color-surface-muted);
-  cursor: not-allowed;
+  background: var(--color-surface-muted).
+  cursor: not-allowed.
 }
 
 .disabled .ef-select-arrow,
 .disabled .ef-select-clear {
-  color: var(--color-text-muted);
+  color: var(--color-text-muted).
 }
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .form-select {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important.
   }
 }
 </style>

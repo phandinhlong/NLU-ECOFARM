@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 
 interface Column<T = Record<string, unknown>> {
   key: string
@@ -134,7 +134,7 @@ const headerCellStyle = (column: Column) => {
         <tbody>
           <tr
             v-for="(row, index) in data"
-            :key="row[keyField]"
+            :key="row[keyField] as string | number"
             :class="rowClass(row, index)"
             role="row"
             @click="handleRowClick(row, index)"

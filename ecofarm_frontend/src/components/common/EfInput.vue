@@ -26,7 +26,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: string): void
+  (e: 'update:modelValue', value: string | number): void
   (e: 'blur', event: FocusEvent): void
   (e: 'focus', event: FocusEvent): void
   (e: 'input', event: InputEvent): void
@@ -102,7 +102,7 @@ const handleClear = () => {
         :aria-required="required"
         :class="[
           'form-control',
-          { 'form-control-sm': size === 'sm', 'is-invalid': hasError, 'is-valid': !hasError && localValue.value !== '' },
+          { 'form-control-sm': size === 'sm', 'is-invalid': hasError, 'is-valid': !hasError && localValue !== '' },
         ]"
         @input="handleInput"
         @blur="handleBlur"
@@ -127,8 +127,8 @@ const handleClear = () => {
     </div>
     <p v-if="error" :id="`${inputId}-error`" class="ef-error" role="alert">{{ error }}</p>
     <p v-else-if="hint" :id="`${inputId}-hint`" class="ef-help">{{ hint }}</p>
-    <div v-if="maxLength" class="ef-input-counter" :class="{ 'near-limit': localValue.length / maxLength > 0.8, 'at-limit': localValue.length >= maxLength }">
-      {{ localValue.length }}/{{ maxLength }}
+    <div v-if="maxLength" class="ef-input-counter" :class="{ 'near-limit': String(localValue).length / maxLength > 0.8, 'at-limit': String(localValue).length >= maxLength }">
+      {{ String(localValue).length }}/{{ maxLength }}
     </div>
   </div>
 </template>

@@ -33,6 +33,9 @@ const pageNumbers = computed<number[]>(() => {
   return Array.from({ length: 5 }, (_, index) => from + index)
 })
 
+const firstPageNumber = computed(() => pageNumbers.value[0] ?? 0)
+const lastPageNumber = computed(() => pageNumbers.value[pageNumbers.value.length - 1] ?? 0)
+
 const goTo = (value: number) => {
   if (props.loading) return
   emit('update:page', Math.min(Math.max(value, 0), pageCount.value - 1))
@@ -130,7 +133,7 @@ const handleJumper = (event: Event) => {
 
         <template v-for="item in pageNumbers" :key="item">
           <button
-            v-if="item === 0 && pageNumbers[0] > 0"
+            v-if="item === 0 && firstPageNumber > 0"
             type="button"
             class="ef-page-btn ef-page-btn--ellipsis"
             disabled
@@ -153,7 +156,7 @@ const handleJumper = (event: Event) => {
           </button>
 
           <button
-            v-if="item === pageNumbers.length - 1 && pageNumbers[pageNumbers.length - 1] < pageCount - 1"
+            v-if="item === pageNumbers.length - 1 && lastPageNumber < pageCount - 1"
             type="button"
             class="ef-page-btn ef-page-btn--ellipsis"
             disabled
