@@ -107,7 +107,7 @@ onMounted(() => {
 
     <template v-else-if="batch">
       <div class="row g-4">
-        <div class="d-none d-lg-block col-lg-4">
+        <div class="d-none d-lg-block col-lg-3">
           <section class="ef-panel mb-4">
             <div class="ef-panel__body">
               <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -141,7 +141,7 @@ onMounted(() => {
           </section>
         </div>
 
-        <div class="col-12 col-lg-8">
+        <div class="col-12 col-lg-9">
           <section class="ef-panel mb-4 d-lg-none">
             <div class="ef-panel__body py-3">
               <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

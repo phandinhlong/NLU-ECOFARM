@@ -226,6 +226,7 @@ onMounted(() => store.reset())
 
 .ef-queue__item.is-active {
   background: var(--brand-050);
+  box-shadow: inset 3px 0 0 var(--brand-600);
 }
 
 .ef-queue__top {

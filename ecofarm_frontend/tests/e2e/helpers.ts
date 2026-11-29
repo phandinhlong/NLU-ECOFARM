@@ -14,10 +14,17 @@ export const QC: Account = { email: 'qc@ecofarm.com', password: 'Qc@12345' }
 export const PACKER: Account = { email: 'packer@ecofarm.com', password: 'Packer@123' }
 export const CONSUMER: Account = { email: 'user@ecofarm.com', password: 'Ecofarm@123' }
 
-/** ID người dùng trong seed (dùng khi cần gán công nhân cho lô). */
-export const FARMER_ID = 3
-export const ENGINEER_ID = 4
-export const ADMIN_ID = 2
+/** Tra id người dùng theo email, để test không phụ thuộc id cứng trong seed. */
+export async function userIdByEmail(client: ApiClient, email: string): Promise<number> {
+  const res = await client.request.get(`${BACKEND}/api/v1/batches/workers`, {
+    params: { lastIndex: 0 },
+  })
+  expect(res.status(), `GET /batches/workers (${email})`).toBe(200)
+  const body = (await res.json()) as { data?: { content?: Array<{ id: number; email: string }> } }
+  const found = body.data?.content?.find((u) => u.email?.toLowerCase() === email.toLowerCase())
+  if (!found) throw new Error(`Không tìm thấy người dùng ${email}`)
+  return found.id
+}
 
 /** Nhận diện cả browser context lẫn APIRequestContext fixture. */
 export type ApiClient = { request: APIRequestContext }

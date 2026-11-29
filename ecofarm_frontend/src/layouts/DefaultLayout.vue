@@ -4,6 +4,9 @@ import TopHeader from '@/components/layout/TopHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import BreadcrumbsBar from '@/components/layout/BreadcrumbsBar.vue'
 import MainContent from '@/components/layout/MainContent.vue'
+import ToastContainer from '@/components/common/ToastContainer.vue'
+import { ModalRenderer } from '@/composables/useModal'
+import { toast } from '@/composables/useToast'
 
 const sidebarOpen = ref(false)
 
@@ -13,6 +16,10 @@ const toggleSidebar = () => {
 
 const closeSidebar = () => {
   sidebarOpen.value = false
+}
+
+const handleToastRemove = (id: string) => {
+  toast.dismiss(id)
 }
 </script>
 
@@ -43,6 +50,12 @@ const closeSidebar = () => {
         <RouterView />
       </MainContent>
     </div>
+
+    <!-- Toast Container (Global) -->
+    <ToastContainer :toasts="toast.toasts.value" @remove="handleToastRemove" />
+
+    <!-- Modal Renderer (Global) -->
+    <ModalRenderer />
   </div>
 </template>
 

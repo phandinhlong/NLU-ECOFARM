@@ -1,25 +1,42 @@
 <script setup lang="ts">
-withDefaults(
+import { computed } from 'vue'
+import EfBadge from './EfBadge.vue'
+
+const props = withDefaults(
   defineProps<{
     label: string
-    variant?: 'success' | 'warning' | 'danger' | 'info' | 'muted' | 'brand'
+    variant?: 'success' | 'warning' | 'danger' | 'info' | 'muted' | 'brand' | 'teal' | 'purple' | 'neutral'
     dot?: boolean
+    size?: 'sm' | 'default'
   }>(),
-  { variant: 'muted', dot: true },
+  { variant: 'muted', dot: true, size: 'default' },
 )
 
-const variantClass: Record<string, string> = {
-  success: 'ef-chip--success',
-  warning: 'ef-chip--warning',
-  danger: 'ef-chip--danger',
-  info: 'ef-chip--info',
-  brand: 'ef-chip--brand',
-  muted: 'ef-chip--muted',
-}
+const mappedVariant = computed(() => {
+  switch (props.variant) {
+    case 'success':
+      return 'low'
+    case 'warning':
+      return 'med'
+    case 'danger':
+      return 'high'
+    case 'info':
+      return 'info'
+    case 'brand':
+      return 'teal'
+    case 'muted':
+      return 'neutral'
+    default:
+      return props.variant
+  }
+})
 </script>
 
 <template>
-  <span class="ef-chip" :class="[variantClass[variant], { 'ef-chip--plain': !dot }]">
-    {{ label }}
-  </span>
+  <EfBadge
+    :label="label"
+    :variant="mappedVariant"
+    :dot="dot"
+    :size="size"
+  />
 </template>

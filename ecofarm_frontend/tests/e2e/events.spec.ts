@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import {
   ENGINEER,
   FARMER,
-  FARMER_ID,
+  userIdByEmail,
   apiAssignWorkers,
   apiCreateBatch,
   apiCreateEvent,
@@ -47,7 +47,7 @@ test.describe('Duyệt nhật ký', () => {
       varietyId: variety.id,
       sowDate: '2026-09-05',
     })
-    await apiAssignWorkers({ request }, batch.id, [FARMER_ID])
+    await apiAssignWorkers({ request }, batch.id, [await userIdByEmail({ request }, FARMER.email)])
     await loginViaApi({ request }, FARMER)
     await apiCreateEvent({ request }, batch.id, 'NOTE', {
       text: 'Sự kiện chờ duyệt Playwright',

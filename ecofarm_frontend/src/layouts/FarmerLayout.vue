@@ -52,7 +52,7 @@ const detailTarget = computed(() =>
           </span>
           <BButton
             size="sm"
-            variant="outline-secondary"
+            variant="danger"
             :disabled="isLoggingOut"
             title="Đăng xuất"
             aria-label="Đăng xuất"

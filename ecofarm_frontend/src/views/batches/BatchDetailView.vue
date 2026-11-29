@@ -278,7 +278,7 @@ const confirmDelete = () => {
       </section>
 
       <div class="row g-4 mb-4">
-        <div class="col-12 col-lg-8">
+        <div class="col-12">
           <section class="ef-panel h-100">
             <div class="ef-panel__head">
               <div>
@@ -313,7 +313,7 @@ const confirmDelete = () => {
           </section>
         </div>
 
-        <div class="col-12 col-lg-4">
+        <div class="col-12">
           <section class="ef-panel mb-4">
             <div class="ef-panel__head">
               <h2 class="ef-panel__title">Công nhân phụ trách</h2>

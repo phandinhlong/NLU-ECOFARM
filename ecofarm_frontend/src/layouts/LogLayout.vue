@@ -47,7 +47,7 @@ const detailTarget = computed(() =>
             <span class="ef-user-name">{{ displayName }}</span>
             <span class="ef-user-role">{{ isFarmer ? 'Công nhân' : 'Kỹ sư' }}</span>
           </span>
-          <BButton size="sm" variant="outline-secondary" :disabled="isLoggingOut" @click="logout()">
+          <BButton size="sm" variant="danger" :disabled="isLoggingOut" @click="logout()">
             Đăng xuất
           </BButton>
         </div>
@@ -95,7 +95,7 @@ const detailTarget = computed(() =>
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 760px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 10px 16px;
 }
@@ -103,7 +103,7 @@ const detailTarget = computed(() =>
 .ef-log__main {
   flex: 1 1 auto;
   width: 100%;
-  max-width: 760px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 20px 16px 96px;
 }
@@ -146,7 +146,7 @@ const detailTarget = computed(() =>
 @media (min-width: 992px) {
   .ef-log__nav {
     position: static;
-    max-width: 760px;
+    max-width: 1100px;
     margin: 0 auto 24px;
     border: 1px solid var(--line);
     border-radius: var(--r-md);

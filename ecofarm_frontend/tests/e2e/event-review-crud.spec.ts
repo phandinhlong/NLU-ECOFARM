@@ -4,7 +4,7 @@ import {
   ADMIN,
   ENGINEER,
   FARMER,
-  FARMER_ID,
+  userIdByEmail,
   apiAssignWorkers,
   apiCreateBatch,
   apiCreateEvent,
@@ -27,7 +27,7 @@ async function seedEvent(context: BrowserContext, request: APIRequestContext) {
     varietyId: variety.id,
     sowDate: '2026-09-04',
   })
-  await apiAssignWorkers(context, batch.id, [FARMER_ID])
+  await apiAssignWorkers(context, batch.id, [await userIdByEmail(context, FARMER.email)])
 
   await loginViaApi({ request }, FARMER)
   const event = await apiCreateEvent({ request }, batch.id, 'NOTE', { text: 'Sự kiện Playwright' })

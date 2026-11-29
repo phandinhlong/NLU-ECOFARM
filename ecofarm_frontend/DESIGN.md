@@ -26,10 +26,10 @@
 | `--ink-400` | `#66786b` | Chú thích mờ |
 | `--ink-300` | `#8b9a90` | Đường dẫn ít dùng |
 | `--ink-pencil` | `#62746a` | Bản ghi còn nháp |
-| `--ground` | `#f4f7f0` | Nền ứng dụng |
+| `--ground` | `#ffffff` | Nền ứng dụng |
 | `--surface` | `#ffffff` | Panel, thẻ |
 | `--surface-2` | `#eef4ea` | Đầu bảng, khối phụ |
-| `--surface-3` | `#e2eddc` | Sidebar |
+| `--surface-3` | `#f3f8f1` | Khối phụ / nền nút disabled |
 | `--line` | `#b9ccae` | Đường kẻ mảnh |
 | `--line-strong` | `#8fa883` | Viền input, đường kẻ mạnh |
 
@@ -89,7 +89,7 @@ Bán kính: tất cả `0`. Bóng: chỉ `--shadow-pop` cho lớp phủ.
 **Chip trạng thái (`.ef-chip`)** — hộp chữ nhật, viền `--plate-rule`, nền trong suốt,
 dấu vuông 6px màu `currentColor` + chữ tiếng Việt.
 
-**Sidebar (`.ef-sidebar`)** — nền `--surface-3`, viền phải `--line-strong`. Mục đang xem
+**Sidebar (`.ef-sidebar`)** — nền `#ffffff` (`--rail-bg`), viền phải `--line-rail`. Mục đang xem
 là vạch xanh `inset 3px 0 0 var(--brand-600)`.
 
 **Bảng (`.table`)** — đầu bảng `--surface-2`, chữ IN HOA 12px. Ô `padding: 11px 16px`;

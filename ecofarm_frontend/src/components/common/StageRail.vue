@@ -103,4 +103,34 @@ const ariaLabel = computed(
 .ef-rail-wrap--labels {
   width: 100%;
 }
+
+/* Ensure labels are 12px as per DESIGN.md §5.14 */
+.ef-rail-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-xs); /* 12px */
+  color: var(--ink-400);
+  letter-spacing: 0.01em;
+}
+
+/* Accent bar on active label */
+.ef-rail-labels span[data-state='current'] {
+  color: var(--brand-700);
+  font-weight: 600;
+  position: relative;
+}
+
+.ef-rail-labels span[data-state='current']::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 48px;
+  height: 2px;
+  background: var(--color-primary-teal);
+  border-radius: 1px;
+}
 </style>
