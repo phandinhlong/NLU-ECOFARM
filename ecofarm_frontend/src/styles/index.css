@@ -19,13 +19,13 @@
 
   --ground: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f5f9f3;
+  --surface-2: #eef4ea;
   --surface-3: #f3f8f1;
 
-  --line: #dfe6dc;
-  --line-strong: #b6c4ae;
+  --line: #b9ccae;
+  --line-strong: #8fa883;
 
-  /* Viền trạng thái & bề mặt dẫn xuất — mọi mã màu rời đều phải có token ở đây. */
+  /* State lines & derived surfaces — every discrete colour must have a token here. */
   --line-info: #d3e0ec;
   --line-ok: #c7e7dd;
   --line-warn: #efdcc0;
@@ -34,18 +34,9 @@
   --surface-hover: #f7faf7;
   --surface-shimmer: #f7f9f6;
 
-  --accent: var(--brand-600);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
-
-  /* Thanh bên & nút phụ: tách khỏi nền trắng bằng sắc độ, không bằng màu chữ nhạt. */
-  --rail-bg: #f1f5f0;
-  --line-rail: #e2e8e0;
-  --quiet-border: #cbd5e1;
-  --quiet-ink: #334155;
-
   /* ---- Action ink --------------------------------------------------------
-     Hành động chính là mực khắc đen, không phải một màu thương hiệu.
-     Màu chỉ xuất hiện khi nó mang nghĩa (xem khối "Plate" bên dưới). */
+     Primary action is carved ink, not a brand colour.
+     Colour only appears when it carries meaning (see "Plate" block below). */
   --brand-800: #0f3d26;
   --brand-700: #12522f;
   --brand-600: #14653c;
@@ -54,18 +45,14 @@
   --brand-100: #cfe6d8;
   --brand-050: #e8f4ec;
 
+  /* ---- Plate colours (four inks) ----------------------------------------- */
   --plate-vermilion: #c0362a;
   --plate-chrome: #a86e14;
   --plate-emerald: #22805a;
   --plate-ultramarine: #2a6aa8;
   --plate-rule: #aec1a5;
 
-  /* ---- Melon accent (secondary, never decorative) ------------------------ */
-  --amber-700: #8a5a10;
-  --amber-600: #a86e14;
-  --amber-050: #fdf4e3;
-
-  /* ---- State ------------------------------------------------------------- */
+  /* ---- State semantic tokens (600/700/050) ------------------------------- */
   --ok-700: #1a6b47;
   --ok-600: #22805a;
   --ok-050: #e7f6ee;
@@ -79,19 +66,41 @@
   --info-600: #2a6aa8;
   --info-050: #eaf2fb;
 
+  /* ---- Extended palette (BioFrame-adapted) ------------------------------- */
+  --navy-900: #0b1d2a;
+  --navy-700: #143346;
+  --navy-500: #1e4d63;
+  --navy-300: #3d7a9e;
+  --navy-100: #cfe3f2;
+  --navy-050: #e8f4fb;
+
+  --teal-700: #0d5c4e;
+  --teal-600: #0f7a6b;
+  --teal-500: #14a38c;
+  --teal-300: #5cd0be;
+  --teal-100: #bcf0e7;
+  --teal-050: #e6faf7;
+
+  --accent-cyan-600: #009fb7;
+  --accent-cyan-500: #00bcd4;
+  --accent-cyan-300: #67e8f9;
+  --accent-cyan-100: #cff7fc;
+  --accent-cyan-050: #e8fcfe;
+
   /* ---- Type -------------------------------------------------------------- */
   --font-sans: "Roboto", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
   --font-mono: "Roboto Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo,
     Consolas, "Liberation Mono", monospace;
 
-  --fs-2xs: 0.6875rem; /* 11 */
-  --fs-xs: 0.75rem; /* 12 */
-  --fs-sm: 0.875rem; /* 14 */
-  --fs-base: 0.9375rem; /* 15 */
-  --fs-md: 1rem; /* 16 */
-  --fs-lg: 1.125rem; /* 18 */
-  --fs-xl: 1.375rem; /* 22 */
-  --fs-2xl: 1.75rem; /* 28 */
+  /* 14px base → rem values (1rem = 14px) */
+  --fs-2xs: 0.857rem;  /* 12px */
+  --fs-xs: 0.857rem;   /* 12px */
+  --fs-sm: 0.929rem;   /* 13px */
+  --fs-base: 1rem;     /* 14px */
+  --fs-md: 1.143rem;   /* 16px */
+  --fs-lg: 1.286rem;   /* 18px */
+  --fs-xl: 1.571rem;   /* 22px */
+  --fs-2xl: 2rem;      /* 28px */
 
   /* ---- Space & shape ----------------------------------------------------- */
   --sp-1: 4px;
@@ -103,17 +112,56 @@
   --sp-8: 32px;
   --sp-10: 40px;
 
-  /* Bề mặt vuông với đường kẻ; bo góc chỉ ở mức vừa đủ để mềm mắt. */
-  --r-xs: 4px;
-  --r-sm: 6px;
-  --r-md: 6px;
-  --r-lg: 8px;
-  --r-xl: 8px;
+  /* Zero radius per principle #4 — rounding only where optics demand it. */
+  --r-xs: 0;
+  --r-sm: 0;
+  --r-md: 0;
+  --r-lg: 0;
+  --r-xl: 0;
 
+  /* Shadows: only for overlays (popover, modal, drawer). */
   --shadow-pop: 0 1px 0 0 rgb(25 23 19 / 0.2),
     0 16px 36px -22px rgb(25 23 19 / 0.5);
+  --shadow-card: none;
 
+  /* ---- Layout dimensions ------------------------------------------------- */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 64px;
+  --topbar-h: 60px;
+  --page-max-w: 1240px;
+  --content-padding: var(--sp-5) var(--sp-4) var(--sp-10);
+  --content-padding-lg: var(--sp-6) var(--sp-8) var(--sp-10);
+
+  /* ---- Z-index scale ----------------------------------------------------- */
+  --z-dropdown: 1000;
+  --z-sticky: 1020;
+  --z-drawer-backdrop: 1040;
+  --z-drawer: 1045;
+  --z-modal-backdrop: 1050;
+  --z-modal: 1055;
+  --z-popover: 1060;
+  --z-toast: 1070;
+  --z-tooltip: 1080;
+
+  /* ---- Transitions ------------------------------------------------------- */
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 300ms;
+
+  /* ---- Focus ring -------------------------------------------------------- */
+  --focus-ring: 2px solid var(--brand-500);
+  --focus-ring-offset: 2px;
+
+  /* ---- Accent alias (used by page head border) --------------------------- */
+  --accent: var(--brand-600);
+
+  /* ---- Sidebar / rail ---------------------------------------------------- */
+  --rail-bg: #ffffff;
+  --line-rail: #e2e8e0;
+  --quiet-border: #cbd5e1;
+  --quiet-ink: #334155;
 
   /* ---- Bootstrap bridge -------------------------------------------------- */
   --bs-primary: #14653c;
@@ -123,16 +171,16 @@
   --bs-border-color: var(--line);
   --bs-link-color: #1f4f82;
   --bs-link-hover-color: #14395e;
-  --bs-border-radius: 6px;
-  --bs-border-radius-sm: 4px;
-  --bs-border-radius-lg: 8px;
+  --bs-border-radius: 0;
+  --bs-border-radius-sm: 0;
+  --bs-border-radius-lg: 0;
   --bs-font-sans-serif: var(--font-sans);
   --bs-body-font-family: var(--font-sans);
-  --bs-body-font-size: 0.9375rem;
+  --bs-body-font-size: 1rem; /* 14px */
   --bs-secondary-color: #4d5e53;
   --bs-tertiary-color: #66786b;
 
-  /* legacy aliases kept so older markup keeps resolving */
+  /* ---- Legacy aliases (kept so older markup keeps resolving) ------------- */
   --ef-primary: #14653c;
   --ef-primary-700: #12522f;
   --ef-primary-800: #0f3d26;
@@ -163,7 +211,7 @@
   --text-main: #14211a;
   --text-muted: #4d5e53;
   --text-light: #66786b;
-  --border-light: #d3dfcc;
+  --border-light: #b9ccae;
   --border-focus: #14653c;
 }
 
@@ -178,7 +226,9 @@
 }
 
 html {
+  font-size: 14px;
   -webkit-text-size-adjust: 100%;
+  background-color: var(--ground);
 }
 
 body {
@@ -271,8 +321,8 @@ a:hover {
 .form-control:focus-visible,
 .form-select:focus-visible,
 .page-link:focus-visible {
-  outline: 2px solid var(--brand-500);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
   box-shadow: none;
 }
 
@@ -309,24 +359,24 @@ hr {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--sp-5) var(--sp-4) var(--sp-10);
+  padding: var(--content-padding);
 }
 
 .ef-page {
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--page-max-w);
   margin: 0 auto;
 }
 
 @media (min-width: 992px) {
   .ef-content {
-    padding: var(--sp-6) var(--sp-8) var(--sp-10);
+    padding: var(--content-padding-lg);
   }
 }
 
-/* Lưới Bootstrap: hàng .row mang gutter âm (−12px mỗi bên) nên khi đặt trực
-   tiếp trong .ef-page, nội dung bị bò ra ngoài cột 12px và mép trái lệch với
-   tiêu đề trang. Bỏ gutter âm, giữ khoảng cách bằng gap (g-2/g-3/g-4). */
+/* Bootstrap grid: .row carries negative gutter (−12px each side) so when placed
+   directly in .ef-page, content would bleed 12px outside column and left edge
+   would misalign with page title. Remove negative gutter, keep spacing via gap (g-2/g-3/g-4). */
 .ef-page .row {
   --bs-gutter-x: 0;
   --bs-gutter-y: 0;
@@ -413,7 +463,7 @@ hr {
 .ef-panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  border-radius: 0;
   box-shadow: var(--shadow-card);
 }
 
@@ -436,8 +486,8 @@ hr {
   padding-bottom: 0;
 }
 
-/* Nhóm bộ lọc trong header panel là flex item: thiếu min-width:0 thì nó không
-   co lại và tràn ra ngoài padding của panel ở màn hình hẹp. */
+/* Filter group in panel header is a flex item: missing min-width:0 would keep
+   it from shrinking and overflow panel padding on narrow screens. */
 .ef-panel__head > * {
   min-width: 0;
   max-width: 100%;
@@ -516,7 +566,7 @@ hr {
 }
 
 .ef-toolbar__field--grow {
-  /* Ô tìm kiếm không được kéo dài vô tận trên màn hình rộng. */
+  /* Search field must not stretch endlessly on wide screens. */
   flex: 0 1 380px;
   max-width: 380px;
 }
@@ -555,15 +605,15 @@ hr {
 
 .ef-kpi-row {
   display: grid;
-  /* auto-fit: hàng KPI 3, 4 hay 5 ô đều chia đều và không còn ô trống
-     (ô trống sẽ hở màu đường kẻ), nên không cần selector nth-child nào. */
+  /* auto-fit: KPI row with 3, 4 or 5 cells all share space evenly and no
+     empty cell (which would show divider colour), so no nth-child selector needed. */
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 1px;
   background: var(--line);
   border: 1px solid var(--line);
-  /* Điểm nhấn: một vạch xanh ở đầu dải số liệu, không tô nền. */
+  /* Accent: single green bar at top of data strip, no fill. */
   border-top: 3px solid var(--brand-600);
-  border-radius: var(--r-lg);
+  border-radius: 0;
   overflow: hidden;
   margin-bottom: var(--sp-5);
 }
@@ -602,7 +652,7 @@ hr {
 .ef-kpi__value small {
   font-size: var(--fs-sm);
   font-weight: 500;
-  color: var(--ink-400);
+  color: var(--brand-700);
   letter-spacing: 0;
 }
 
@@ -671,7 +721,7 @@ hr {
   display: flex;
   justify-content: space-between;
   gap: var(--sp-2);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   color: var(--ink-400);
   letter-spacing: 0.01em;
 }
@@ -689,9 +739,9 @@ hr {
    Chips (status badges)
    ========================================================================== */
 
-/* Trạng thái là một DẤU IN, không phải một viên kẹo màu:
-   hộp chữ nhật, viền kẻ mảnh trung tính, mực màu chỉ để mang nghĩa.
-   Chữ luôn nói rõ trạng thái, nên màu không bao giờ là tín hiệu duy nhất. */
+/* Status is a STAMP, not a coloured pill:
+   rectangular box, neutral hairline border, coloured ink only to carry meaning.
+   Text always states status, so colour is never the sole signal. */
 .ef-chip {
   display: inline-flex;
   align-items: center;
@@ -745,28 +795,26 @@ hr {
   color: var(--ink-500);
 }
 
-/* Bản ghi còn nháp: mực "chì" — nhìn là biết dòng nào còn sửa được. */
+/* Draft records: "pencil" ink — visible but clearly editable. */
 .ef-row--draft td,
 .ef-row--draft .ef-chip {
   color: var(--ink-pencil);
 }
 
-/* Mã lô là định danh do máy sinh: in nhỏ hơn một bậc, đủ chỗ cho cột bên cạnh. */
+/* Batch code is machine-generated identifier: set one step smaller, leaves room for adjacent column. */
 .ef-code {
   font-size: 0.8125rem;
 }
 
-/* Tên giống là thông tin phụ: được phép xuống dòng, nhưng không được đẩy
-   mã lô hay mã nhà màng xuống dòng theo. */
+/* Variety name is secondary info: allowed to wrap, but must not push batch code or greenhouse code to next line. */
 .ef-variety {
   max-width: 13ch;
   overflow-wrap: anywhere;
-  /* Ô cha đang .ef-nowrap; tên giống phải được xuống dòng thay vì tràn
-     sang cột bên cạnh. */
+  /* Parent is .ef-nowrap; variety name must wrap instead of overflowing into next column. */
   white-space: normal;
 }
 
-/* Con số canh tác: số lớn, chữ số đều cột như bảng in. */
+/* Cultivation numbers: large, tabular figures like a printed table. */
 .ef-daycount {
   font-size: var(--fs-lg);
   font-weight: 600;
@@ -775,10 +823,10 @@ hr {
 }
 
 /* =============================================================================
-   Lexicon primitives — chữ dẫn đầu trang & khung viền ở lề vai
+   Lexicon primitives — guidewords & shoulder plate
    ========================================================================== */
 
-/* Chữ dẫn: mục đầu và mục cuối đang nhìn thấy, in ngay trên đường kẻ đầu cột. */
+/* Guidewords: first and last entry currently visible, printed right on column header rule. */
 .ef-guidewords {
   display: flex;
   align-items: baseline;
@@ -808,7 +856,7 @@ hr {
   transform: translateY(-3px);
 }
 
-/* Vùng làm việc: bảng ở giữa, lề vai ở ngoài cùng bên phải. */
+/* Workfield: table in middle, shoulder at far right. */
 .ef-workfield {
   display: flex;
   align-items: flex-start;
@@ -819,10 +867,10 @@ hr {
   min-width: 0;
 }
 
-/* Trên tablet (768–1279) và laptop hẹp, ba cột ít giá trị nhất ẩn đi để bảng
-   vẫn quét được thay vì phải cuộn ngang. Dữ liệu vẫn còn ở màn chi tiết lô
-   và ở dạng thẻ trên điện thoại. Đo được: bảng bảy cột cần 950px, bảng bốn
-   cột chỉ cần 646px — vừa với vùng nội dung 710px ở 1024px. */
+/* On tablet (768–1279) and narrow laptop, three least-valuable columns hide so
+   table stays scannable instead of horizontal scroll. Data still lives in batch detail
+   and as cards on phone. Measured: seven-col table needs 950px, four-col only 646px —
+   fits 710px content area at 1024px. */
 .ef-col-wide {
   display: none;
 }
@@ -833,9 +881,9 @@ hr {
   }
 }
 
-/* Lề vai chỉ hiện khi thật sự đủ chỗ cho cả nó lẫn bảy cột bảng.
-   Đo được: bảng cần tối thiểu 950px, nên 1440px là ngưỡng vừa đúng.
-   Dưới ngưỡng đó lề vai ẩn hẳn thay vì chèn ép vùng đọc. */
+/* Shoulder only shows when there's truly room for both it and seven columns.
+   Measured: table needs minimum 950px, so 1440px is the just-right threshold;
+   Below that shoulder hides completely instead of squeezing reading area. */
 .ef-shoulder {
   display: none;
 }
@@ -844,20 +892,19 @@ hr {
   .ef-shoulder {
     display: block;
     flex: 0 0 176px;
-    /* Chừa một khoảng thở với mép phải của bảng, nếu không bảng và khung
-       lề vai dính vào nhau và trông như chồng lên nhau. */
+    /* Breathing room between table and shoulder, otherwise they touch and look stacked. */
     padding: var(--sp-4) 0 var(--sp-4) var(--sp-5);
   }
 }
 
-/* Trong vùng làm việc, ô bảng siết lại — nền in dày hơn nền màn hình. */
+/* Inside workfield, table cells tighten — printed denser than screen. */
 .ef-workfield .table > thead > tr > th,
 .ef-workfield .table > tbody > tr > td {
   padding-left: 10px;
   padding-right: 10px;
 }
 
-/* Khung viền: nơi DUY NHẤT màu được phép xuất hiện ngoài mực đen. */
+/* Plate: the ONLY place colour is allowed outside black ink. */
 .ef-plate {
   border: 1px solid var(--plate-rule);
   background: var(--surface);
@@ -954,7 +1001,7 @@ hr {
 .btn {
   --bs-btn-font-size: var(--fs-base);
   --bs-btn-font-weight: 500;
-  --bs-btn-border-radius: var(--r-sm);
+  --bs-btn-border-radius: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1112,11 +1159,11 @@ hr {
 }
 
 .btn-group .btn:first-child {
-  border-radius: var(--r-sm) 0 0 var(--r-sm);
+  border-radius: 0 0 0 0;
 }
 
 .btn-group .btn:last-child {
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  border-radius: 0 0 0 0;
 }
 
 /* =============================================================================
@@ -1135,7 +1182,7 @@ hr {
   min-height: 36px;
   padding: 6px 11px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
+  border-radius: 0;
   background-color: var(--surface);
   color: var(--ink-900);
   font-size: var(--fs-base);
@@ -1165,7 +1212,7 @@ hr {
   min-height: 30px;
   padding: 4px 9px;
   font-size: var(--fs-sm);
-  border-radius: var(--r-xs);
+  border-radius: 0;
 }
 
 .form-control[readonly] {
@@ -1284,7 +1331,7 @@ textarea.form-control {
   border-bottom: 1px solid var(--line);
   color: var(--ink-700);
   vertical-align: middle;
-  /* Hàng có tên giống dài 2 dòng vẫn cân đối, không bị kéo cao quá mức. */
+  /* Row with long variety name wrapping 2 lines stays balanced, not stretched. */
   line-height: 1.35;
 }
 
@@ -1317,7 +1364,7 @@ textarea.form-control {
   white-space: nowrap;
 }
 
-/* Cột sắp xếp được: header là một nút, có mũi tên chỉ hướng */
+/* Sortable column: header is a button with direction arrow */
 .ef-sort {
   display: inline-flex;
   align-items: center;
@@ -1349,7 +1396,7 @@ th.is-sorted .ef-sort svg {
   opacity: 1;
 }
 
-/* Thanh phân trang dùng chung */
+/* Shared pager bar */
 .ef-pager {
   display: flex;
   flex-wrap: wrap;
@@ -1402,7 +1449,7 @@ th.is-sorted .ef-sort svg {
   gap: var(--sp-2);
   padding: 10px 14px;
   border: 1px solid transparent;
-  border-radius: var(--r-md);
+  border-radius: 0;
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
@@ -1462,7 +1509,7 @@ th.is-sorted .ef-sort svg {
 }
 
 .nav-pills .nav-link {
-  border-radius: var(--r-sm);
+  border-radius: 0;
   padding: 7px 12px;
   font-size: var(--fs-base);
   font-weight: 500;
@@ -1517,7 +1564,7 @@ th.is-sorted .ef-sort svg {
   min-width: 30px;
   padding: 4px 8px;
   border: 1px solid var(--line);
-  border-radius: var(--r-xs);
+  border-radius: 0;
   background: var(--surface);
   color: var(--ink-700);
   text-align: center;
@@ -1544,7 +1591,7 @@ th.is-sorted .ef-sort svg {
 
 .dropdown-menu {
   --bs-dropdown-border-color: var(--line);
-  --bs-dropdown-border-radius: var(--r-md);
+  --bs-dropdown-border-radius: 0;
   --bs-dropdown-link-active-bg: var(--brand-050);
   --bs-dropdown-link-active-color: var(--brand-800);
   padding: 4px;
@@ -1554,7 +1601,7 @@ th.is-sorted .ef-sort svg {
 }
 
 .dropdown-item {
-  border-radius: var(--r-xs);
+  border-radius: 0;
   padding: 7px 10px;
   color: var(--ink-700);
 }
@@ -1566,7 +1613,7 @@ th.is-sorted .ef-sort svg {
 
 .modal-content {
   border: 1px solid var(--line);
-  border-radius: var(--r-xl);
+  border-radius: 0;
   box-shadow: var(--shadow-pop);
   background: var(--surface);
 }
@@ -1604,7 +1651,7 @@ th.is-sorted .ef-sort svg {
   height: 0.7em;
   padding: 0.5em;
   opacity: 0.5;
-  border-radius: var(--r-xs);
+  border-radius: 0;
 }
 
 .btn-close:hover {
@@ -1637,14 +1684,14 @@ th.is-sorted .ef-sort svg {
 
 .tooltip-inner {
   padding: 5px 9px;
-  border-radius: var(--r-xs);
+  border-radius: 0;
   background: var(--ink-900);
   font-size: var(--fs-xs);
 }
 
 .popover {
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   box-shadow: var(--shadow-pop);
 }
 
@@ -1685,13 +1732,13 @@ th.is-sorted .ef-sort svg {
 }
 
 .ef-skeleton {
-  border-radius: var(--r-xs);
+  border-radius: 0;
   background: linear-gradient(
     90deg,
     var(--surface-3) 0%,
     var(--surface-shimmer) 40%,
     var(--surface-3) 80%
-  );
+  ).
   background-size: 240% 100%;
   animation: ef-shimmer 1.4s ease-in-out infinite;
 }
@@ -1748,7 +1795,7 @@ th.is-sorted .ef-sort svg {
 .ef-hash {
   padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: var(--r-xs);
+  border-radius: 0;
   background: var(--surface-2);
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
@@ -1790,7 +1837,7 @@ th.is-sorted .ef-sort svg {
   position: relative;
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface);
 }
 
@@ -1866,12 +1913,12 @@ th.is-sorted .ef-sort svg {
    ========================================================================== */
 
 .ef-sidebar {
-  width: 248px;
-  flex: 0 0 248px;
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
   height: 100%;
   display: flex;
   flex-direction: column;
-  /* Lề vai của trang in: một nền giấy đậm hơn, ngăn với vùng đọc bằng một đường mực. */
+  /* Print shoulder: slightly darker paper, separated from reading area by a single ink line. */
   background: var(--rail-bg);
   border-right: 1px solid var(--line-rail);
 }
@@ -1881,9 +1928,9 @@ th.is-sorted .ef-sort svg {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  height: 60px;
+  height: var(--topbar-h);
   padding: 0 var(--sp-4);
-  /* Điểm nhấn: vạch xanh dưới khối thương hiệu, thay cho nền tô màu. */
+  /* Accent: green bar under brand block, instead of coloured fill. */
   border-bottom: 2px solid var(--brand-600);
   flex: 0 0 auto;
 }
@@ -1959,7 +2006,7 @@ th.is-sorted .ef-sort svg {
   gap: 10px;
   min-height: 42px;
   padding: 8px var(--sp-2);
-  border-radius: var(--r-sm);
+  border-radius: 0;
   color: var(--ink-700);
   font-size: var(--fs-base);
   font-weight: 500;
@@ -1984,8 +2031,7 @@ th.is-sorted .ef-sort svg {
   color: var(--ink-700);
 }
 
-/* Mục đang xem là một DẤU ĐẦU TREO: một vạch mực bên lề trái, không phải
-   một viên nền màu. Đây là cách một trang in chỉ ra bạn đang ở đâu. */
+/* Active nav item is a HANGING HEAD: a single ink bar at left edge, not a coloured pill. */
 .ef-nav a.nav-link.active {
   background: transparent;
   color: var(--ink-900);
@@ -1999,8 +2045,8 @@ th.is-sorted .ef-sort svg {
 
 .ef-sidebar-foot {
   flex: 0 0 auto;
-  padding: var(--sp-3) var(--sp-4);
-  border-top: 1px solid var(--line);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  border-top: 2px solid var(--brand-600);
 }
 
 .ef-sidebar-foot .btn {
@@ -2008,7 +2054,7 @@ th.is-sorted .ef-sort svg {
 }
 
 .ef-sidebar-backdrop {
-  z-index: 1040;
+  z-index: var(--z-drawer-backdrop);
   background: rgb(13 26 20 / 0.45);
   backdrop-filter: none;
 }
@@ -2020,7 +2066,7 @@ th.is-sorted .ef-sort svg {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 60px;
+  min-height: var(--topbar-h);
   padding: 0 var(--sp-4);
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -2105,7 +2151,7 @@ th.is-sorted .ef-sort svg {
     top: 0;
     left: 0;
     bottom: 0;
-    z-index: 1045;
+    z-index: var(--z-drawer);
     height: 100%;
     transform: translateX(-100%);
     transition: transform 0.2s var(--ease-out);
@@ -2139,7 +2185,7 @@ th.is-sorted .ef-sort svg {
     min-height: 44px;
   }
 
-  /* Vùng chạm tối thiểu 40px cho phân trang và header sắp xếp. */
+  /* Minimum 40px touch target for pagination and sort headers. */
   .page-link {
     min-width: 40px;
     min-height: 40px;
@@ -2247,13 +2293,13 @@ th.is-sorted .ef-sort svg {
 }
 
 .rounded-3 {
-  border-radius: var(--r-lg) !important;
+  border-radius: 0 !important;
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--line) !important;
-  border-radius: var(--r-lg) !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
 }
 
@@ -2262,7 +2308,6 @@ th.is-sorted .ef-sort svg {
   background: var(--surface);
   border-color: var(--line);
 }
-
 
 /* =============================================================================
    Tabs (segmented), criteria rows, suggestion block, switch, file picker
@@ -2274,7 +2319,7 @@ th.is-sorted .ef-sort svg {
   padding: 3px;
   margin-bottom: var(--sp-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface);
 }
 
@@ -2285,7 +2330,7 @@ th.is-sorted .ef-sort svg {
   color: var(--ink-500);
   padding: 6px 14px;
   border: 0;
-  border-radius: var(--r-xs);
+  border-radius: 0;
   background: transparent;
   cursor: pointer;
   transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out);
@@ -2335,7 +2380,7 @@ th.is-sorted .ef-sort svg {
   gap: 2px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -2374,7 +2419,7 @@ th.is-sorted .ef-sort svg {
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface-2);
   cursor: pointer;
 }
@@ -2404,7 +2449,7 @@ th.is-sorted .ef-sort svg {
   gap: 8px;
   padding: 10px 12px;
   border: 1px dashed var(--line-strong);
-  border-radius: var(--r-sm);
+  border-radius: 0;
   background: var(--surface-2);
   font-size: var(--fs-sm);
   color: var(--ink-700);
@@ -2446,12 +2491,12 @@ th.is-sorted .ef-sort svg {
   height: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface);
   font: inherit;
   text-align: left;
   color: var(--ink-700);
-  /* Ba bước là trạng thái, không phải nút điều hướng: không con trỏ tay. */
+  /* Three steps are status, not navigation: no pointer cursor. */
   cursor: default;
   transition: border-color 0.12s var(--ease-out), background-color 0.12s var(--ease-out);
 }
@@ -2463,7 +2508,7 @@ th.is-sorted .ef-sort svg {
 .ef-steps__item.is-active .ef-steps__btn {
   border-color: var(--brand-300);
   background: var(--brand-050);
-  /* Điểm nhấn: vạch xanh ở lề trái của bước đang xem. */
+  /* Accent: green bar at left edge of active step. */
   box-shadow: inset 3px 0 0 var(--brand-600);
 }
 
@@ -2563,7 +2608,7 @@ th.is-sorted .ef-sort svg {
 .ef-ledger {
   padding: var(--sp-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -2607,7 +2652,7 @@ th.is-sorted .ef-sort svg {
 .ef-callout {
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface-2);
   font-size: var(--fs-sm);
   color: var(--ink-700);
@@ -2635,7 +2680,7 @@ th.is-sorted .ef-sort svg {
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -2690,9 +2735,9 @@ th.is-sorted .ef-sort svg {
   max-width: 380px;
   padding: var(--sp-6);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  border-radius: 0;
   background: var(--surface);
-  /* Điểm nhấn: vạch xanh trên đỉnh thẻ đăng nhập. */
+  /* Accent: green bar on top of login card. */
   box-shadow: inset 0 3px 0 var(--brand-600);
 }
 
@@ -2759,7 +2804,7 @@ th.is-sorted .ef-sort svg {
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--line-bad);
-  border-radius: var(--r-sm);
+  border-radius: 0;
   background: var(--bad-050);
   line-height: 1.45;
 }
@@ -2792,7 +2837,7 @@ th.is-sorted .ef-sort svg {
   font-weight: 500;
   cursor: pointer;
   transition: border-color 0.12s var(--ease-out), background-color 0.12s var(--ease-out),
-    color 0.12s var(--ease-out);
+    color 0.12s var(--ease-out).
 }
 
 .ef-chip-btn:hover {
@@ -2938,7 +2983,7 @@ th.is-sorted .ef-sort svg {
   width: 100%;
   padding: var(--sp-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  border-radius: 0;
   background: var(--surface);
   font: inherit;
   text-align: left;
@@ -3019,7 +3064,7 @@ th.is-sorted .ef-sort svg {
   width: 100%;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: 0;
   background: var(--surface);
   font: inherit;
   text-align: left;
@@ -3055,7 +3100,7 @@ th.is-sorted .ef-sort svg {
   justify-content: center;
   padding: var(--sp-5) var(--sp-3);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -3102,7 +3147,7 @@ th.is-sorted .ef-sort svg {
 .ef-anchor-list__item {
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: var(--surface);
 }
 
@@ -3162,7 +3207,7 @@ th.is-sorted .ef-sort svg {
   max-width: 400px;
   padding: var(--sp-6) var(--sp-5);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  border-radius: 0;
   background: var(--surface);
 }
 
