@@ -12,6 +12,7 @@ declare module 'vue-router' {
     title?: string
     adminArea?: boolean
     farmerArea?: boolean
+    breadcrumb?: string[]
   }
 }
 
@@ -71,13 +72,13 @@ const router = createRouter({
       path: '/trace/:code?',
       name: 'customer-trace',
       component: () => import('@/views/trace/CustomerTraceView.vue'),
-      meta: { title: 'Truy xuất nguồn gốc' },
+      meta: { title: 'Truy xuất nguồn gốc', breadcrumb: ['Truy xuất nguồn gốc'] },
     },
     {
       path: '/t/:code',
       name: 'customer-trace-short',
       component: () => import('@/views/trace/CustomerTraceView.vue'),
-      meta: { title: 'Truy xuất nguồn gốc' },
+      meta: { title: 'Truy xuất nguồn gốc', breadcrumb: ['Truy xuất nguồn gốc'] },
     },
     {
       path: '/',
@@ -115,37 +116,37 @@ const router = createRouter({
           path: 'dashboard',
           name: 'dashboard',
           component: () => import('@/views/DashboardView.vue'),
-          meta: { title: 'Tổng quan', roles: ['ADMIN', 'ENGINEER'] },
+          meta: { title: 'Tổng quan', roles: ['ADMIN', 'ENGINEER'], breadcrumb: ['Tổng quan'] },
         },
         {
           path: 'batch-activation',
           name: 'batch-activation',
           component: () => import('@/views/batch/BatchActivationView.vue'),
-          meta: { title: 'Kích hoạt lô & In tem', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'] },
+          meta: { title: 'Kích hoạt lô & In tem', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt lô & In tem'] },
         },
         {
           path: 'batches/:id/activation',
           name: 'batch-activation-detail',
           component: () => import('@/views/batch/BatchActivationView.vue'),
-          meta: { title: 'Kích hoạt lô & In tem', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'] },
+          meta: { title: 'Kích hoạt lô & In tem', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt lô & In tem'] },
         },
         {
           path: 'qc-harvest',
           name: 'qc-harvest',
           component: () => import('@/views/qc/QcHarvestView.vue'),
-          meta: { title: 'Kiểm định chất lượng & Thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'] },
+          meta: { title: 'Kiểm định chất lượng & Thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], breadcrumb: ['Kiểm định chất lượng & Thu hoạch'] },
         },
         {
           path: 'batches/:id/qc',
           name: 'batch-qc',
           component: () => import('@/views/qc/QcHarvestView.vue'),
-          meta: { title: 'Kiểm định chất lượng & Thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'] },
+          meta: { title: 'Kiểm định chất lượng & Thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], breadcrumb: ['Kiểm định chất lượng & Thu hoạch'] },
         },
         {
           path: 'batches',
           name: 'batches',
           component: () => import('@/views/batches/BatchListView.vue'),
-          meta: { title: 'Quản lý lô dưa', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'] },
+          meta: { title: 'Quản lý lô dưa', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], breadcrumb: ['Quản lý lô dưa'] },
         },
         {
           path: 'batches/exported',
@@ -154,6 +155,7 @@ const router = createRouter({
           meta: {
             title: 'Lô đã xuất',
             roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'],
+            breadcrumb: ['Lô đã xuất'],
           },
         },
         {
@@ -163,43 +165,44 @@ const router = createRouter({
           meta: {
             title: 'Phiếu xuất kho',
             roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'],
+            breadcrumb: ['Phiếu xuất kho'],
           },
         },
         {
           path: 'batches/:id',
           name: 'batch-detail',
           component: () => import('@/views/batches/BatchDetailView.vue'),
-          meta: { title: 'Chi tiết lô', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'] },
+          meta: { title: 'Chi tiết lô', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], breadcrumb: ['Quản lý lô dưa', 'Chi tiết lô'] },
         },
         {
           path: 'events/review',
           name: 'event-review',
           component: () => import('@/views/events/EventReviewView.vue'),
-          meta: { title: 'Duyệt nhật ký', roles: ['ENGINEER', 'ADMIN'] },
+          meta: { title: 'Duyệt nhật ký', roles: ['ENGINEER', 'ADMIN'], breadcrumb: ['Duyệt nhật ký'] },
         },
         {
           path: 'farms',
           name: 'farms',
           component: () => import('@/views/PlaceholderView.vue'),
-          meta: { title: 'Trang trại', roles: ['ADMIN', 'ENGINEER'] },
+          meta: { title: 'Trang trại', roles: ['ADMIN', 'ENGINEER'], breadcrumb: ['Trang trại'] },
         },
         {
           path: 'greenhouses',
           name: 'greenhouses',
           component: () => import('@/views/catalog/GreenhouseView.vue'),
-          meta: { title: 'Nhà màng', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'] },
+          meta: { title: 'Nhà màng', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Nhà màng'] },
         },
         {
           path: 'varieties',
           name: 'varieties',
           component: () => import('@/views/catalog/VarietyView.vue'),
-          meta: { title: 'Giống dưa', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'] },
+          meta: { title: 'Giống dưa', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Giống dưa'] },
         },
         {
           path: 'certificates',
           name: 'certificates',
           component: () => import('@/views/catalog/CertificateView.vue'),
-          meta: { title: 'Chứng nhận', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'] },
+          meta: { title: 'Chứng nhận', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Chứng nhận'] },
         },
       ],
     },
@@ -212,13 +215,13 @@ const router = createRouter({
           path: '',
           name: 'farmer-home',
           component: () => import('@/views/farmer/FarmerDashboardView.vue'),
-          meta: { title: 'Lô của tôi' },
+          meta: { title: 'Lô của tôi', breadcrumb: ['Lô của tôi'] },
         },
         {
           path: 'batches/:id',
           name: 'farmer-batch-detail',
           component: () => import('@/views/farmer/FarmerBatchDetailView.vue'),
-          meta: { title: 'Chi tiết lô' },
+          meta: { title: 'Chi tiết lô', breadcrumb: ['Lô của tôi', 'Chi tiết lô'] },
         },
       ],
     },
@@ -231,7 +234,7 @@ const router = createRouter({
           path: '',
           name: 'batch-log',
           component: () => import('@/views/batches/BatchLogView.vue'),
-          meta: { title: 'Ghi nhật ký canh tác' },
+          meta: { title: 'Ghi nhật ký canh tác', breadcrumb: ['Ghi nhật ký canh tác'] },
         },
       ],
     },

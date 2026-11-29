@@ -1,93 +1,134 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import Sidebar from '@/components/Layout/Sidebar.vue'
-import { useUserStore } from '@/stores'
-import { useLogoutMutation } from '@/composables/useAuth'
+import { ref } from 'vue'
+import TopHeader from '@/components/layout/TopHeader.vue'
+import AppSidebar from '@/components/layout/AppSidebar.vue'
+import BreadcrumbsBar from '@/components/layout/BreadcrumbsBar.vue'
+import MainContent from '@/components/layout/MainContent.vue'
 
-const route = useRoute()
-const userStore = useUserStore()
-const { mutate: logout, isPending: isLoggingOut } = useLogoutMutation()
+const sidebarOpen = ref(false)
 
-const mobileMenuOpen = ref(false)
-const onKeyDown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape' && mobileMenuOpen.value) {
-    mobileMenuOpen.value = false
-  }
+const toggleSidebar = () => {
+  sidebarOpen.value = !sidebarOpen.value
 }
-onMounted(() => window.addEventListener('keydown', onKeyDown))
-onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
-const roles = computed(() => userStore.user?.role ?? [])
-const ROLE_LABELS: Record<string, string> = {
-  ADMIN: 'Quản trị viên',
-  ENGINEER: 'Kỹ sư nông nghiệp',
-  QUALITY_CONTROL: 'Kiểm định chất lượng',
-  PACKER: 'Đóng gói',
-  FARMER: 'Nông dân',
-  USER: 'Người dùng',
+const closeSidebar = () => {
+  sidebarOpen.value = false
 }
-const ROLE_PRIORITY = ['ADMIN', 'ENGINEER', 'QUALITY_CONTROL', 'PACKER', 'FARMER', 'USER']
-const roleSummary = computed(() => {
-  const primary = ROLE_PRIORITY.find((role) => roles.value.includes(role))
-  return primary ? ROLE_LABELS[primary] : 'Người dùng'
-})
-const displayName = computed(() => userStore.user?.fullName || userStore.user?.email || 'Người dùng')
-const initials = computed(() =>
-  displayName.value
-    .split(' ')
-    .filter(Boolean)
-    .slice(-2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join(''),
-)
-const currentLabel = computed(() => (route.meta.title as string | undefined) ?? 'Tổng quan')
 </script>
 
 <template>
   <div class="ef-shell">
-    <Sidebar :mobile-open="mobileMenuOpen" @close="mobileMenuOpen = false" />
+    <!-- Skip Link -->
+    <a href="#main-content" class="ef-skip-link">
+      Chuyển đến nội dung chính
+    </a>
 
-    <div class="ef-main">
-      <header class="ef-topbar">
-        <BButton
-          size="sm"
-          variant="outline-secondary"
-          class="d-lg-none"
-          aria-label="Mở menu điều hướng"
-          @click="mobileMenuOpen = true"
-        >
-          <FontAwesomeIcon icon="bars" aria-hidden="true" />
-        </BButton>
+    <!-- App Sidebar -->
+    <AppSidebar
+      :modelValue="sidebarOpen"
+      @update:modelValue="sidebarOpen = $event"
+      @close="closeSidebar"
+    />
 
-        <div class="ef-topbar__where">
-          <span class="d-none d-sm-inline">EcoFarm</span>
-          <span class="d-none d-sm-inline ef-topbar__sep" aria-hidden="true">/</span>
-          <strong>{{ currentLabel }}</strong>
-        </div>
+    <!-- Shell Content (Header + Main) -->
+    <div class="ef-shell__content">
+      <!-- Top Header -->
+      <TopHeader @toggleMenu="toggleSidebar" />
 
-        <div class="ef-topbar__right">
-          <span class="ef-avatar" aria-hidden="true">{{ initials }}</span>
-          <span class="ef-user d-none d-sm-flex">
-            <span class="ef-user-name">{{ displayName }}</span>
-            <span class="ef-user-role">{{ roleSummary }}</span>
-          </span>
-          <BButton
-            size="sm"
-            variant="outline-secondary"
-            :disabled="isLoggingOut"
-            @click="logout()"
-          >
-            Đăng xuất
-          </BButton>
-        </div>
-      </header>
+      <!-- Breadcrumbs Bar -->
+      <BreadcrumbsBar />
 
-      <main class="ef-content">
-        <div class="ef-page">
-          <RouterView />
-        </div>
-      </main>
+      <!-- Main Content -->
+      <MainContent>
+        <RouterView />
+      </MainContent>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Shell: full viewport, only main content scrolls */
+.ef-shell {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-bg-app);
+}
+
+/* Shell content area: header + breadcrumbs + main */
+.ef-shell__content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Skip Link */
+.ef-skip-link {
+  position: absolute;
+  top: -100%;
+  left: var(--space-4);
+  z-index: var(--z-toast);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-primary-navy);
+  color: var(--color-text-inverse);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  text-decoration: none;
+  transition: top var(--transition-fast);
+}
+
+.ef-skip-link:focus {
+  top: var(--space-4);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Mobile: sidebar overlay, content full width */
+@media (max-width: 1199px) {
+  .ef-shell__content {
+    width: 100%;
+  }
+}
+
+/* Desktop: sidebar fixed, content takes remaining width */
+@media (min-width: 1200px) {
+  .ef-shell {
+    overflow: hidden;
+  }
+
+  .ef-shell__content {
+    width: calc(100% - var(--sidebar-width));
+    margin-left: var(--sidebar-width);
+  }
+}
+
+/* Auth mode: hide shell for login page */
+.is-auth-mode .ef-shell {
+  display: block;
+}
+
+.is-auth-mode .ef-shell__content {
+  width: 100%;
+  margin-left: 0;
+}
+
+@media (min-width: 1200px) {
+  .is-auth-mode .ef-shell__content {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .ef-skip-link {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
