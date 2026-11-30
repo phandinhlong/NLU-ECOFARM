@@ -49,6 +49,13 @@ public class BatchResource {
     }
 
     @GET
+    @Path("/statistics")
+    @RequireRoles({"ADMIN", "ENGINEER", "FARMER", "PACKER", "QUALITY_CONTROL"})
+    public BaseResponse<Long> countBatchesByCriteria(@BeanParam PageCriteria criteria) {
+        return batchFacade.countBatches(criteria);
+    }
+
+    @GET
     @Path("/workers")
     @RequireRoles({"ADMIN", "ENGINEER", "PACKER", "QUALITY_CONTROL"})
     public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(@QueryParam("lastIndex") Long lastIndex) {
@@ -60,6 +67,13 @@ public class BatchResource {
     @RequireRoles({"ADMIN", "ENGINEER", "FARMER", "PACKER", "QUALITY_CONTROL"})
     public BaseResponse<BatchDetailResponse> findBatchDetail(@PathParam("id") Long id) {
         return batchFacade.findBatchDetail(id);
+    }
+
+    @GET
+    @Path("/{id}/history")
+    @RequireRoles({"ADMIN", "ENGINEER", "PACKER", "QUALITY_CONTROL"})
+    public BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse>> findHistory(@PathParam("id") Long id) {
+        return batchFacade.findHistory(id);
     }
 
     @GET

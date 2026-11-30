@@ -14,10 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Công bố public key Ed25519 để app xác thực chữ ký tem QR.
- * Không bao giờ trả private key.
- */
 @Path("/qr")
 @Produces(MediaType.APPLICATION_JSON)
 public class QrKeyResource {

@@ -33,8 +33,6 @@ public class CertificateCriteria extends BaseCriteria {
         return Optional.ofNullable(greenhouseId);
     }
 
-    // Số ngày cảnh báo hết hạn phải dương; số âm hoặc 0 được coi như không lọc,
-    // nên khoảng fromDate..toDate luôn hợp lệ.
     public Optional<Integer> getExpiringFilter() {
         return Optional.ofNullable(expiringInDays).filter(value -> value > 0);
     }

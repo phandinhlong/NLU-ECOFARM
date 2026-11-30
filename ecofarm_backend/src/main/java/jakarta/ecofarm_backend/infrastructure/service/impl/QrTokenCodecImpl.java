@@ -12,24 +12,12 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
 
-/**
- * Canonical QR token v1: {@code EF1|1|{kid}|{code}|{batchCode}|{serial}|{root_b64url}|{iat}}.
- * <p>
- * The Ed25519 signature is computed over the exact UTF-8 bytes of the payload string.
- * This class is deliberately free of CDI/JPA state so it can be unit-tested in isolation.
- */
 @ApplicationScoped
 public class QrTokenCodecImpl implements QrTokenCodec {
 
     private static final Pattern KID = Pattern.compile("^[a-z0-9-]{1,32}$");
     private static final Pattern CODE = Pattern.compile("^[0-9A-Za-z]{24}$");
-    /**
-     * Batch codes are generated as {@code DL-<greenhouse>-yyyyMMdd[-n]}. The
-     * greenhouse code is limited to 32 chars, so a real batch code can exceed
-     * 32 chars. The only structural requirement for the payload is that the
-     * field cannot contain the {@code |} separator or control characters;
-     * the signature still binds the exact UTF-8 bytes.
-     */
+
     private static final Pattern BATCH_CODE =
             Pattern.compile("^[^|\\x00-\\x1F\\x7F]{1,64}$");
 

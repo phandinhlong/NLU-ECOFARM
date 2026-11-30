@@ -27,7 +27,7 @@ public class MerkleSnapshotRepositoryImpl implements MerkleSnapshotRepository {
 
     @Override
     public List<MerkleSnapshot> findAll() {
-        // Fetch join batch (quan he lazy duoc ReconciliationServiceImpl doc ngoai transaction).
+
         TypedQuery<MerkleSnapshot> q = em.createQuery(
                 "select distinct s from MerkleSnapshot s left join fetch s.batch",
                 MerkleSnapshot.class);
@@ -58,5 +58,5 @@ public class MerkleSnapshotRepositoryImpl implements MerkleSnapshotRepository {
         List<MerkleSnapshot> results = q.getResultList();
         return results.isEmpty() ? null : results.get(0);
     }
-    
+
 }

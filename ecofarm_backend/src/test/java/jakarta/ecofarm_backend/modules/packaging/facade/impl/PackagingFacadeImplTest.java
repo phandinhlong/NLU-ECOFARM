@@ -33,8 +33,6 @@ class PackagingFacadeImplTest {
         return CultivationEvent.builder().seq(1).eventType(type).reviewStatus(review).status(chain).build();
     }
 
-    // ---- pure helpers ----
-
     @Test
     void normalizeFormatDefaultsToPdf() {
         assertEquals("pdf", invokePrivate(facade, "normalizeFormat", (String) null));
@@ -89,7 +87,7 @@ class PackagingFacadeImplTest {
 
     @Test
     void scannableCodeRewriteDecision() {
-        // The rewrite branch replaces the code via the export service + uniqueness check.
+
         inject(facade, "qrLabelExportService", proxy(QrLabelExportService.class, (p, m, a) ->
                 "ABCDEFGHIJKLMNOPQRSTUVWX".equals(m.getName()) ? "ZZZZZZZZZZZZZZZZZZZZZZZZ" : null));
         inject(facade, "qrCodeRepository", new QrCodeRepository() {
@@ -105,13 +103,9 @@ class PackagingFacadeImplTest {
         assertTrue(nullRewritten);
     }
 
-    // ---- first print of preview-generated labels ----
-
     @Test
     void firstPrintOfPreviewGeneratedLabelsIsAllowed() {
-        // Tem do màn hình xem trước sinh ra có status GENERATED. Lần in đầu tiên
-        // phải được phép in (không bị chặn bởi QR_ALREADY_GENERATED) và không
-        // tính là reprint.
+
         QrCode previewCode = QrCode.builder()
                 .serial(1)
                 .status("GENERATED")

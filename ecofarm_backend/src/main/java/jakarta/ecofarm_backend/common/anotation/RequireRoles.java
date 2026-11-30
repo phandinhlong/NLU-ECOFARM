@@ -8,9 +8,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import jakarta.enterprise.util.Nonbinding;
 
-/**
- * Yêu cầu người dùng đã đăng nhập phải có ít nhất một trong các role liệt kê.
- */
 @InterceptorBinding
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)

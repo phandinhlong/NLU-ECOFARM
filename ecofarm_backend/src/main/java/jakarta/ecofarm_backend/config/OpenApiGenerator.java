@@ -26,7 +26,7 @@ public class OpenApiGenerator {
         try {
             ObjectNode root = mapper.createObjectNode();
             root.put("openapi", "3.0.3");
-            // Info
+
             ObjectNode info = root.putObject("info");
             info.put("title", "NLU-ECOFARM Backend API");
             info.put("version", "1.0.0");
@@ -36,18 +36,14 @@ public class OpenApiGenerator {
             contact.put("name", "NLU-ECOFARM Team");
             contact.put("email", "ecofarm@nlu.edu.vn");
 
-            // Servers
             ArrayNode servers = root.putArray("servers");
             String ctx = (contextPath != null && !contextPath.isBlank()) ? contextPath : "";
             servers.addObject().put("url", "/").put("description", "Root Path (/)");
             servers.addObject().put("url", ctx + "/api").put("description", "Current Server (/api)");
 
-
-            // Tags set
             Set<String> tagNames = new LinkedHashSet<>();
             ObjectNode pathsNode = root.putObject("paths");
 
-            // Quét tất cả các class có @Path
             List<Class<?>> resourceClasses = scanResourceClasses();
 
             for (Class<?> clazz : resourceClasses) {
@@ -77,7 +73,6 @@ public class OpenApiGenerator {
 
                     ObjectNode operation = pathItem.putObject(httpMethod.toLowerCase());
 
-                    // Tags
                     String methodTag = defaultTag;
                     if (method.isAnnotationPresent(Tag.class)) {
                         methodTag = method.getAnnotation(Tag.class).name();
@@ -85,7 +80,6 @@ public class OpenApiGenerator {
                     }
                     operation.putArray("tags").add(methodTag);
 
-                    // Operation info
                     String summary = method.getName();
                     String description = "";
                     if (method.isAnnotationPresent(Operation.class)) {
@@ -99,7 +93,6 @@ public class OpenApiGenerator {
                     }
                     operation.put("operationId", method.getName());
 
-                    // Parameters
                     ArrayNode paramsNode = operation.putArray("parameters");
                     Parameter requestBodyParam = null;
 
@@ -128,7 +121,6 @@ public class OpenApiGenerator {
                         }
                     }
 
-                    // Request Body
                     if (requestBodyParam != null && ("POST".equalsIgnoreCase(httpMethod) || "PUT".equalsIgnoreCase(httpMethod) || "PATCH".equalsIgnoreCase(httpMethod))) {
                         ObjectNode requestBody = operation.putObject("requestBody");
                         requestBody.put("required", true);
@@ -139,7 +131,6 @@ public class OpenApiGenerator {
                         schema.put("description", requestBodyParam.getType().getSimpleName());
                     }
 
-                    // Responses
                     ObjectNode responses = operation.putObject("responses");
                     boolean hasCustomResponses = false;
 
@@ -166,13 +157,11 @@ public class OpenApiGenerator {
                 }
             }
 
-            // Tags metadata
             ArrayNode tagsArr = root.putArray("tags");
             for (String t : tagNames) {
                 tagsArr.addObject().put("name", t);
             }
 
-            // Components & Security Schemes
             ObjectNode components = root.putObject("components");
             ObjectNode secSchemes = components.putObject("securitySchemes");
 

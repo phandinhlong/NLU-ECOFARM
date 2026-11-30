@@ -5,9 +5,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * Thông tin một tem QR để web hiển thị/in đúng URL mà app Flutter xác thực.
- */
 @Getter
 @Builder
 @NoArgsConstructor

@@ -124,8 +124,6 @@ class QcServiceImplTest {
                 .occurredAt(System.currentTimeMillis() - days * 86_400_000L).build();
     }
 
-    // ---- evaluateQc (private decision tree) ----
-
     @Test
     void noIsolationEventEngineerConfirmsPass() {
         QcServiceImpl.QcAssessment a = assess(true, 14.0, 1.5, null, 1);
@@ -184,8 +182,6 @@ class QcServiceImplTest {
         assertFalse(a.systemSuggestedPassed());
     }
 
-    // ---- reviewQc ----
-
     private ReviewQcParam reviewParam(String decision, String note) {
         return ReviewQcParam.builder().batchId(1L).adminId(9L)
                 .request(ReviewQcRequest.builder().decision(decision).note(note).build()).build();
@@ -238,21 +234,16 @@ class QcServiceImplTest {
 
     @Test
     void documentsCurrentNpeOnNullDecision() {
-        // KNOWN BUG: decision is validated only by Bean Validation at the resource
-        // boundary; a null value reaching the service NPEs at toUpperCase()
-        // (infrastructure/service/impl/QcServiceImpl.java:269).
+
         assertThrows(NullPointerException.class, () -> service.reviewQc(reviewParam(null, "hop le")));
     }
 
     @Test
     void documentsCurrentNpeOnNullRoles() {
-        // KNOWN BUG: reviewer.getRoles() is dereferenced without a null guard
-        // (infrastructure/service/impl/QcServiceImpl.java:236).
+
         reviewer = User.builder().id(9L).roles(null).build();
         assertThrows(NullPointerException.class, () -> service.reviewQc(reviewParam("APPROVED", "hop le")));
     }
-
-    // ---- harvestBatch guards ----
 
     @Test
     void harvestRequiresQcPassedStatus() {
@@ -265,7 +256,7 @@ class QcServiceImplTest {
 
     @Test
     void harvestIsIdempotentByClientEventId() {
-        // Arrange an existing harvest event via the injected event service handler.
+
         CultivationEvent existing = CultivationEvent.builder().eventHash("0xHARVEST").build();
         inject(service, "cultivationEventService", proxy(CultivationEventService.class, (p, m, a) ->
                 "findByClientEventId".equals(m.getName()) ? Optional.of(existing) : unexpected(m.getName())));
@@ -276,6 +267,6 @@ class QcServiceImplTest {
 
         assertEquals("0xHARVEST", response.getEventHash());
         assertTrue(response.getMessage().contains("da duoc ghi nhan truoc") || response.getMessage().contains("trước đó"));
-        assertEquals("QC_PASSED", batch.getStatus()); // replay must not mutate status
+        assertEquals("QC_PASSED", batch.getStatus());
     }
 }

@@ -5,9 +5,6 @@ import lombok.Getter;
 
 import java.io.InputStream;
 
-/**
- * Nội dung file đính kèm dùng để stream về client.
- */
 @Getter
 @Builder
 public class AttachmentFile {

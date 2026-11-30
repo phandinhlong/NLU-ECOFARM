@@ -56,6 +56,20 @@ public class BatchRepositoryImpl implements BatchRepository {
     }
 
     @Override
+    public Long countBatches(PageCriteria criteria) {
+        StringBuilder jpql = new StringBuilder("""
+                SELECT COUNT(b) FROM Batch b
+                WHERE (b.isActive IS NULL OR b.isActive = true)
+                """);
+        appendFilters(jpql, criteria);
+
+        TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
+        bindFilters(query, criteria);
+        Long total = query.getSingleResult();
+        return total != null ? total : 0L;
+    }
+
+    @Override
     public Batch findById(Long id) {
         return em.createQuery("SELECT b FROM Batch b LEFT JOIN FETCH b.greenhouse LEFT JOIN FETCH b.variety LEFT JOIN FETCH b.createdBy WHERE b.id = :id", Batch.class)
                 .setParameter("id", id)

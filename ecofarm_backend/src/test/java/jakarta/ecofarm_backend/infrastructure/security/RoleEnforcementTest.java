@@ -63,8 +63,6 @@ class RoleEnforcementTest {
         return filter;
     }
 
-    // ---- UserSecurityDetailsPrincipal ----
-
     @Test
     void principalHasRoleIsExactAndCaseSensitive() {
         UserSecurityDetailsPrincipal principal = UserSecurityDetailsPrincipal.builder()
@@ -72,7 +70,7 @@ class RoleEnforcementTest {
         assertTrue(principal.hasRole("ADMIN"));
         assertTrue(principal.hasRole("ENGINEER"));
         assertFalse(principal.hasRole("FARMER"));
-        assertFalse(principal.hasRole("admin")); // no ROLE_ prefix, no case folding
+        assertFalse(principal.hasRole("admin"));
         assertEquals("a@b.c", principal.getName());
     }
 
@@ -83,8 +81,6 @@ class RoleEnforcementTest {
         assertFalse(context.isUserInRole("ROLE_PACKER"));
         assertEquals("Cookie", context.getAuthenticationScheme());
     }
-
-    // ---- RoleAuthorizationFilter ----
 
     @Test
     void filterAllowsAnyMatchingRole() throws Exception {
@@ -106,23 +102,17 @@ class RoleEnforcementTest {
 
     @Test
     void documentsFilterIgnoresRequireAll() throws Exception {
-        // KNOWN BUG: the JAX-RS filter only does ANY-match, so a method annotated
-        // requireAll=true is still reachable with just one of the roles. The CDI
-        // interceptor below does honour requireAll (RoleAuthorizationFilter.java:36-41
-        // vs RequireRolesInterceptor.java:56-62).
+
         assertDoesNotThrow(() -> filter(method("requireAllMethod"))
                 .filter(request(securityContext("FARMER"), method("requireAllMethod"))));
     }
 
     @Test
     void documentsFilterDeniesEmptyRoleListWhileInterceptorAllowsIt() throws Exception {
-        // KNOWN BUG: divergent empty-array semantics between the two enforcers
-        // (RoleAuthorizationFilter.java:41 vs RequireRolesInterceptor.java:52-54).
+
         assertThrows(PermissionDeniedException.class, () -> filter(method("emptyMethod"))
                 .filter(request(securityContext("ADMIN"), method("emptyMethod"))));
     }
-
-    // ---- RequireRolesInterceptor ----
 
     private static Object[] proceed;
 

@@ -18,7 +18,6 @@ import java.time.LocalDate;
 @NoArgsConstructor
 public class Certificate extends BaseEntity {
 
-    // JPA relation thay cho DB foreign key (green_houses.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "greenhouse_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Greenhouse greenhouse;

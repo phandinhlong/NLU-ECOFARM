@@ -64,7 +64,7 @@ public class JwtServiceImpl implements JwtService {
                     }
                 }
             } catch (Throwable e) {
-                // ignore
+
             }
         }
 
@@ -125,7 +125,6 @@ public class JwtServiceImpl implements JwtService {
     public String generateForgotPasswordToken(String email) {
         return buildToken(email,TYPE_FORGOT_PASSWORD_TOKEN , Duration.ofMinutes(this.forgotPasswordTokenExpirationMinutes));
     }
-
 
     private String buildToken(String email, String type, Duration ttl) {
         Date now = new Date();

@@ -12,6 +12,8 @@ public interface BatchService {
 
     List<Batch> findPage(PageCriteria criteria);
 
+    Long countBatches(PageCriteria criteria);
+
     Batch findById(Long id);
 
     Batch findByBatchCode(String batchCode);

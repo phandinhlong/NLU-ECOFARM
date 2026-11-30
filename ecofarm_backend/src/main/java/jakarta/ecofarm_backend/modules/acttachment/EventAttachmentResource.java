@@ -32,7 +32,7 @@ import java.util.List;
 
 @Path("/v1/event-attachments")
 @Tag(name = "Event attachments", description = "Cultivation event attachment management")
-@RequireRoles(value = {"ADMIN", "ENGINEER", "QUALITY_CONTROL"})
+@RequireRoles(value = {"ADMIN", "ENGINEER", "FARMER", "QUALITY_CONTROL"})
 @Produces(MediaType.APPLICATION_JSON)
 public class EventAttachmentResource {
 
@@ -48,10 +48,6 @@ public class EventAttachmentResource {
         return eventAttachmentFacade.createAttachment(request, toEntityPart(request.getFile()));
     }
 
-    /**
-     * Chuyển part nhận được từ multipart/form-data sang {@link EntityPart}
-     * để facade xử lý thống nhất (MIME type, tên file, nội dung).
-     */
     private static EntityPart toEntityPart(InputPart part) {
         if (part == null) {
             return null;

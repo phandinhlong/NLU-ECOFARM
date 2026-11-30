@@ -13,13 +13,6 @@ import java.util.HexFormat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Fixture dùng chung với app Flutter (xem
- * {@code qr_code_blockchain/test/cross_language_fixture_test.dart}).
- *
- * <p>Seed là RFC 8032 TEST 1, không phải khoá thật của hệ thống. Nếu test này
- * đổi giá trị, phải cập nhật fixture phía Dart tương ứng.</p>
- */
 class QrTokenCodecCrossLanguageTest {
 
     private static final String KID = "qr-fixture-01";

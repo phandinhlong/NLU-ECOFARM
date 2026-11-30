@@ -4,11 +4,6 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * Vòng đời phiếu xuất kho của một lô hàng.
- * PENDING (tạo phiếu) -> SHIPPED (đã xuất kho) -> DELIVERED (nơi nhận đã xác nhận).
- * PENDING/SHIPPED có thể chuyển sang CANCELLED.
- */
 public enum ShipmentStatus {
     PENDING,
     SHIPPED,

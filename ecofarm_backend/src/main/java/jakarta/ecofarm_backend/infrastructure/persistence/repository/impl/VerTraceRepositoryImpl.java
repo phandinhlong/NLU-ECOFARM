@@ -127,11 +127,6 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
         }
     }
 
-    /**
-     * Tem đã ký: ưu tiên snapshot đúng với root trong payload. Nếu không tìm
-     * thấy (tem cũ, snapshot bị xoá, hoặc root bị sửa) trả snapshot mới nhất để
-     * tầng facade phát hiện STALE/MISMATCH thay vì tự động xác thực sai.
-     */
     private SnapshotData findSnapshotForTrace(Long batchId, QrCode qr) {
         if (qr.getSignedPayload() != null && !qr.getSignedPayload().isBlank()) {
             try {
@@ -141,7 +136,7 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
                     return matched;
                 }
             } catch (IllegalArgumentException ignored) {
-                // Payload hỏng: facade sẽ trả SIGNATURE_INVALID.
+
             }
         }
         return findLatestSnapshotByBatchId(batchId);

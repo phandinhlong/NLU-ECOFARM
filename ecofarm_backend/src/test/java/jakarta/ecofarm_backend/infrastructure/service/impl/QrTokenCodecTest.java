@@ -86,7 +86,7 @@ class QrTokenCodecTest {
 
     @Test
     void acceptsLongBatchCodeGeneratedFromGreenhouseCode() {
-        // DL- + 32-char greenhouse code + -yyyyMMdd + duplicate suffix.
+
         String longBatch = "DL-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345-20261118-1";
 
         String payload = codec.buildPayload(KID, CODE, longBatch, 42, ROOT, 1793250000L);

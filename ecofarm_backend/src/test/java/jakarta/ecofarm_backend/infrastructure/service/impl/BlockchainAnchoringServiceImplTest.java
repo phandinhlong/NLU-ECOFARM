@@ -21,12 +21,9 @@ import static jakarta.ecofarm_backend.support.TestDoubles.invokePrivate;
 import static jakarta.ecofarm_backend.support.TestDoubles.proxy;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Characterization tests for the anchoring retry / chain-selection internals. */
 class BlockchainAnchoringServiceImplTest {
 
     private final BlockchainAnchoringServiceImpl service = new BlockchainAnchoringServiceImpl();
-
-    // ---- parsePayload ----
 
     @Test
     void parsePayloadFailsSoftOnNullOrMalformedJson() {
@@ -40,8 +37,6 @@ class BlockchainAnchoringServiceImplTest {
         assertEquals(7, parsed.get("batchId").asLong());
         assertEquals(3, parsed.get("snapshotId").asLong());
     }
-
-    // ---- shouldAnchorPublic ----
 
     @Test
     void shouldAnchorPublicRequiresBatchIdAndPublishFlag() {
@@ -69,8 +64,6 @@ class BlockchainAnchoringServiceImplTest {
         assertFalse(noId, "missing batchId defaults to private-only");
     }
 
-    // ---- privateChainId ----
-
     @Test
     void privateChainIdFailsOpenToNullWhenConfigInvalid() {
         BlockchainConfig config = new BlockchainConfig();
@@ -82,8 +75,6 @@ class BlockchainAnchoringServiceImplTest {
         assertNull(invokePrivate(service, "privateChainId"),
                 "invalid config currently maps to null chainId (fail-open)");
     }
-
-    // ---- handleFailure / DLQ threshold ----
 
     @Test
     void handleFailureDeadLettersAfterFiveAttempts() {
@@ -104,8 +95,6 @@ class BlockchainAnchoringServiceImplTest {
         invokePrivate(service, "handleFailure", dead, new RuntimeException("boom"));
         assertTrue(calls.contains("markFailed"), "attempts+1=5 should go to DLQ");
     }
-
-    // ---- upsertAnchor ----
 
     @Test
     void upsertAnchorReusesExistingAnchorForSameChain() {
@@ -148,15 +137,12 @@ class BlockchainAnchoringServiceImplTest {
         assertEquals("SUBMITTED", merged.get().getStatus());
     }
 
-    // ---- markBatchActive ----
-
     @Test
     void markBatchActiveIsIdempotentAndOnlyTouchesAnchoringBatches() {
         MerkleSnapshot snapshot = MerkleSnapshot.builder().id(21L).build();
         Anchor anchor = new Anchor();
         anchor.setSnapshot(snapshot);
 
-        // 1. Batch still ANCHORING -> transition to ACTIVE.
         Batch anchoring = Batch.builder().id(1L).status("ANCHORING").build();
         inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return anchoring;
@@ -165,7 +151,6 @@ class BlockchainAnchoringServiceImplTest {
         invokePrivate(service, "markBatchActive", anchor);
         assertEquals("ACTIVE", anchoring.getStatus());
 
-        // 2. Batch already ACTIVE -> must not be saved/changed again.
         Batch active = Batch.builder().id(2L).status("ACTIVE").build();
         inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return active;
@@ -174,7 +159,6 @@ class BlockchainAnchoringServiceImplTest {
         invokePrivate(service, "markBatchActive", anchor);
         assertEquals("ACTIVE", active.getStatus(), "idempotent: already-active batch unchanged");
 
-        // 3. Anchor without snapshot -> no repository lookup, no throw.
         Anchor noSnapshot = new Anchor();
         assertDoesNotThrow(() -> invokePrivate(service, "markBatchActive", noSnapshot));
     }

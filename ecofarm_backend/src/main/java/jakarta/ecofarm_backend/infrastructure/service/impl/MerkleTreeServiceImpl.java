@@ -9,9 +9,6 @@ import org.web3j.crypto.Hash;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Dựng cây Merkle từ danh sách sự kiện canh tác đã xác thực (FR-PCK-002).
- */
 @ApplicationScoped
 public class MerkleTreeServiceImpl implements MerkleTreeService {
 

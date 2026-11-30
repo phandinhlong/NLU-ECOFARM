@@ -480,19 +480,14 @@ public class EventFacadeImpl implements EventFacade {
     private void approvalScope(CultivationEvent event, UserSecurityDetailsPrincipal principal, boolean allowAdminOverride) {
         User recorder = event.getRecordedBy();
 
-        // Không cho tự duyệt/từ chối sự kiện do chính mình ghi.
         if (recorder != null && recorder.getId().equals(principal.getId())) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
-        // Người duyệt được chỉ định luôn hợp lệ.
+
         if (event.getPendingApprover() != null && event.getPendingApprover().getId().equals(principal.getId())) {
             return;
         }
 
-        // Theo đặc tả API (FR-LOG-007), role ENGINEER được duyệt/từ chối sự kiện.
-        // Trước đây chỉ cho phép "assigner" của công nhân nên kỹ sư không duyệt được
-        // các lô do admin phân công (403 "You are not the assigned approver").
-        // Admin vẫn có quyền override.
         boolean isEngineer = principal.hasRole(RoleEnum.ENGINEER.name());
         boolean isAdmin = principal.hasRole(RoleEnum.ADMIN.name());
         if (isEngineer || (allowAdminOverride && isAdmin)) {

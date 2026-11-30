@@ -8,16 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Kiểm tra cách nhận diện chain public/private dùng chung ở anchoring,
- * reconciliation, verify và các endpoint admin.
- */
 class BlockchainChainUtilTest {
 
     private BlockchainConfig config() {
         BlockchainConfig config = new BlockchainConfig();
-        config.setPrivateNetworkId("1337");   // Besu
-        config.setPublicChainId(80002);       // Polygon Amoy
+        config.setPrivateNetworkId("1337");
+        config.setPublicChainId(80002);
         return config;
     }
 
@@ -38,13 +34,13 @@ class BlockchainChainUtilTest {
 
     @Test
     void legacyNullChainIdIsPrivate() {
-        // Anchor cũ trước khi có cột chainId đều nằm trên Besu private.
+
         assertTrue(BlockchainChainUtil.isPrivateChain(null, config()));
     }
 
     @Test
     void comparesPrivateIdNumerically() {
-        // "01337" và 1337 phải được coi là cùng một chain (không so sánh chuỗi).
+
         BlockchainConfig config = new BlockchainConfig();
         config.setPrivateNetworkId("01337");
         config.setPublicChainId(80002);

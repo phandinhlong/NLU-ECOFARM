@@ -13,7 +13,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 
-// Khong @Consumes(JSON) de POST verify khong can body (FE goi khong kem Content-Type)
 @Path("/trace")
 @Produces(MediaType.APPLICATION_JSON)
 public class PublicTraceResource {

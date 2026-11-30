@@ -17,7 +17,6 @@ import static jakarta.ecofarm_backend.support.TestDoubles.invokePrivate;
 import static jakarta.ecofarm_backend.support.TestDoubles.invokePrivateStatic;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Backend role-decision characterization: approval scope + static role checks. */
 class FacadeRoleLogicTest {
 
     private final EventFacadeImpl events = new EventFacadeImpl();
@@ -38,11 +37,9 @@ class FacadeRoleLogicTest {
         return ex.getCode();
     }
 
-    // ---- approvalScope ----
-
     @Test
     void cannotSelfApproveEvenAsEngineerOrAssigned() {
-        // Recorder == approver id -> always denied, even if principal is the assigned approver.
+
         CultivationEvent event = eventWithRecorder(5L, 5L);
         Integer code = denialCode(() -> invokePrivate(events, "approvalScope", event, principal(5L, RoleEnum.ENGINEER), true));
         assertEquals(ErrorCode.PERMISSION_DENIED.getCode(), code);
@@ -50,13 +47,13 @@ class FacadeRoleLogicTest {
 
     @Test
     void assignedApproverMayApproveRegardlessOfRole() {
-        CultivationEvent event = eventWithRecorder(5L, 9L); // recorder 5, pending approver 9
+        CultivationEvent event = eventWithRecorder(5L, 9L);
         assertDoesNotThrow(() -> invokePrivate(events, "approvalScope", event, principal(9L, RoleEnum.USER), false));
     }
 
     @Test
     void engineerMayApproveWithoutAssignment() {
-        CultivationEvent event = eventWithRecorder(5L, null); // no explicit approver
+        CultivationEvent event = eventWithRecorder(5L, null);
         assertDoesNotThrow(() -> invokePrivate(events, "approvalScope", event, principal(7L, RoleEnum.ENGINEER), false));
     }
 
@@ -64,11 +61,9 @@ class FacadeRoleLogicTest {
     void adminOverrideOnlyWhenAllowed() {
         CultivationEvent event = eventWithRecorder(5L, null);
 
-        // Admin override disabled -> denied with approver-specific code.
         assertEquals(ErrorCode.EVENT_APPROVER_NOT_ASSIGNED.getCode(),
                 denialCode(() -> invokePrivate(events, "approvalScope", event, principal(7L, RoleEnum.ADMIN), false)));
 
-        // Admin override enabled -> allowed.
         assertDoesNotThrow(() -> invokePrivate(events, "approvalScope", event, principal(7L, RoleEnum.ADMIN), true));
     }
 
@@ -81,8 +76,6 @@ class FacadeRoleLogicTest {
                     "role " + role + " must not approve");
         }
     }
-
-    // ---- requireEngineer / requireAdmin ----
 
     @Test
     void requireEngineerAcceptsOnlyEngineer() {
@@ -97,8 +90,6 @@ class FacadeRoleLogicTest {
         assertEquals(ErrorCode.PERMISSION_DENIED.getCode(),
                 denialCode(() -> invokePrivate(events, "requireAdmin", principal(1L, RoleEnum.ENGINEER))));
     }
-
-    // ---- BatchFacadeImpl static role checks ----
 
     @Test
     void batchHasRoleFromPrincipalAndUser() {

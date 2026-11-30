@@ -24,6 +24,11 @@ public class BatchServiceImpl implements BatchService {
     }
 
     @Override
+    public Long countBatches(PageCriteria criteria) {
+        return this.batchRepository.countBatches(criteria);
+    }
+
+    @Override
     public Batch findById(Long id) {
         return this.batchRepository.findById(id);
     }

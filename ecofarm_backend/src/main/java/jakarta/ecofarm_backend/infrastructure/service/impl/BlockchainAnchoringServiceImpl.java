@@ -107,13 +107,12 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             MerkleSnapshot snapshot = resolveSnapshot(payload);
 
             Integer privateChainId = privateChainId();
-            // Gửi lên Besu Private Chain
+
             String txHash = besuClient.sendTransaction(event.getEventData());
             upsertAnchor(snapshot, privateChainId, txHash,
                     besuClient.getCurrentBlockNumber(),
                     config.privateTxUrl(txHash));
 
-            // Gửi lên Polygon Public Chain chỉ khi lô được đánh dấu công khai.
             try {
                 if (shouldAnchorPublic(payload)
                         && config.getPublicRpcEndpoint() != null
@@ -201,10 +200,6 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         }
     }
 
-    /**
-     * Chỉ neo Polygon khi lô được đánh dấu publishPublic lúc kích hoạt.
-     * Thiếu batchId hoặc không tìm thấy lô thì mặc định chỉ neo private.
-     */
     private boolean shouldAnchorPublic(JsonNode payload) {
         if (payload == null || !payload.hasNonNull("batchId")) {
             return false;
@@ -221,10 +216,6 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         }
     }
 
-    /**
-     * Mỗi snapshot chỉ có tối đa một anchor cho mỗi chain. Nếu retry sau khi
-     * giao dịch đã gửi, cập nhật anchor cũ thay vì tạo bản ghi trùng.
-     */
     private void upsertAnchor(MerkleSnapshot snapshot, Integer chainId, String txHash,
                               long blockNumber, String explorerUrl) {
         Anchor anchor = null;
@@ -248,7 +239,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
     }
 
     private BlockchainClient selectClient(Integer chainId) {
-        // Anchor cũ (chainId=null) hoặc chain private → Besu; public → Polygon.
+
         return BlockchainChainUtil.isPublicChain(chainId, config) ? polygonClient : besuClient;
     }
 
@@ -267,9 +258,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                         anchor.setBlockNumber(client.getCurrentBlockNumber());
                     }
                     if (confirmations >= required) {
-                        // Chuyển lô ANCHORING -> ACTIVE trước khi đánh dấu anchor CONFIRMED.
-                        // Nếu bước này lỗi, anchor vẫn ở SUBMITTED để chu kỳ sau retry
-                        // (markBatchActive idempotent: chỉ chuyển khi lô đang ANCHORING).
+
                         markBatchActive(anchor);
                         anchor.setStatus("CONFIRMED");
                         anchor.setAnchoredAt(System.currentTimeMillis());
@@ -287,14 +276,8 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         }
     }
 
-    /**
-     * Khi anchor đã đủ số confirmations, chuyển lô ANCHORING -> ACTIVE để đồng bộ
-     * `batches.status` với trạng thái neo. Idempotent: bỏ qua nếu lô không còn ở
-     * ANCHORING (đã ACTIVE/đã thu hồi) hoặc không xác định được lô.
-     */
     private void markBatchActive(Anchor anchor) {
-        // anchor.snapshot là proxy LAZY: chỉ đọc id (không khởi tạo), rồi tra lô
-        // qua query riêng để tránh LazyInitializationException ngoài transaction.
+
         if (anchor.getSnapshot() == null || anchor.getSnapshot().getId() == null) {
             return;
         }

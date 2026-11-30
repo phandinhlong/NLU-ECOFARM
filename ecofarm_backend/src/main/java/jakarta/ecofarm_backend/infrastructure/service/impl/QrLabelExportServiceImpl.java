@@ -33,9 +33,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Sinh mã QR ngẫu nhiên và xuất tệp tem PDF / ZPL / CSV (FR-PCK-003, FR-PCK-004).
- */
 @ApplicationScoped
 public class QrLabelExportServiceImpl implements QrLabelExportService {
 

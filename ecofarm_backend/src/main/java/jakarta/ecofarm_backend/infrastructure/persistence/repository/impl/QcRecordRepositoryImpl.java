@@ -38,8 +38,7 @@ public class QcRecordRepositoryImpl implements QcRecordRepository {
 
     @Override
     public QcRecord findLatestByBatchId(Long batchId) {
-        // Fetch join cac quan he lazy duoc toResponse() doc ngoai transaction
-        // (batch, batch.variety, inspectedByUser, reviewedByUser) de tranh LazyInitializationException.
+
         List<QcRecord> list = em.createQuery(
                         "select distinct q from QcRecord q "
                                 + "left join fetch q.batch "

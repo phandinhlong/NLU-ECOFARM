@@ -5,9 +5,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * Một lần xuất/in tem QR của lô (lấy từ audit log QR_GENERATED / QR_REPRINT).
- */
 @Getter
 @Builder
 @NoArgsConstructor

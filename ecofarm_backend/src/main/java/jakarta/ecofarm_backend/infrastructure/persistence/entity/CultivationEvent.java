@@ -21,7 +21,6 @@ import java.util.List;
 @NoArgsConstructor
 public class CultivationEvent extends BaseEntity {
 
-    // JPA relation thay cho DB foreign key (batches.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "batch_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
@@ -52,7 +51,6 @@ public class CultivationEvent extends BaseEntity {
     @Builder.Default
     private EventReviewStatus reviewStatus = EventReviewStatus.UNREVIEWED;
 
-    // JPA relation thay cho DB foreign key (users.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "reviewed_by", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
@@ -76,7 +74,6 @@ public class CultivationEvent extends BaseEntity {
     @Column(name = "amend_note", columnDefinition = "TEXT")
     private String amendNote;
 
-    // JPA relation thay cho DB foreign key (users.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "recorded_by", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
@@ -88,7 +85,6 @@ public class CultivationEvent extends BaseEntity {
     @Column(name = "client_event_id", unique = true)
     private String clientEventId;
 
-    // JPA self relation thay cho DB foreign key (cultivation_events.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "amends_event_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore

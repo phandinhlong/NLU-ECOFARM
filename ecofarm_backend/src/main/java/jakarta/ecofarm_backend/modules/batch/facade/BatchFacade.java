@@ -19,6 +19,8 @@ public interface BatchFacade {
 
     BaseResponse<CursorPageResponse<BatchListItemResponse>> findBatchesByCriteria(PageCriteria criteria);
 
+    BaseResponse<Long> countBatches(PageCriteria criteria);
+
     BaseResponse<BatchDetailResponse> findBatchDetail(Long batchId);
 
     BaseResponse<BatchDetailResponse> createBatch(CreateBatchRequest request);
@@ -42,4 +44,6 @@ public interface BatchFacade {
     BaseResponse<QcResponse> getLatestQc(Long batchId);
 
     BaseResponse<HarvestResponse> harvestBatch(Long batchId, HarvestRequest request);
+
+    BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse>> findHistory(Long batchId);
 }

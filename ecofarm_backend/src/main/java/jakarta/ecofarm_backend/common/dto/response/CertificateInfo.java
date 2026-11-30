@@ -20,7 +20,6 @@ public class CertificateInfo {
     private String validFrom;
     private String validTo;
 
-    // JPQL constructor expression: đổi LocalDate sang String ngay khi chiếu từ DB
     public CertificateInfo(String certType, String certNo, LocalDate validFrom, LocalDate validTo) {
         this.certType = certType;
         this.certNo = certNo;

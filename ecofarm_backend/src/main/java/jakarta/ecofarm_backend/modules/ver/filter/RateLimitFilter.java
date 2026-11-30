@@ -18,8 +18,6 @@ import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// Khong danh dau @Provider de chi duoc dang ky trong VerPublicApplication,
-// tranh bi ApplicationConfig quet tu dong ap dung cho toan bo /api
 @PreMatching
 @Priority(FilterOrder.CORS)
 public class RateLimitFilter implements ContainerRequestFilter {

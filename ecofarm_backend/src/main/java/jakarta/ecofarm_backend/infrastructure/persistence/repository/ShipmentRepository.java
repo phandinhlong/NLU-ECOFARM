@@ -37,10 +37,6 @@ public class ShipmentRepository {
         return results.isEmpty() ? null : results.get(0);
     }
 
-    /**
-     * Cursor page theo id giảm dần: trả tối đa {@code limit + 1} bản ghi để facade
-     * biết còn trang sau hay không.
-     */
     public List<Shipment> findPage(Long batchId, ShipmentStatus status, Long lastIndex, int limit) {
         StringBuilder jpql = new StringBuilder("""
                 select s from Shipment s

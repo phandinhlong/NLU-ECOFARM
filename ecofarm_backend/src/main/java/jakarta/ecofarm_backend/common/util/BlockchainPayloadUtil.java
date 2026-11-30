@@ -6,10 +6,6 @@ import org.web3j.utils.Numeric;
 
 import java.nio.charset.StandardCharsets;
 
-/**
- * Giải mã Merkle root từ payload neo trên chain. Anchoring ghi JSON UTF-8 vào
- * input của một giao dịch self-transfer, nên root nằm ở trường "merkleRoot".
- */
 public final class BlockchainPayloadUtil {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -17,10 +13,6 @@ public final class BlockchainPayloadUtil {
     private BlockchainPayloadUtil() {
     }
 
-    /**
-     * Trích merkleRoot từ calldata dạng JSON do anchoring ghi vào tx input.
-     * Trả null nếu input không phải payload JSON của EcoFarm (vd: calldata contract).
-     */
     public static String extractMerkleRootFromInput(String input) {
         if (input == null) {
             return null;
@@ -41,7 +33,6 @@ public final class BlockchainPayloadUtil {
         }
     }
 
-    /** Chuẩn hoá root về 0x + 64 hex thường; trả null nếu không hợp lệ. */
     public static String normalizeRoot(String value) {
         if (value == null) {
             return null;

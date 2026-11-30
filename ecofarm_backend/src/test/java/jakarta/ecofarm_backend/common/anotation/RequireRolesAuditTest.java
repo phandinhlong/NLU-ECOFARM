@@ -79,8 +79,7 @@ class RequireRolesAuditTest {
 
     @Test
     void requireAllIsNeverUsedInProduction() {
-        // Characterization: the option exists in RequireRoles.java:22 but no
-        // endpoint uses it, which is why the filter's bug is currently latent.
+
         Set<String> withRequireAll = allDeclarations().stream()
                 .filter(Entry::requireAll).map(Entry::location)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -89,8 +88,7 @@ class RequireRolesAuditTest {
 
     @Test
     void noEndpointDeclaresAnEmptyRoleList() {
-        // An empty list is interpreted as "deny" by RoleAuthorizationFilter but
-        // "allow any authenticated" by RequireRolesInterceptor (known divergence).
+
         assertTrue(allDeclarations().stream().noneMatch(e -> e.roles().isEmpty()));
     }
 

@@ -8,6 +8,7 @@ import jakarta.ecofarm_backend.common.dto.request.ExtraQrRequest;
 import jakarta.ecofarm_backend.common.dto.response.ActivateResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
+import jakarta.ecofarm_backend.common.dto.response.QrCodeListResponse;
 import jakarta.ecofarm_backend.common.dto.response.ExportedBatchResponse;
 import jakarta.ecofarm_backend.common.dto.response.ExtraQrResponse;
 import jakarta.ecofarm_backend.common.dto.response.QrExportHistoryResponse;
@@ -23,18 +24,11 @@ public interface PackagingFacade {
 
     BaseResponse<QrLabelResponse> previewQrLabel(Long batchId, Integer serial);
 
-    /**
-     * Liệt kê toàn bộ tem QR của lô (1 tem/đơn vị đóng gói). Tem chưa có sẽ được
-     * sinh và ký theo Merkle snapshot giống endpoint xem trước.
-     */
     BaseResponse<java.util.List<QrLabelResponse>> listQrLabels(Long batchId);
 
-    /**
-     * Danh sách lô đã xuất ra thị trường (ACTIVE/SHIPPED) kèm tình trạng tem QR
-     * (tổng/đã in/chưa in/số lần in lại) và trạng thái neo blockchain.
-     */
+    BaseResponse<QrCodeListResponse> findQrCodesPage(Long batchId, int page, int size, String keyword);
+
     BaseResponse<CursorPageResponse<ExportedBatchResponse>> findExportedBatches(ExportedBatchCriteria criteria);
 
-    /** Lịch sử xuất/in tem QR của lô (audit log QR_GENERATED / QR_REPRINT). */
     BaseResponse<java.util.List<QrExportHistoryResponse>> findQrExportHistory(Long batchId);
 }

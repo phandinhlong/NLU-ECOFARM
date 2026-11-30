@@ -6,9 +6,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Tham số xuất tem QR (in lần đầu hoặc in lại) theo khoảng serial và định dạng tệp.
- */
 @Getter
 @Setter
 @Builder

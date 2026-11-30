@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Cấu hình log dùng chung cho mọi môi trường.
+
+  Quy ước mức log (đổi ở đây, không đổi trong code):
+    ERROR  - hỏng chức năng, cần xử lý ngay
+    WARN   - bất thường nhưng hệ thống vẫn chạy
+    INFO   - mốc nghiệp vụ (tạo lô, ký tem, duyệt nhật ký…)
+    DEBUG  - chỉ bật tạm khi đi tìm lỗi (xem log4j2-dev.xml)
+
+  Trước đây tệp này để DEBUG cho cả package dự án và TRACE cho tham số JDBC, cộng
+  với LoggingFilter ghi 2 dòng cho mỗi request, nên server.log phình lên ~100 MB
+  và 490.000 dòng DEBUG sau vài tuần. Muốn xem lại chi tiết thì chạy với
+  -Dlog4j.configurationFile=log4j2-dev.xml thay vì nâng mức ở đây.
+-->
 <Configuration status="WARN">
     <Appenders>
         <Console name="Console" target="SYSTEM_OUT">
@@ -7,27 +21,39 @@
     </Appenders>
 
     <Loggers>
-        <!-- Package của dự án -->
-        <Logger name="jakarta.ecofarm_backend" level="DEBUG" additivity="false">
+        <!-- Package của dự án: chỉ ghi mốc nghiệp vụ, không ghi vòng lặp nội bộ. -->
+        <Logger name="jakarta.ecofarm_backend" level="INFO" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
-        <Logger name="vn.edu.nlu.ecofarm" level="DEBUG" additivity="false">
-            <AppenderRef ref="Console"/>
-        </Logger>
-
-        <!-- Hibernate SQL Logging -->
-        <Logger name="org.hibernate.SQL" level="DEBUG" additivity="false">
-            <AppenderRef ref="Console"/>
-        </Logger>
-        <Logger name="org.hibernate.orm.jdbc.bind" level="TRACE" additivity="false">
+        <Logger name="vn.edu.nlu.ecofarm" level="INFO" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
 
-        <!-- Server libraries -->
-        <Logger name="org.glassfish.jersey" level="WARN">
+        <!-- Hibernate: tắt SQL và tham số. Bật lại tạm bằng log4j2-dev.xml. -->
+        <Logger name="org.hibernate" level="WARN" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
-        <Logger name="org.jboss" level="WARN">
+        <Logger name="org.hibernate.SQL" level="WARN" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
+        <Logger name="org.hibernate.orm.jdbc.bind" level="WARN" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
+        <Logger name="org.hibernate.type.descriptor.sql" level="WARN" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
+
+        <!--
+          RESTEasy ghi DEBUG cho từng lần chọn MessageBodyWriter/Provider — mỗi request
+          sinh hàng chục dòng vô nghĩa với người vận hành. Chỉ cần cảnh báo.
+        -->
+        <Logger name="org.jboss.resteasy" level="WARN" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
+        <Logger name="org.glassfish.jersey" level="WARN" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
+        <Logger name="org.jboss" level="WARN" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
 
@@ -36,4 +62,3 @@
         </Root>
     </Loggers>
 </Configuration>
-

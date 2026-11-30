@@ -118,6 +118,21 @@ public class PackagingResource {
         return packagingFacade.listQrLabels(batchId);
     }
 
+    @GET
+    @Path("/{batchId}/qr/codes/page")
+    @RequireRoles({"PACKER", "ENGINEER", "ADMIN", "QUALITY_CONTROL"})
+    @Operation(
+            summary = "Danh sách tem QR của lô (phân trang, chỉ đọc)",
+            description = "Dùng cho màn hình 'Danh sách mã QR đã tạo'. Không tự sinh tem: tem chỉ được tạo khi in hoặc khi thêm tem có lý do."
+    )
+    public BaseResponse<jakarta.ecofarm_backend.common.dto.response.QrCodeListResponse> findQrCodesPage(
+            @PathParam("batchId") Long batchId,
+            @QueryParam("page") @DefaultValue("0") Integer page,
+            @QueryParam("size") @DefaultValue("20") Integer size,
+            @QueryParam("keyword") String keyword) {
+        return packagingFacade.findQrCodesPage(batchId, page, size, keyword);
+    }
+
     @POST
     @Path("/{batchId}/qr/extra")
     @RequireRoles({"PACKER"})

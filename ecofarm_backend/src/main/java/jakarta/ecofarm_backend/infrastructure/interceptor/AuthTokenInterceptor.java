@@ -64,7 +64,8 @@ public class AuthTokenInterceptor implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext ctx) throws IOException {
         if (isPublicEndpoint(ctx)) {
-            log.info("public api");
+
+            log.debug("public api");
             return;
         }
 

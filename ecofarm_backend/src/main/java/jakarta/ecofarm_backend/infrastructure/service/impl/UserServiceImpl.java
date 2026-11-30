@@ -1,6 +1,8 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import jakarta.ecofarm_backend.common.dto.request.UserAdminCriteria;
 import jakarta.ecofarm_backend.common.dto.request.UserCriteria;
+import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.UserRepository;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
@@ -48,5 +50,25 @@ public class UserServiceImpl implements UserService {
     @Override
     public List<User> findPage(UserCriteria criteria) {
         return this.userRepository.findPage(criteria);
+    }
+
+    @Override
+    public List<User> findAdminPage(UserAdminCriteria criteria) {
+        return this.userRepository.findAdminPage(criteria);
+    }
+
+    @Override
+    public long countAdmin(UserAdminCriteria criteria) {
+        return this.userRepository.countAdmin(criteria);
+    }
+
+    @Override
+    public Optional<User> findByIdWithRoles(Long id) {
+        return this.userRepository.findByIdWithRoles(id);
+    }
+
+    @Override
+    public long countActiveWithRole(RoleEnum role) {
+        return this.userRepository.countActiveWithRole(role);
     }
 }

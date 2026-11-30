@@ -119,9 +119,6 @@ public class BlockchainServiceImpl implements BlockchainService {
     public jakarta.ecofarm_backend.common.dto.response.AnchorStatus getAnchorStatus(Long batchId) {
         Optional<MerkleSnapshot> snapshotOpt = Optional.ofNullable(snapshotService.findByBatchId(batchId));
 
-        // batchStatus phải phản ánh trạng thái thật của bảng batches để client polling
-        // biết khi nào lô ACTIVE. Suy từ anchor (toBatchStatus) luôn trả ANCHORING nên
-        // giao diện không bao giờ thoát khỏi trạng thái "đang neo".
         Batch batch = batchService.findById(batchId);
         String actualBatchStatus = batch != null && batch.getStatus() != null ? batch.getStatus() : null;
 
@@ -149,8 +146,6 @@ public class BlockchainServiceImpl implements BlockchainService {
 
         List<Anchor> anchors = anchorService.findBySnapshotId(snapshot.getId());
 
-        // Mỗi snapshot có thể có 2 anchor (Besu private + Polygon public). Phải tách
-        // riêng, nếu không txHash của chain này sẽ bị hiển thị cho chain kia.
         Anchor privateAnchor = latestAnchor(anchors, false);
         Anchor publicAnchor = latestAnchor(anchors, true);
 
@@ -219,7 +214,6 @@ public class BlockchainServiceImpl implements BlockchainService {
         return publicChain;
     }
 
-    /** public=true chọn anchor Polygon, public=false chọn anchor Besu (hoặc legacy chainId=null). */
     private Anchor latestAnchor(List<Anchor> anchors, boolean publicChain) {
         return anchors.stream()
                 .filter(a -> publicChain
@@ -324,7 +318,7 @@ public class BlockchainServiceImpl implements BlockchainService {
                 try {
                     leafHashes = merkleTreeService.buildTree(batch != null ? batch.getSaltEnc() : null, cultivateEvents).leafHashes();
                 } catch (IllegalArgumentException ignored) {
-                    // snapshot không có sự kiện hợp lệ → trả leaves rỗng thay vì root giả
+
                 }
             }
             for (int i = 0; i < leafHashes.size(); i++) {
@@ -350,7 +344,7 @@ public class BlockchainServiceImpl implements BlockchainService {
 
             List<Anchor> anchors = anchorService.findBySnapshotId(snapshot.getId());
             if (anchors != null && !anchors.isEmpty()) {
-                // Ưu tiên anchor public đã xác nhận, rồi mới tới anchor private/newest.
+
                 Anchor best = anchors.stream()
                         .max(Comparator.comparingInt((Anchor a) -> BlockchainChainUtil.isPublicChain(a.getChainId(), config) ? 100 : 0)
                                 .thenComparing(a -> "CONFIRMED".equals(a.getStatus()) ? 50 : 0)

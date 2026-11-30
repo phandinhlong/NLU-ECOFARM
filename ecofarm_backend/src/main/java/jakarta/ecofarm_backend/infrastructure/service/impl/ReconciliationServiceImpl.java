@@ -82,11 +82,6 @@ public class ReconciliationServiceImpl implements ReconciliationService {
         return cache.computeIfAbsent(anchor.getTxHash(), key -> readRoot(anchor, publicChain));
     }
 
-    /**
-     * Đối soát root trên từng chain với DB. Private chain luôn được neo, public
-     * chain chỉ có khi lô publishPublic. Trả "OK" khi mọi root hiện có đều khớp;
-     * ngược lại trả mã MISMATCH tương ứng để bộ lọc onlyMismatch hoạt động.
-     */
     private String resolveResult(String dbRoot,
                                  Anchor privateAnchor, String privateRoot,
                                  Anchor publicAnchor, String publicRoot) {
@@ -104,7 +99,6 @@ public class ReconciliationServiceImpl implements ReconciliationService {
         return "OK";
     }
 
-    /** Đọc Merkle root thật từ calldata của anchor trên chain tương ứng. */
     private String readRoot(Anchor anchor, boolean publicChain) {
         if (anchor == null || anchor.getTxHash() == null || anchor.getTxHash().isBlank()) {
             return null;
@@ -120,7 +114,6 @@ public class ReconciliationServiceImpl implements ReconciliationService {
         }
     }
 
-    /** public=true chọn anchor Polygon, public=false chọn anchor Besu (hoặc legacy chainId=null). */
     private Anchor latestAnchor(List<Anchor> anchors, boolean publicChain) {
         if (anchors == null) {
             return null;

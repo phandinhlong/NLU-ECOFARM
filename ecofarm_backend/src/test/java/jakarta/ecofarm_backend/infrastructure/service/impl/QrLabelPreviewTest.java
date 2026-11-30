@@ -10,10 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Hợp đồng URL in trên tem phải khớp với parser của app Flutter:
- * {@code /t/{code 24 ký tự}[?p={payload b64url}&s={signature b64url}]}.
- */
 class QrLabelPreviewTest {
 
     private static final String BASE = "https://trace.ecofarm.vn";

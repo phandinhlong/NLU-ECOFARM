@@ -38,9 +38,7 @@ class AnchorStatusTest {
 
     @Test
     void documentsCurrentFromStringFailOpen() {
-        // KNOWN BUG: null/blank/unknown input silently maps to CONFIRMED, so a
-        // missing/corrupt anchor status is treated as finalized and non-retryable
-        // (common/enums/AnchorStatus.java:51-60).
+
         assertEquals(AnchorStatus.CONFIRMED, AnchorStatus.fromString(null));
         assertEquals(AnchorStatus.CONFIRMED, AnchorStatus.fromString(""));
         assertEquals(AnchorStatus.CONFIRMED, AnchorStatus.fromString("   "));

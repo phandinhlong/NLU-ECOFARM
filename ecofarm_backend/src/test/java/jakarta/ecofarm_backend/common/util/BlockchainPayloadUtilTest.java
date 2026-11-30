@@ -36,8 +36,8 @@ class BlockchainPayloadUtilTest {
     void extractRootReturnsNullForNonPayloadInput() {
         assertNull(BlockchainPayloadUtil.extractMerkleRootFromInput(null));
         assertNull(BlockchainPayloadUtil.extractMerkleRootFromInput(""));
-        assertNull(BlockchainPayloadUtil.extractMerkleRootFromInput("0x123")); // odd hex length
-        assertNull(BlockchainPayloadUtil.extractMerkleRootFromInput("0xaabb")); // hex but not JSON
+        assertNull(BlockchainPayloadUtil.extractMerkleRootFromInput("0x123"));
+        assertNull(BlockchainPayloadUtil.extractMerkleRootFromInput("0xaabb"));
         assertNull(BlockchainPayloadUtil.extractMerkleRootFromInput("not-hex-at-all"));
     }
 

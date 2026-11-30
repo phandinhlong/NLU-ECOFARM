@@ -69,7 +69,7 @@ public class TraceFacadeImpl implements TraceFacade {
     private static final Logger log = LogManager.getLogger(TraceFacadeImpl.class);
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    
+
     private static final String RESULT_MATCH = "MATCH";
     private static final String RESULT_MISMATCH = "MISMATCH";
     private static final String RESULT_UNAVAILABLE = "UNAVAILABLE";
@@ -129,7 +129,8 @@ public class TraceFacadeImpl implements TraceFacade {
 
     @Override
     public PublicTrace getTrace(String code, String clientIp, String userAgent) {
-        log.info("getTrace code={}", code);
+
+        log.debug("getTrace code={}", code);
         TraceData data = requireTrace(code);
         PublicTrace trace = mapToResponse(data);
         trace.setScanInfo(recordScan(code, clientIp, userAgent));
@@ -160,10 +161,6 @@ public class TraceFacadeImpl implements TraceFacade {
         return data;
     }
 
-    /**
-     * Ghi nhận lượt quét tem (FR-PCK-006). Lỗi ghi log không được làm hỏng
-     * luồng tra cứu công khai.
-     */
     private ScanInfo recordScan(String code, String clientIp, String userAgent) {
         try {
             QrCode qr = qrCodeService.findByCode(code);
@@ -204,7 +201,6 @@ public class TraceFacadeImpl implements TraceFacade {
         }
     }
 
-    // Cùng quy ước batchKey -> batchIdHash với module packaging để contract đọc đúng root
     private String batchKey(TraceData data) {
         return data.getBatchCode() != null ? data.getBatchCode() : String.valueOf(data.getBatchId());
     }
@@ -232,7 +228,6 @@ public class TraceFacadeImpl implements TraceFacade {
         return chainId != null ? "Chain " + chainId : null;
     }
 
-    // contract BlockchainAnchoring: getMerkleRoot(bytes32 batchId) -> bytes32
     private String buildGetRootCalldata(TraceData data) {
         String batchIdHash = Hash.sha3String(batchKey(data));
         Function function = new Function(GET_MERKLE_ROOT, Collections.singletonList(new Bytes32(Numeric.hexStringToByteArray(batchIdHash))), Collections.emptyList());
@@ -253,7 +248,6 @@ public class TraceFacadeImpl implements TraceFacade {
             builder.txHash(anchor.getTxHash()).blockNumber(anchor.getBlockNumber()).anchoredAt(anchor.getAnchoredAt()).explorerUrl(explorerUrl(anchor)).chain(chainName(chainId)).chainId(chainId).contractAddress(anchor.getContractAddress()).confirmations(anchor.getConfirmations());
         }
 
-        // 1. Xác thực chữ ký (defense in depth; app đã xác thực offline trước khi gọi API).
         QrTokenCodec.ParsedQr token = null;
         if (data.getSignedPayload() != null && !data.getSignedPayload().isBlank()) {
             if (data.getSignature() == null || data.getSignature().isBlank()) {
@@ -275,7 +269,6 @@ public class TraceFacadeImpl implements TraceFacade {
             }
             builder.signature(SignatureStatus.VALID.name());
 
-            // Tem chỉ có giá trị trong N ngày kể từ lúc ký (iat nằm trong payload đã ký).
             if (isQrExpired(token.iat(), checkedAt / 1000L, qrExpiryDays)) {
                 return builder.result(VerifyResultStatus.EXPIRED.name()).message("Tem đã hết hạn: QR chỉ có giá trị trong " + qrExpiryDays + " ngày kể từ khi ký").build();
             }
@@ -287,12 +280,10 @@ public class TraceFacadeImpl implements TraceFacade {
             return builder.result(VerifyResultStatus.UNAVAILABLE.name()).message("Chưa có snapshot Merkle cho mã này").build();
         }
 
-        // 2. Root trong token phải trùng snapshot đang dùng để xác thực.
         if (token != null && !token.rootHex().equalsIgnoreCase(storedRoot)) {
             return builder.result(VerifyResultStatus.STALE.name()).message("Root trong tem không khớp snapshot hiện tại — tem đã cũ hoặc lô đã được neo lại").build();
         }
 
-        // 3. Dựng lại Merkle root từ dữ liệu sự kiện và so với root đã lưu.
         String computedRoot;
         try {
             computedRoot = merkleTreeService.buildTree(data.getSaltEnc(), data.getEvents()).merkleRoot();
@@ -315,9 +306,6 @@ public class TraceFacadeImpl implements TraceFacade {
             return builder.result(VerifyResultStatus.UNAVAILABLE.name()).message("Chain " + chainId + " chưa được hỗ trợ xác thực (Polygon Amoy và private chain Besu)").build();
         }
 
-        // 4. Đọc root thật trên chain. Anchor hiện tại là self-transfer chứa JSON
-        //    payload trong calldata, nên đọc eth_getTransactionByHash.input trước.
-        //    Chỉ fallback sang contract call khi anchor có contractAddress.
         String cacheKey = chainId + ":" + anchor.getTxHash();
         String onChainRoot = anchorRootCache.get(cacheKey);
         if (onChainRoot == null) {
@@ -342,7 +330,6 @@ public class TraceFacadeImpl implements TraceFacade {
             return builder.result(VerifyResultStatus.UNAVAILABLE.name()).message("Không đọc được root trên " + chainName(chainId) + ", vui lòng thử lại sau").build();
         }
 
-        // 5. Đủ confirmations mới được coi là đã neo.
         int confirmations;
         try {
             confirmations = client.getConfirmations(anchor.getTxHash());
@@ -366,10 +353,6 @@ public class TraceFacadeImpl implements TraceFacade {
         return builder.result(VerifyResultStatus.MATCH.name()).message("Dữ liệu khớp với root trên " + chainName(chainId) + " — xác thực thành công").build();
     }
 
-    /**
-     * Anchor được ưu tiên: chain public đã CONFIRMED (bằng chứng công khai),
-     * sau đó chain private, cuối cùng là anchor mới nhất có txHash.
-     */
     private PublicChainStatus selectAnchor(List<PublicChainStatus> anchors) {
         if (anchors == null || anchors.isEmpty()) {
             return null;
@@ -388,10 +371,6 @@ public class TraceFacadeImpl implements TraceFacade {
         return score;
     }
 
-    /**
-     * Anchoring ghi JSON UTF-8 vào input của self-transfer. Trả về merkleRoot
-     * nếu input đúng định dạng; null nếu là calldata contract hoặc dữ liệu lạ.
-     */
     private String extractMerkleRootFromInput(String input) {
         if (input == null) {
             return null;
@@ -412,10 +391,6 @@ public class TraceFacadeImpl implements TraceFacade {
         }
     }
 
-    /**
-     * Chuẩn hoá root về {@code 0x} + 64 hex thường. Trả null nếu không hợp lệ
-     * để không bao giờ so sánh/“đoán” một root sai.
-     */
     private String normalizeRoot(String value) {
         if (value == null) {
             return null;
@@ -453,8 +428,7 @@ public class TraceFacadeImpl implements TraceFacade {
                 .timeline(data.getTimeline());
 
         if (data.getBatchCode() != null) {
-            // `batchStatus` đã được VerTraceRepositoryImpl nạp sẵn; thiếu dòng .status(...)
-            // thì BatchInfo.status luôn null và trang tra cứu phải tự bịa trạng thái.
+
             BatchInfo batch = BatchInfo.builder().batchCode(data.getBatchCode()).status(data.getBatchStatus()).varietyName(data.getVarietyName()).greenhouseCode(data.getGreenhouseCode()).greenhouseName(data.getGreenhouseName()).sowDate(data.getSowDate()).harvestDate(data.getHarvestDate()).activatedAt(data.getActivatedAt()).active(data.getBatchActive()).publishPublic(data.getPublishPublic()).recalled(data.getRecalled()).build();
             trace.batch(batch);
         }
@@ -574,11 +548,6 @@ public class TraceFacadeImpl implements TraceFacade {
         }
     }
 
-    /**
-     * Tem hết hạn khi thời điểm kiểm tra vượt quá {@code expiryDays} kể từ lúc ký.
-     * Tách static (package-private) để unit-test không cần CDI. Dùng {@code long}
-     * cho phép nhân số ngày để tránh tràn int.
-     */
     static boolean isQrExpired(long iatEpochSeconds, long nowEpochSeconds, int expiryDays) {
         return nowEpochSeconds > iatEpochSeconds + (long) expiryDays * 86400L;
     }

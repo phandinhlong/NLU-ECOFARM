@@ -176,7 +176,6 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
         shipment.setStatus(current.fire(ShipmentEvent.CANCEL).name());
         Shipment saved = shipmentService.save(shipment);
 
-        // Huỷ phiếu cuối cùng của lô đã xuất kho thì trả lô về ACTIVE để bán tiếp.
         Batch batch = saved.getBatch();
         if (batch != null && statusOf(batch) == BatchStatus.SHIPPED
                 && shipmentService.countActiveByBatchId(batch.getId()) == 0) {

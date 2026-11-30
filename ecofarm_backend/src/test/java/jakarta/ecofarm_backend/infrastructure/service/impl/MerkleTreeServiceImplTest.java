@@ -42,14 +42,14 @@ class MerkleTreeServiceImplTest {
         String reordered = service.buildTree(7L, List.of(event(2, "b"), event(1, "a"))).merkleRoot();
         assertNotEquals(salted, unsalted);
         assertNotEquals(salted, reordered);
-        assertEquals(unsalted, service.buildTree(0L, events).merkleRoot()); // null salt => "0"
+        assertEquals(unsalted, service.buildTree(0L, events).merkleRoot());
     }
 
     @Test
     void oddLeafCountDuplicatesLastLeaf() {
         MerkleResult two = service.buildTree(1L, List.of(event(1, "a"), event(2, "b")));
         MerkleResult three = service.buildTree(1L, List.of(event(1, "a"), event(2, "b"), event(2, "b")));
-        // third leaf duplicates the second one's (seq,hash) so both trees share the same leaves
+
         assertEquals(3, three.leafHashes().size());
         assertEquals(two.leafHashes().get(0), three.leafHashes().get(0));
         assertEquals(two.leafHashes().get(1), three.leafHashes().get(1));

@@ -13,24 +13,17 @@ import org.jboss.resteasy.plugins.providers.multipart.InputPart;
 
 import java.math.BigDecimal;
 
-/**
- * Request body (multipart/form-data) to create an EventAttachment.
- * Bound by RESTEasy via {@code @MultipartForm} on the resource parameter: each
- * {@code @FormParam} field is filled from the corresponding part of the body.
- */
 @Getter
 @ToString
 @AllArgsConstructor
 @NoArgsConstructor
 public class CreateEventAttachmentRequest {
 
-    /** CultivationEvent ID to which this attachment belongs. */
     @FormParam("eventId")
     @NotNull(message = "eventId is required")
     @Positive(message = "eventId must be positive")
     private Long eventId;
 
-    /** Device capture epoch timestamp in millis (optional). */
     @FormParam("capturedAt")
     private Long capturedAt;
 
@@ -47,7 +40,6 @@ public class CreateEventAttachmentRequest {
     @FormParam("gpsAccuracyM")
     private Double gpsAccuracyM;
 
-    /** Uploaded file part. */
     @FormParam("file")
     private InputPart file;
 }

@@ -90,6 +90,13 @@ public class BatchFacadeImpl implements BatchFacade {
     private QcService qcService;
 
     @Override
+    public BaseResponse<Long> countBatches(PageCriteria criteria) {
+        UserSecurityDetailsPrincipal principal = requirePrincipal();
+        criteria.setMineUserId(Boolean.TRUE.equals(criteria.getMine()) && hasRole(principal, RoleEnum.FARMER) ? principal.getId() : null);
+        return BaseResponse.build(batchService.countBatches(criteria));
+    }
+
+    @Override
     public BaseResponse<CursorPageResponse<BatchListItemResponse>> findBatchesByCriteria(PageCriteria criteria) {
         UserSecurityDetailsPrincipal principal = requirePrincipal();
         criteria.setMineUserId(Boolean.TRUE.equals(criteria.getMine()) && hasRole(principal, RoleEnum.FARMER) ? principal.getId() : null);
@@ -560,6 +567,31 @@ public class BatchFacadeImpl implements BatchFacade {
                 .detail(param.getDetail())
                 .ipAddr(param.getIpAddr())
                 .build();
+    }
+
+    @Override
+    public BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse>> findHistory(Long batchId) {
+        if (batchService.findById(batchId) == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+
+        List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse> history =
+                auditLogService.findByEntityAndEntityId("batches", batchId, 100).stream()
+                        .map(log -> jakarta.ecofarm_backend.common.dto.response.AuditLogResponse.builder()
+                                .id(log.getId())
+                                .actorId(log.getActor() != null ? log.getActor().getId() : null)
+                                .actorName(log.getActor() != null ? log.getActor().getFullName() : null)
+                                .actorEmail(log.getActor() != null ? log.getActor().getEmail() : null)
+                                .action(log.getAction())
+                                .entity(log.getEntity())
+                                .entityId(log.getEntityId())
+                                .detail(log.getDetail())
+                                .ipAddr(log.getIpAddr())
+                                .createdAt(log.getCreatedAt())
+                                .build())
+                        .toList();
+
+        return BaseResponse.build(history);
     }
 
     private String toJson(Object value) {

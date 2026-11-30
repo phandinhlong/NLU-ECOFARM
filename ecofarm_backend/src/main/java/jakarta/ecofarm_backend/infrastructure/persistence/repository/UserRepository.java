@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
+import jakarta.ecofarm_backend.common.dto.request.UserAdminCriteria;
 import jakarta.ecofarm_backend.common.dto.request.UserCriteria;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 
@@ -20,4 +21,12 @@ public interface UserRepository {
     List<User> findActiveWorkerPage(Long lastIndex, int limit);
 
     List<User> findPage(UserCriteria criteria);
+
+    List<User> findAdminPage(UserAdminCriteria criteria);
+
+    long countAdmin(UserAdminCriteria criteria);
+
+    Optional<User> findByIdWithRoles(Long id);
+
+    long countActiveWithRole(jakarta.ecofarm_backend.common.enums.RoleEnum role);
 }

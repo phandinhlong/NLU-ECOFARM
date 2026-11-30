@@ -20,14 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Nạp khoá ký QR từ environment/.env.
- *
- * <p>v1 intentionally keeps keys in configuration instead of the database:
- * the private key must never be stored in the application database. Key rotation
- * is done by adding public keys to {@code QR_SIGNING_PUBLIC_KEYS} before switching
- * {@code QR_SIGNING_KID}.</p>
- */
 @ApplicationScoped
 public class QrSigningKeyRegistryImpl implements QrSigningKeyRegistry {
 
@@ -41,9 +33,6 @@ public class QrSigningKeyRegistryImpl implements QrSigningKeyRegistry {
     public QrSigningKeyRegistryImpl() {
     }
 
-    /**
-     * Test/constructor injection path. Production uses {@link #init()}.
-     */
     public QrSigningKeyRegistryImpl(String activeKid, PrivateKey privateKey, PublicKey publicKey,
                                     Map<String, PublicKey> oldKeys) {
         this.activeKid = activeKid;
@@ -145,10 +134,6 @@ public class QrSigningKeyRegistryImpl implements QrSigningKeyRegistry {
                 .generatePublic(new X509EncodedKeySpec(der));
     }
 
-    /**
-     * Ed25519 SubjectPublicKeyInfo is a fixed 12-byte header followed by the 32-byte key.
-     * The app/JWKS format uses the raw 32-byte public key (base64url).
-     */
     private String rawPublicKeyBase64Url(PublicKey key) {
         byte[] encoded = key.getEncoded();
         byte[] raw;

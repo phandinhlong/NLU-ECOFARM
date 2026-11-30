@@ -9,14 +9,9 @@ import jakarta.inject.Inject;
 import java.security.PublicKey;
 import java.util.Optional;
 
-/**
- * Implementation mặc định của {@link QrSigningService}: ký Ed25519 trên đúng
- * chuỗi UTF-8 do {@link QrTokenCodec} sinh ra.
- */
 @ApplicationScoped
 public class QrSigningServiceImpl implements QrSigningService {
 
-    /** Độ dài chữ ký Ed25519 cố định theo chuẩn RFC 8032. */
     private static final int ED25519_SIGNATURE_LENGTH = 64;
 
     @Inject
@@ -28,9 +23,6 @@ public class QrSigningServiceImpl implements QrSigningService {
     public QrSigningServiceImpl() {
     }
 
-    /**
-     * Đường dẫn dành cho unit test, không dùng CDI.
-     */
     QrSigningServiceImpl(QrTokenCodec codec, QrSigningKeyRegistry keyRegistry) {
         this.codec = codec;
         this.keyRegistry = keyRegistry;
@@ -45,8 +37,7 @@ public class QrSigningServiceImpl implements QrSigningService {
             payload = codec.buildPayload(key.kid(), code, batchCode, serial, rootHex,
                     iatEpochSeconds);
         } catch (IllegalArgumentException e) {
-            // Dữ liệu lô/tem không khớp canonical payload: trả lỗi nghiệp vụ có
-            // kiểm soát thay vì để IllegalArgumentException thành HTTP 500.
+
             throw new IllegalStateException(
                     "Invalid QR label data: " + e.getMessage(), e);
         }

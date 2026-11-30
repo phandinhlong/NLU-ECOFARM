@@ -3,15 +3,6 @@ package jakarta.ecofarm_backend.infrastructure.service;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 
-/**
- * Canonical QR token v1.
- *
- * <pre>
- * EF1|1|{kid}|{code}|{batchCode}|{serial}|{root_b64url}|{iat}
- * </pre>
- *
- * The Ed25519 signature is computed over the exact UTF-8 bytes of the payload string.
- */
 public interface QrTokenCodec {
 
     String VERSION = "1";

@@ -7,10 +7,6 @@ import jakarta.ws.rs.core.Application;
 
 import java.util.Set;
 
-/**
- * JAX-RS app riêng cho trang tra cứu công khai (FR-VER-005: không cần đăng nhập).
- * Chỉ đăng ký các class trong app này nên không bị AuthTokenInterceptor chặn.
- */
 @ApplicationPath("/public")
 public class VerPublicApplication extends Application {
 

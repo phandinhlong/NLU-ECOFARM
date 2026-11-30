@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
+import jakarta.ecofarm_backend.common.dto.request.AuditLogCriteria;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
 
 import java.time.Instant;
@@ -11,6 +12,15 @@ public interface AuditLogRepository {
 
     AuditLog findById(Long id);
 
-    /** Lịch sử thao tác trên một tập entity (vd. các package của một lô), mới nhất trước. */
     List<AuditLog> findByEntityAndEntityIdInOrderByIdDesc(String entity, Collection<Long> entityIds, int limit);
+
+    List<AuditLog> findByEntityAndEntityIdOrderByIdDesc(String entity, Long entityId, int limit);
+
+    List<AuditLog> search(AuditLogCriteria criteria);
+
+    long count(AuditLogCriteria criteria);
+
+    List<String> findDistinctActions();
+
+    List<String> findDistinctEntities();
 }

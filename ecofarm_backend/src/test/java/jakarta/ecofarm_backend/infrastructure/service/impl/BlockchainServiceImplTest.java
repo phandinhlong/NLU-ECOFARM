@@ -86,9 +86,7 @@ class BlockchainServiceImplTest {
 
     @Test
     void documentsCurrentNegativePageCrash() {
-        // KNOWN BUG: from = Math.min(page*size, total) is negative for page < 0,
-        // so items.subList(from, to) throws IndexOutOfBoundsException
-        // (infrastructure/service/impl/BlockchainServiceImpl.java:99,107).
+
         assertThrows(IndexOutOfBoundsException.class, () -> service.getReconciliation(-1, 10, false));
     }
 
@@ -96,7 +94,7 @@ class BlockchainServiceImplTest {
     void noSnapshotReportsDraftBatchAndPendingPublicChain() {
         snapshot = null;
         AnchorStatus status = service.getAnchorStatus(1L);
-        assertEquals("ACTIVE", status.getBatchStatus()); // real batch status wins
+        assertEquals("ACTIVE", status.getBatchStatus());
         assertFalse(status.getPrivateChain().isFinalized());
         assertEquals("PENDING", status.getPublicChain().getStatus());
         assertEquals(12, status.getPublicChain().getRequiredConfirmations());
@@ -108,7 +106,7 @@ class BlockchainServiceImplTest {
         AnchorStatus status = service.getAnchorStatus(1L);
         assertTrue(status.getPrivateChain().isFinalized());
         assertEquals("0xHASH", status.getPrivateChain().getTxHash());
-        // Anchor trên chỉ thuộc private chain (chainId=null) nên public chain vẫn PENDING.
+
         assertEquals("PENDING", status.getPublicChain().getStatus());
         assertEquals(1, status.getAttempts());
         assertEquals("ACTIVE", status.getBatchStatus());
@@ -135,9 +133,7 @@ class BlockchainServiceImplTest {
 
     @Test
     void documentsCurrentFailOpenForUnknownAnchorStatus() {
-        // KNOWN BUG: AnchorStatus.fromString maps null/blank/unknown to CONFIRMED,
-        // so a corrupt anchor row is reported as finalized on the private chain
-        // (common/enums/AnchorStatus.java:51-60, consumed here at line 163).
+
         anchor.setStatus("SOMETHING_ELSE");
         AnchorStatus status = service.getAnchorStatus(1L);
         assertTrue(status.getPrivateChain().isFinalized());

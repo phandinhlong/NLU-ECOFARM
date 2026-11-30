@@ -13,6 +13,8 @@ import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.ExportedBatchResponse;
 import jakarta.ecofarm_backend.common.dto.response.ExtraQrResponse;
 import jakarta.ecofarm_backend.common.dto.response.PackageResponse;
+import jakarta.ecofarm_backend.common.dto.response.PageResponse;
+import jakarta.ecofarm_backend.common.dto.response.QrCodeListResponse;
 import jakarta.ecofarm_backend.common.dto.response.QrExportHistoryResponse;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.common.enums.BatchEvent;
@@ -140,7 +142,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
 
         long now = System.currentTimeMillis();
 
-        // 1. Tạo Package
         PackageEntity pkg = new PackageEntity();
         pkg.setBatch(batch);
         pkg.setPackageCode("PKG-" + (batch.getBatchCode() != null ? batch.getBatchCode() : batchId) + "-" + now);
@@ -149,7 +150,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
         pkg.setPackedAt(now);
         packageRepository.persist(pkg);
 
-        // 2. Dựng Merkle tree & lưu MerkleSnapshot
         MerkleTreeService.MerkleResult merkle = merkleTreeService.buildTree(batch.getSaltEnc(), events);
         MerkleSnapshot snapshot = MerkleSnapshot.builder()
                 .batch(batch)
@@ -158,7 +158,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .build();
         snapshotRepository.persist(snapshot);
 
-        // 3. Chuyển lô sang ANCHORING qua State Machine
         BatchStatus currentStatus = batch.getStatus() != null ? BatchStatus.valueOf(batch.getStatus()) : BatchStatus.QC_PASSED;
         batch.setStatus(currentStatus.canFire(BatchEvent.START_ANCHORING)
                 ? currentStatus.fire(BatchEvent.START_ANCHORING).name()
@@ -166,9 +165,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
         batch.setActivatedAt(now);
         batchRepository.save(batch);
 
-        // 4. Tạo Anchor PENDING cho chain sẽ thực sự được neo: lô công khai neo
-        //    Polygon, lô nội bộ chỉ neo Besu private. Nếu luôn tạo anchor public
-        //    thì lô publishPublic=false sẽ để lại anchor 80002 PENDING vĩnh viễn.
         Integer anchorChainId = batch.isPublishPublic()
                 ? blockchainConfig.getPublicChainId()
                 : BlockchainChainUtil.privateChainId(blockchainConfig);
@@ -179,7 +175,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .build();
         anchorRepository.persist(anchor);
 
-        // 5. Tạo OutboxEvent finalizeBatch trong cùng transaction
         String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batchId);
         String batchIdHash = Hash.sha3String(batchKey);
         int nextSeq = outboxEventService.findNextSeqByBatchIdHash(batchIdHash);
@@ -187,7 +182,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
         OutboxEvent outbox = OutboxEvent.builder().batchIdHash(batchIdHash).seq(nextSeq).eventData(eventPayload).status(OutboxEvent.OutboxStatus.PENDING).attempts(0).build();
         outboxEventService.persist(outbox);
 
-        // 6. Ghi AuditLog
         auditLogRepository.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("BATCH_ACTIVATE")
@@ -260,8 +254,7 @@ public class PackagingFacadeImpl implements PackagingFacade {
 
         long now = System.currentTimeMillis();
         int existingCount = qrCodeRepository.countByPackageId(pkg.getId());
-        // Chỉ chặn khi số tem đã sinh nhiều hơn số trái (dữ liệu bất thường).
-        // Tem thiếu sẽ được sinh bổ sung để mỗi trái có đúng một mã QR.
+
         requireNoExtraQrCodes(existingCount, unitCount);
         MerkleSnapshot snapshot = requireSignableSnapshot(batchId);
         List<QrCode> codesToPrint;
@@ -284,16 +277,13 @@ public class PackagingFacadeImpl implements PackagingFacade {
                     .ipAddr(ipAddr)
                     .build()));
         } else {
-            // Lô đã có tem nhưng thiếu so với số trái (ví dụ lô cũ chỉ có 1 tem
-            // cho N trái): sinh bù tem còn thiếu trước khi in.
+
             if (existingCount < unitCount) {
                 ensureAllQrCodes(batch, pkg, snapshot, unitCount, now);
             }
 
             List<QrCode> allExisting = qrCodeRepository.findByPackageIdOrderBySerialAsc(pkg.getId(), null, null);
-            // Có tem mới (GENERATED) trong khoảng in => đây là lần in đầu của
-            // phần tem còn thiếu, cho phép in cả lô mà không cần reprint=true.
-            // Nếu toàn bộ tem trong khoảng đã PRINTED thì mới bắt buộc reprint.
+
             boolean hasNewCodes = allExisting.stream()
                     .filter(qr -> inRange(qr, fromSerial, toSerial))
                     .anyMatch(qr -> "GENERATED".equalsIgnoreCase(qr.getStatus()));
@@ -355,8 +345,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        // Xem trước tem chỉ cần dữ liệu lô đã chốt (có Merkle snapshot), không bắt buộc
-        // anchor đã CONFIRMED. In/xuất tem thật (exportQrLabels) vẫn yêu cầu ACTIVE.
         if (!BatchStatus.ACTIVE.name().equalsIgnoreCase(batch.getStatus()) && !BatchStatus.ANCHORING.name().equalsIgnoreCase(batch.getStatus())) {
             throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE, List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE' or 'ANCHORING'"));
         }
@@ -439,8 +427,64 @@ public class PackagingFacadeImpl implements PackagingFacade {
     }
 
     @Override
-    public BaseResponse<CursorPageResponse<ExportedBatchResponse>> findExportedBatches(ExportedBatchCriteria criteria) {
-        List<Batch> rows = batchRepository.findExportedPage(
+    public BaseResponse<QrCodeListResponse> findQrCodesPage(Long batchId, int page, int size, String keyword) {
+        Batch batch = batchRepository.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+        if (!BatchStatus.ACTIVE.name().equalsIgnoreCase(batch.getStatus())
+                && !BatchStatus.ANCHORING.name().equalsIgnoreCase(batch.getStatus())) {
+            throw new ConflictException(ErrorCode.BATCH_NOT_ACTIVE,
+                    List.of("Batch status is '" + batch.getStatus() + "', required 'ACTIVE' or 'ANCHORING'"));
+        }
+
+        PackageEntity pkg = packageRepository.findLatestByBatchId(batchId);
+        if (pkg == null) {
+
+            return BaseResponse.build(QrCodeListResponse.empty(batchId, batch.getBatchCode()));
+        }
+
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        int safePage = Math.max(page, 0);
+        String normalizedKeyword = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+
+        List<QrCode> codes = qrCodeRepository.findPageByPackageId(
+                pkg.getId(), normalizedKeyword, safePage * safeSize, safeSize);
+        long total = qrCodeRepository.countPageByPackageId(pkg.getId(), normalizedKeyword);
+
+        List<QrCodeListResponse.QrCodeItem> items = codes.stream()
+                .map(qr -> QrCodeListResponse.QrCodeItem.builder()
+                        .packageId(pkg.getId())
+                        .serial(qr.getSerial())
+                        .code(qr.getCode())
+                        .status(qr.getStatus())
+                        .signed(qr.getSignedPayload() != null && qr.getSignature() != null)
+                        .signedAt(qr.getSignedAt())
+                        .printedAt(qr.getPrintedAt())
+                        .scanCount(qr.getScanCount())
+                        .lastScannedAt(qr.getLastScannedAt())
+                        .reprintCount(qr.getReprintCount())
+                        .traceUrl(qrLabelExportService.buildLabelPreview(batch, pkg.getId(), qr, frontendBaseUrl).getTraceUrl())
+                        .build())
+                .toList();
+
+        QrCodeListResponse body = QrCodeListResponse.builder()
+                .batchId(batchId)
+                .batchCode(batch.getBatchCode())
+                .declaredUnitCount(pkg.getUnitCount())
+                .totalCodes((long) qrCodeRepository.countByPackageId(pkg.getId()))
+                .signedCodes(qrCodeRepository.countSignedByPackageId(pkg.getId()))
+                .fromSerial(qrCodeRepository.findMinSerialByPackageId(pkg.getId()))
+                .toSerial(qrCodeRepository.findMaxSerialByPackageId(pkg.getId()))
+                .totalScans(qrCodeRepository.sumScanCountByPackageId(pkg.getId()))
+                .page(new PageResponse<>(items, safePage, safeSize, total))
+                .build();
+
+        return BaseResponse.build(body);
+    }
+
+    @Override
+    public BaseResponse<CursorPageResponse<ExportedBatchResponse>> findExportedBatches(ExportedBatchCriteria criteria) {        List<Batch> rows = batchRepository.findExportedPage(
                 criteria.getBatchCodeFilter().orElse(null),
                 criteria.getLastIndexFilter().orElse(null),
                 ExportedBatchCriteria.LENGTH);
@@ -516,8 +560,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
             }
         }
 
-        // Anchor public chỉ được coi là trạng thái hiển thị khi đã có txHash; lô
-        // chỉ neo private có thể còn anchor public PENDING rỗng từ dữ liệu cũ.
         Anchor displayAnchor = (publicAnchor != null && publicAnchor.getTxHash() != null)
                 ? publicAnchor
                 : privateAnchor;
@@ -542,11 +584,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .build();
     }
 
-    /**
-     * Bảo đảm mỗi đơn vị đóng gói có đúng một tem QR. Tem thiếu (ví dụ lô cũ chỉ
-     * có 1 tem cho N trái) được sinh bổ sung với status GENERATED và ký theo
-     * Merkle snapshot hiện tại của lô.
-     */
     private List<QrCode> ensureAllQrCodes(Batch batch, PackageEntity pkg, MerkleSnapshot snapshot,
                                           int unitCount, long now) {
         List<QrCode> existing = qrCodeRepository.findByPackageIdOrderBySerialAsc(pkg.getId(), null, null);
@@ -650,12 +687,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
     private List<String> validateActivationPreconditions(Batch batch, List<CultivationEvent> events) {
         List<String> missing = new ArrayList<>();
 
-        // Luồng chuẩn: QC_PASSED -> thu hoạch -> HARVESTED -> kích hoạt/neo.
-        // Ghi nhận thu hoạch (FR-QC-004) chuyển lô sang HARVESTED và đặt harvest_date,
-        // nên yêu cầu QC_PASSED ở đây mâu thuẫn với chính điều kiện "có bản ghi thu hoạch"
-        // bên dưới: lô chưa thu hoạch thì thiếu harvest, lô đã thu hoạch thì sai trạng thái.
-        // Chấp nhận cả QC_PASSED (để tương thích dữ liệu cũ đã có harvest_date/event) và
-        // HARVESTED (trạng thái đúng sau khi thu hoạch).
         String batchStatus = batch.getStatus();
         boolean statusOk = BatchStatus.QC_PASSED.name().equalsIgnoreCase(batchStatus)
                 || BatchStatus.HARVESTED.name().equalsIgnoreCase(batchStatus);
@@ -689,12 +720,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
         return missing;
     }
 
-    /**
-     * Mã tem phải đúng {@code ^[0-9A-Za-z]{24}$} để app Flutter chấp nhận.
-     * Tem legacy (ví dụ {@code EF-0001}) được cấp lại mã mới trước khi ký.
-     *
-     * @return true nếu mã đã được thay đổi
-     */
     private boolean ensureScannableCode(QrCode qr) {
         if (qr.getCode() != null && APP_QR_CODE.matcher(qr.getCode()).matches()) {
             return false;
@@ -723,10 +748,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
         return created;
     }
 
-    /**
-     * Ký tem QR theo Merkle snapshot của lô. Tem cũ (in trước khi bật ký số)
-     * không có payload/chữ ký sẽ được coi là LEGACY_UNSIGNED khi tra cứu.
-     */
     private void applySignature(QrCode qr, Batch batch, MerkleSnapshot snapshot, long now) {
         if (snapshot == null || snapshot.getMerkleRoot() == null || snapshot.getMerkleRoot().isBlank()) {
             throw new ConflictException(ErrorCode.QR_SIGNING_NOT_READY, List.of("Batch " + batch.getId() + " has no Merkle snapshot/root to sign QR labels"));
@@ -755,10 +776,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
         return AuditLog.builder().actor(userRepository.findById(actorId).orElse(null)).action(action).entity(entity).entityId(entityId).detail(detail).ipAddr(ipAddr).build();
     }
 
-    /**
-     * Chỉ chặn khi số tem hiện có nhiều hơn số trái (unitCount). Tem thiếu được
-     * sinh bù để bảo đảm 1 tem/trái; tách static để unit-test không cần CDI/DB.
-     */
     static void requireNoExtraQrCodes(int existingCount, int unitCount) {
         if (existingCount > unitCount) {
             throw new ConflictException(ErrorCode.QR_COUNT_MISMATCH, List.of(

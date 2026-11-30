@@ -120,9 +120,7 @@ class AuthFacadeImplTest {
 
     @Test
     void documentsCurrentNpeWhenRequestHasNoCookies() {
-        // KNOWN BUG: Arrays.stream(getCookies()) NPEs when the request carries no
-        // cookies at all; should surface as JwtInvalidException
-        // (modules/auth/facade/impl/AuthFacadeImpl.java:143).
+
         assertThrows(NullPointerException.class, facade::refreshToken);
     }
 

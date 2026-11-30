@@ -13,11 +13,6 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * Test-only helpers. The project deliberately uses plain JUnit 5 + JDK dynamic
- * proxies (no Mockito); these centralise the reflection duplicated across the
- * existing test classes (e.g. CatalogActiveUpdateTest.proxy/inject).
- */
 public final class TestDoubles {
     private TestDoubles() {
     }
@@ -51,13 +46,12 @@ public final class TestDoubles {
             try {
                 return current.getDeclaredField(name);
             } catch (NoSuchFieldException ignored) {
-                // walk up
+
             }
         }
         throw new AssertionError("No field " + name + " on " + type);
     }
 
-    /** Invoke a private instance method by name; args are matched by runtime type. */
     @SuppressWarnings("unchecked")
     public static <T> T invokePrivate(Object target, String name, Object... args) {
         Method method = findMethod(target.getClass(), name, args);
@@ -71,7 +65,6 @@ public final class TestDoubles {
         }
     }
 
-    /** Invoke a private static method by name; args are matched by runtime type. */
     @SuppressWarnings("unchecked")
     public static <T> T invokePrivateStatic(Class<?> type, String name, Object... args) {
         Method method = findMethod(type, name, args);
@@ -102,12 +95,11 @@ public final class TestDoubles {
         throw new AssertionError("No method " + name + " on " + type);
     }
 
-    /** Loose match: primitives vs wrappers and assignability. */
     private static boolean fits(Class<?>[] declared, Class<?>[] actual) {
         for (int i = 0; i < declared.length; i++) {
             Class<?> d = boxed(declared[i]);
             if (actual[i] == Object.class) {
-                continue; // null argument: cannot disambiguate overloads, caller's risk
+                continue;
             }
             if (!d.isAssignableFrom(actual[i])) {
                 return false;
@@ -131,7 +123,6 @@ public final class TestDoubles {
         return type;
     }
 
-    /** SecurityContext whose isUserInRole() is a case-sensitive set lookup. */
     public static SecurityContext securityContext(String... roles) {
         Set<String> roleSet = new LinkedHashSet<>(Arrays.asList(roles));
         UserSecurityDetailsPrincipal principal = UserSecurityDetailsPrincipal.builder()
@@ -144,7 +135,6 @@ public final class TestDoubles {
         };
     }
 
-    /** SecurityContext with a null principal, for unauthenticated checks. */
     public static SecurityContext anonymousSecurityContext() {
         return new SecurityContext() {
             @Override public Principal getUserPrincipal() { return null; }
@@ -154,7 +144,6 @@ public final class TestDoubles {
         };
     }
 
-    /** Rethrow a checked cause from a reflective call without changing its type. */
     public static RuntimeException sneaky(Throwable throwable) {
         if (throwable instanceof RuntimeException runtime) {
             return runtime;

@@ -64,8 +64,7 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                         + " where (e.isActive is null or e.isActive = true)");
         if (reviewStatus != null) {
             jpql.append(" and e.reviewStatus = :reviewStatus");
-            // Sự kiện đã bị đính chính (SUPERSEDED) không còn hành động được.
-            // Loại khỏi hàng đợi chờ duyệt để tránh bấm Duyệt/Từ chối bị 409.
+
             if (reviewStatus == EventReviewStatus.UNREVIEWED) {
                 jpql.append(" and (e.status is null or e.status <> :supersededStatus)");
                 if (criteria.getExcludeRecordedById() != null) {

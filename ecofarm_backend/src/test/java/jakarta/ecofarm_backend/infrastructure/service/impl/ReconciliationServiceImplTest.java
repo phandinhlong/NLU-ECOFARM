@@ -104,7 +104,7 @@ class ReconciliationServiceImplTest {
         assertEquals("MISMATCH_DB_PRIVATE", invokePrivate(service, "resolveResult",
                 "0xROOT", new Anchor(), "0xDIFFERENT", null, null));
         assertEquals("OK", invokePrivate(service, "resolveResult",
-                "0xROOT", new Anchor(), "0xroot", null, null)); // case-insensitive
+                "0xROOT", new Anchor(), "0xroot", null, null));
         assertEquals("MISMATCH_DB_PUBLIC", invokePrivate(service, "resolveResult",
                 "0xROOT", new Anchor(), "0xROOT", new Anchor(), "0xWRONG"));
         assertEquals("OK", invokePrivate(service, "resolveResult",

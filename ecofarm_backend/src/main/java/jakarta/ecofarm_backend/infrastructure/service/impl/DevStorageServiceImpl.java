@@ -15,14 +15,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.UUID;
 
-
 @ApplicationScoped
 public class DevStorageServiceImpl implements StorageService {
 
-    /**
-     * Thư mục lưu file. Trong Docker/WildFly nên trỏ tới volume để không mất ảnh
-     * khi container restart (xem deploy/docker-compose.yml).
-     */
     @Inject
     @ConfigProperty(name = "nlu.eco.farm.storage.path", defaultValue = "/dev_uploads")
     String storagePathConfig;

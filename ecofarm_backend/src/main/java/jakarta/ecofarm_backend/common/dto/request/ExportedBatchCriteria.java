@@ -11,9 +11,6 @@ import lombok.experimental.SuperBuilder;
 
 import java.util.Optional;
 
-/**
- * Bộ lọc cho danh sách lô đã xuất ra thị trường (đã kích hoạt và xuất tem QR).
- */
 @Getter
 @Setter
 @SuperBuilder

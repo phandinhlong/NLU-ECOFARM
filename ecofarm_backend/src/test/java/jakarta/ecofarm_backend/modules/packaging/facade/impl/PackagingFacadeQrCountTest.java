@@ -8,10 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * Guard chỉ chặn khi số tem đã sinh vượt quá số trái; tem thiếu được sinh bù
- * để bảo đảm mỗi trái có đúng một mã QR.
- */
 class PackagingFacadeQrCountTest {
 
     @Test

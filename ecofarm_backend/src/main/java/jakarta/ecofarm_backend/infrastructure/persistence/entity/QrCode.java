@@ -17,7 +17,6 @@ import java.util.List;
 @NoArgsConstructor
 public class QrCode extends BaseEntity {
 
-    // JPA relation thay cho DB foreign key (packages.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "package_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
@@ -44,19 +43,15 @@ public class QrCode extends BaseEntity {
     @Column(name = "reprint_count", nullable = false)
     private Integer reprintCount = 0;
 
-    /** kid của khoá Ed25519 đã ký tem này. NULL với tem in trước khi bật ký số. */
     @Column(name = "signing_kid", length = 32)
     private String signingKid;
 
-    /** Payload canonical EF1 đã ký, giữ nguyên byte-for-byte để đối chiếu lại. */
     @Column(name = "signed_payload", columnDefinition = "TEXT")
     private String signedPayload;
 
-    /** Chữ ký Ed25519 base64url (không padding). */
     @Column(name = "signature", length = 128)
     private String signature;
 
-    /** Thời điểm ký tem, epoch milliseconds. */
     @Column(name = "signed_at")
     private Long signedAt;
 
