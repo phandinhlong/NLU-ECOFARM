@@ -1,0 +1,194 @@
+name: Deploy production
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ecofarm-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+  JAVA_VERSION: '21'
+
+jobs:
+  verify:
+    name: Kiểm thử
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Unit test backend
+        working-directory: ecofarm_backend
+        run: ./mvnw -B -ntp test
+
+      - name: Cài Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ecofarm_frontend/package-lock.json
+
+      - name: Cài thư viện frontend
+        working-directory: ecofarm_frontend
+        run: npm ci
+
+      - name: Unit test frontend
+        working-directory: ecofarm_frontend
+        run: npm test
+
+  build:
+    name: Đóng gói
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Build WAR
+        working-directory: ecofarm_backend
+        run: ./mvnw -B -ntp -DskipTests package
+
+      - name: Lưu WAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-war
+          path: ecofarm_backend/target/ecofarm_backend-1.0-SNAPSHOT.war
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Cài Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ecofarm_frontend/package-lock.json
+
+      - name: Cài thư viện frontend
+        working-directory: ecofarm_frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: ecofarm_frontend
+        run: npm run build
+
+      - name: Lưu bản build frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: ecofarm_frontend/dist
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    name: Triển khai lên server
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-war
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+
+      - name: Chuẩn bị khoá SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$DEPLOY_HOST" ]; then
+            echo "Thiếu secret DEPLOY_SSH_KEY hoặc DEPLOY_HOST"; exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${DEPLOY_PORT:-22}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+
+      - name: Sao lưu bản đang chạy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/ecofarm' }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s <<SSH
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          mkdir -p backups
+          stamp=\$(date +%Y%m%d-%H%M%S)
+          cp backend/deployments/ROOT.war "backups/ROOT.war.\$stamp"
+          if [ -d frontend/dist ]; then
+            tar -czf "backups/frontend-dist.\$stamp.tar.gz" -C frontend dist
+          fi
+          echo "đã sao lưu bản cũ (\$stamp)"
+          SSH
+
+      - name: Đẩy WAR và bản build giao diện
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/ecofarm' }}
+        run: |
+          scp -i ~/.ssh/id_deploy ecofarm_backend-1.0-SNAPSHOT.war \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/backend/deployments/ROOT.war"
+          rsync -az --delete -e "ssh -i ~/.ssh/id_deploy" \
+            dist/ "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/frontend/dist/"
+
+      - name: Khởi động lại backend
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/opt/ecofarm' }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s <<SSH
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          docker restart ecofarm-backend
+          SSH
+
+      - name: Kiểm tra sau khi triển khai
+        env:
+          SITE_URL: ${{ secrets.SITE_URL || 'https://ecofarm.aguphy.id.vn' }}
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/" || true)
+            api=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/api/v1/auths/profile" || true)
+            echo "lần $i: trang chủ $code · api $api"
+            if [ "$code" = "200" ] && [ "$api" = "401" ]; then
+              echo "triển khai thành công"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "server không phản hồi đúng sau 5 phút"
+          exit 1
+
+      - name: Ghi chú khi thất bại
+        if: failure()
+        run: |
+          echo "Triển khai lỗi. Rollback thủ công trên server:"
+          echo "  cd /opt/ecofarm"
+          echo "  cp backups/ROOT.war.<mốc thời gian> backend/deployments/ROOT.war"
+          echo "  docker restart ecofarm-backend"
