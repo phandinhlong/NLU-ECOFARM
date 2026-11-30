@@ -512,3 +512,8 @@ grep -o 'assets/index-[^"]*\.js' dist/index.html     # hash bundle khớp bản 
   gặp hiện tượng lạ (trắng trang, không cuộn, popup vô hình, mã bị bẻ dòng…).
 - **L2 — Dặn dò người làm dự án:** cách giao việc, dữ liệu/môi trường, bảo mật khi
   deploy, cách dùng nhiều AI đánh giá, và checklist 15 phút trước dự án mới.
+
+**`ai-playbook/`** (cùng thư mục) là bộ quy trình dùng lại cho **dự án khác**: 8 bước từ
+khảo sát đến vận hành, luật bắt buộc cho AI, mẫu prompt và 5 mẫu tài liệu (BRD, ADR,
+hợp đồng API, biên bản kiểm chứng, AGENT.md). Dự án này là một lần áp dụng bộ đó;
+khi mở dự án mới thì copy thư mục `ai-playbook/` sang rồi làm theo `ai-playbook/README.md`.
