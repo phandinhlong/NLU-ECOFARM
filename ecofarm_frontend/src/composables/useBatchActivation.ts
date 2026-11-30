@@ -43,18 +43,22 @@ export const useQrExportHistoryQuery = (
     enabled,
   })
 
-export const usePublicTraceQuery = (code: Ref<string>) =>
+/*
+ * Truy xuất công khai chỉ tồn tại sau khi lô đã chốt dữ liệu. Gọi khi lô còn Nháp
+ * chỉ nhận 404 — trước đây trang kích hoạt bắn 4 request 404 mỗi lần mở.
+ */
+export const usePublicTraceQuery = (code: Ref<string>, enabled: () => boolean = () => true) =>
   useQuery({
     queryKey: ['public-trace', code],
     queryFn: () => batchService.getPublicTrace(code.value).then((r) => r.data),
-    enabled: () => !!code.value,
+    enabled: () => !!code.value && enabled(),
   })
 
-export const useVerifyTraceQuery = (code: Ref<string>) =>
+export const useVerifyTraceQuery = (code: Ref<string>, enabled: () => boolean = () => true) =>
   useQuery({
     queryKey: ['verify-trace', code],
     queryFn: () => batchService.verifyTrace(code.value).then((r) => r.data),
-    enabled: () => !!code.value,
+    enabled: () => !!code.value && enabled(),
   })
 
 export const useVerifyTraceMutation = () =>

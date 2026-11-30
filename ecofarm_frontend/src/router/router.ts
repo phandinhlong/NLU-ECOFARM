@@ -116,31 +116,31 @@ const router = createRouter({
           path: 'dashboard',
           name: 'dashboard',
           component: () => import('@/views/DashboardView.vue'),
-          meta: { title: 'Tổng quan', roles: ['ADMIN', 'ENGINEER'], breadcrumb: ['Tổng quan'] },
+          meta: { title: 'Tổng quan nông trại', roles: ['ADMIN', 'ENGINEER'], breadcrumb: ['Tổng quan nông trại'] },
         },
         {
           path: 'batch-activation',
           name: 'batch-activation',
           component: () => import('@/views/batch/BatchActivationView.vue'),
-          meta: { title: 'Kích hoạt lô & In tem', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt lô & In tem'] },
+          meta: { title: 'Kích hoạt & in tem QR', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt & in tem QR'] },
         },
         {
           path: 'batches/:id/activation',
           name: 'batch-activation-detail',
           component: () => import('@/views/batch/BatchActivationView.vue'),
-          meta: { title: 'Kích hoạt lô & In tem', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt lô & In tem'] },
+          meta: { title: 'Kích hoạt & in tem QR', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], breadcrumb: ['Kích hoạt & in tem QR'] },
         },
         {
           path: 'qc-harvest',
           name: 'qc-harvest',
           component: () => import('@/views/qc/QcHarvestView.vue'),
-          meta: { title: 'Kiểm định chất lượng & Thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], breadcrumb: ['Kiểm định chất lượng & Thu hoạch'] },
+          meta: { title: 'Kiểm định & thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], breadcrumb: ['Kiểm định & thu hoạch'] },
         },
         {
           path: 'batches/:id/qc',
           name: 'batch-qc',
           component: () => import('@/views/qc/QcHarvestView.vue'),
-          meta: { title: 'Kiểm định chất lượng & Thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], breadcrumb: ['Kiểm định chất lượng & Thu hoạch'] },
+          meta: { title: 'Kiểm định & thu hoạch', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], breadcrumb: ['Kiểm định & thu hoạch'] },
         },
         {
           path: 'batches',
@@ -155,7 +155,7 @@ const router = createRouter({
           meta: {
             title: 'Lô đã xuất',
             roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'],
-            breadcrumb: ['Lô đã xuất'],
+            breadcrumb: ['Lô đã xuất kho'],
           },
         },
         {
@@ -175,10 +175,21 @@ const router = createRouter({
           meta: { title: 'Chi tiết lô', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], breadcrumb: ['Quản lý lô dưa', 'Chi tiết lô'] },
         },
         {
+          // Danh sách mã QR đã tạo của một lô — nơi tạo thêm tem khi phát sinh.
+          path: 'batches/:id/qr-codes',
+          name: 'batch-qr-codes',
+          component: () => import('@/views/batches/BatchQrCodesView.vue'),
+          meta: {
+            title: 'Mã QR của lô',
+            roles: ['PACKER', 'ENGINEER', 'ADMIN', 'QUALITY_CONTROL'],
+            breadcrumb: ['Lô đã xuất kho', 'Mã QR'],
+          },
+        },
+        {
           path: 'events/review',
           name: 'event-review',
           component: () => import('@/views/events/EventReviewView.vue'),
-          meta: { title: 'Duyệt nhật ký', roles: ['ENGINEER', 'ADMIN'], breadcrumb: ['Duyệt nhật ký'] },
+          meta: { title: 'Duyệt nhật ký canh tác', roles: ['ENGINEER', 'ADMIN'], breadcrumb: ['Duyệt nhật ký canh tác'] },
         },
         {
           path: 'farms',
@@ -190,19 +201,31 @@ const router = createRouter({
           path: 'greenhouses',
           name: 'greenhouses',
           component: () => import('@/views/catalog/GreenhouseView.vue'),
-          meta: { title: 'Nhà màng', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Nhà màng'] },
+          meta: { title: 'Quản lý nhà màng', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Quản lý nhà màng'] },
         },
         {
           path: 'varieties',
           name: 'varieties',
           component: () => import('@/views/catalog/VarietyView.vue'),
-          meta: { title: 'Giống dưa', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Giống dưa'] },
+          meta: { title: 'Quản lý giống dưa', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Quản lý giống dưa'] },
         },
         {
           path: 'certificates',
           name: 'certificates',
           component: () => import('@/views/catalog/CertificateView.vue'),
-          meta: { title: 'Chứng nhận', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Chứng nhận'] },
+          meta: { title: 'Chứng nhận VietGAP', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], breadcrumb: ['Chứng nhận VietGAP'] },
+        },
+        {
+          path: 'users',
+          name: 'users',
+          component: () => import('@/views/admin/UserListView.vue'),
+          meta: { title: 'Quản lý người dùng', roles: ['ADMIN'], breadcrumb: ['Quản trị', 'Người dùng'] },
+        },
+        {
+          path: 'audit-logs',
+          name: 'audit-logs',
+          component: () => import('@/views/admin/AuditLogView.vue'),
+          meta: { title: 'Nhật ký hệ thống', roles: ['ADMIN'], breadcrumb: ['Quản trị', 'Nhật ký hệ thống'] },
         },
       ],
     },
@@ -298,26 +321,46 @@ router.beforeEach(async (to) => {
   }
 
   if (guestOnly && user) {
-    return { name: homeFor(user) }
+    return redirectHome(user)
   }
 
   const inAdminArea = to.matched.some((route) => route.meta.adminArea)
   const inFarmerArea = to.matched.some((route) => route.meta.farmerArea)
 
   if (user && isFarmerOnly(user) && inAdminArea) {
-    return { name: FARMER_HOME }
+    return redirectHome(user)
   }
 
   if (user && !isFarmerOnly(user) && inFarmerArea) {
-    return { name: homeFor(user) }
+    return redirectHome(user)
   }
 
   const requiredRoles = to.matched.flatMap((route) => route.meta.roles ?? [])
   if (user && !hasRequiredRole(user, requiredRoles)) {
-    return { name: homeFor(user) }
+    return redirectHome(user)
   }
 
   return true
+
+  /**
+   * Điều hướng về trang chủ của vai trò — nhưng có hai chốt chặn để không bao
+   * giờ tạo vòng lặp vô hạn (VUE_ROUTER_R0009):
+   *   1. Không trỏ về chính trang đang mở.
+   *   2. Không trỏ tới trang mà vai trò này cũng không được vào (ví dụ tài khoản
+   *      có vai trò lạ, `homeFor` trả về `batch-activation` trong khi trang đó
+   *      lại từ chối vai trò đó → A → B → A mãi mãi).
+   * Trong cả hai trường hợp cho đi tiếp; trang sẽ báo "không có quyền" thay vì
+   * treo trắng cả ứng dụng.
+   */
+  function redirectHome(account: User): true | { name: string } {
+    const name = homeFor(account)
+    if (to.name === name) return true
+
+    const targetRoles = router.resolve({ name }).meta.roles
+    if (targetRoles?.length && !hasRequiredRole(account, targetRoles)) return true
+
+    return { name }
+  }
 })
 
 router.afterEach((to) => {

@@ -15,7 +15,7 @@ export interface TablePageOptions {
  */
 export function useTablePage<T>(rows: () => T[], options: TablePageOptions = {}) {
   const sizes = options.sizes ?? [10, 20, 50]
-  const size = ref(options.initialSize ?? 20)
+  const size = ref(options.initialSize ?? 10)
   const page = ref(0)
 
   const total = computed(() => rows().length)

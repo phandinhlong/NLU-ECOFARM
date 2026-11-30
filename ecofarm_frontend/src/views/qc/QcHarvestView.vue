@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import EfSearchSelect from '@/components/common/EfSearchSelect.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
 import { batchService } from '@/api/services/batch.service'
 import { attachmentService } from '@/api/services/attachment.service'
 import type { Batch } from '@/api/types/batch'
@@ -32,6 +34,15 @@ const canReviewQc = computed(() => roles.value.includes('ADMIN') || roles.value.
 // Batch selection
 const selectedBatchId = ref<number | null>(null)
 const batchList = ref<Batch[]>([])
+
+/** Lựa chọn cho ô tìm lô: mã lô + giống/nhà màng để phân biệt các lô giống nhau. */
+const batchOptionItems = computed(() =>
+  batchList.value.map((b) => ({
+    value: b.id,
+    label: b.batchCode,
+    meta: [b.varietyName, b.greenhouseCode].filter(Boolean).join(' · '),
+  })),
+)
 const isLoadingBatches = ref(false)
 
 // Tab: 'qc' | 'harvest'
@@ -108,7 +119,9 @@ const loadBatches = async () => {
 // Initial route param handling
 onMounted(async () => {
   await loadBatches()
-  const routeBatchId = route.params.id ? Number(route.params.id) : null
+  // Nhận cả `?batchId=` (các trang khác link tới bằng query) lẫn `/batches/:id/qc`.
+  const queryId = route.query.batchId ? Number(route.query.batchId) : null
+  const routeBatchId = route.params.id ? Number(route.params.id) : queryId
   if (routeBatchId) {
     selectedBatchId.value = routeBatchId
     if (!batchList.value.some((b) => b.id === routeBatchId)) {
@@ -218,6 +231,25 @@ const quarantinePassed = computed(() => {
 const systemSuggestedPassed = computed(() => {
   if (brixCriteriaPassed.value === null || weightCriteriaPassed.value === null) return null
   return brixCriteriaPassed.value && weightCriteriaPassed.value && quarantinePassed.value
+})
+
+const samplesRef = ref<HTMLElement | null>(null)
+
+/** Cuộn tới bảng nhập liệu (dùng cho liên kết ở tiêu đề trang). */
+const scrollToSamples = () => {
+  samplesRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/** Vì sao chưa lưu được — hiện ngay trong thanh lưu để nút không "im lặng". */
+const notReadyReason = computed(() => {
+  if (selectedBatchId.value === null) return 'Chọn lô canh tác trước khi lưu.'
+  const missingBrix = 5 - filledBrixCount.value
+  const missingWeight = 5 - filledWeightCount.value
+  if (missingBrix <= 0 && missingWeight <= 0) return ''
+  const parts: string[] = []
+  if (missingBrix > 0) parts.push(`độ ngọt còn ${missingBrix} mẫu`)
+  if (missingWeight > 0) parts.push(`khối lượng còn ${missingWeight} mẫu`)
+  return `Chưa lưu được: ${parts.join(', ')} (giá trị phải trong khoảng hợp lệ).`
 })
 
 const isFormReady = computed(() => {
@@ -369,48 +401,62 @@ const selectBatch = (id: number) => {
 <template>
   <div>
     <PageHeader
-      title="Kiểm định chất lượng & Thu hoạch"
+      title="Kiểm định & thu hoạch"
       subtitle="Đo 5 mẫu quả, đối chiếu tiêu chuẩn VietGAP và chốt kết quả cho lô."
     >
       <template #actions>
-        <div class="ef-batch-picker">
-          <label class="ef-label" for="batchSelect">Lô canh tác</label>
-          <select
-            id="batchSelect"
-            :value="selectedBatchId"
-            class="form-select"
-            :disabled="isLoadingBatches"
-            @change="(e) => selectBatch(Number((e.target as HTMLSelectElement).value))"
-          >
-            <option v-if="isLoadingBatches" :value="null">Đang tải danh sách lô...</option>
-            <option v-else-if="batchList.length === 0" :value="null">Không có lô nào</option>
-            <option v-for="b in batchList" :key="b.id" :value="b.id">
-              {{ b.batchCode }} — {{ b.varietyName }} ({{ b.greenhouseCode }}) [{{ b.status }}]
-            </option>
-          </select>
-        </div>
+        <!-- Nút chốt kết quả nằm ở thanh lưu dính đáy form (luôn trong tầm nhìn),
+             không đặt ở tiêu đề trang nữa: form dài hơn một màn hình nên nút
+             ở tiêu đề bị cuộn mất và người dùng tưởng "không có nút lưu". -->
+        <BButton
+          v-if="activeTab === 'qc'"
+          variant="outline-secondary"
+          class="d-none d-xl-inline-flex"
+          @click="scrollToSamples"
+        >
+          <FontAwesomeIcon icon="chevron-down" aria-hidden="true" /> Xuống phần nhập liệu
+        </BButton>
       </template>
     </PageHeader>
 
-    <div class="ef-tabs" aria-label="Bước kiểm định">
-      <button
-        type="button"
-        class="ef-tabs__btn"
-        :aria-pressed="activeTab === 'qc'"
-        :class="{ active: activeTab === 'qc' }"
-        @click="activeTab = 'qc'"
-      >
-        1. Ghi nhận QC
-      </button>
-      <button
-        type="button"
-        class="ef-tabs__btn"
-        :aria-pressed="activeTab === 'harvest'"
-        :class="{ active: activeTab === 'harvest' }"
-        @click="activeTab = 'harvest'"
-      >
-        2. Thu hoạch
-      </button>
+    <!-- Một hàng duy nhất: chọn lô (trái) + hai bước (phải). Trước đây là hai dải
+         xếp chồng, mỗi dải chỉ dùng ~25% chiều rộng nên trang có hai mảng trống lớn. -->
+    <div class="ef-toolbar qc-toolbar">
+      <div class="ef-toolbar__field qc-toolbar__batch">
+        <span class="ef-label d-block">Lô canh tác</span>
+        <!-- Danh sách lô đã hơn 20 dòng và sẽ còn tăng: <select> gốc không tìm
+             kiếm được và trên điện thoại danh sách gốc hiện rời khỏi khung trang.
+             Ô chọn có tìm kiếm giữ mọi thứ trong trang. -->
+        <EfSearchSelect
+          :model-value="selectedBatchId"
+          label="lô canh tác"
+          placeholder="Chọn lô canh tác"
+          :loading="isLoadingBatches"
+          :options="batchOptionItems"
+          @update:model-value="(value) => value !== null && selectBatch(Number(value))"
+        />
+      </div>
+
+      <div class="ef-tabs qc-toolbar__tabs" aria-label="Bước kiểm định">
+        <button
+          type="button"
+          class="ef-tabs__btn"
+          :aria-pressed="activeTab === 'qc'"
+          :class="{ 'is-active': activeTab === 'qc' }"
+          @click="activeTab = 'qc'"
+        >
+          1. Ghi nhận QC
+        </button>
+        <button
+          type="button"
+          class="ef-tabs__btn"
+          :aria-pressed="activeTab === 'harvest'"
+          :class="{ 'is-active': activeTab === 'harvest' }"
+          @click="activeTab = 'harvest'"
+        >
+          2. Thu hoạch
+        </button>
+      </div>
     </div>
 
     <BAlert v-if="!selectedBatchId" :model-value="true" variant="info" class="mb-4">
@@ -544,7 +590,7 @@ const selectBatch = (id: number) => {
           >
             <template v-if="brixCriteriaPassed === true">Đạt chuẩn 13.0 – 15.0 °Bx</template>
             <template v-else-if="brixCriteriaPassed === false">Ngoài chuẩn 13.0 – 15.0 °Bx</template>
-            <template v-else>Đã nhập {{ filledBrixCount }}/5 mẫu</template>
+            <template v-else>Đã nhập độ ngọt {{ filledBrixCount }}/5 mẫu</template>
           </div>
         </div>
 
@@ -559,7 +605,7 @@ const selectBatch = (id: number) => {
           >
             <template v-if="weightCriteriaPassed === true">Chuẩn hạng A 1.2 – 1.8 kg</template>
             <template v-else-if="weightCriteriaPassed === false">Ngoài chuẩn 1.2 – 1.8 kg</template>
-            <template v-else>Đã nhập {{ filledWeightCount }}/5 mẫu</template>
+            <template v-else>Đã nhập khối lượng {{ filledWeightCount }}/5 mẫu</template>
           </div>
         </div>
 
@@ -572,18 +618,89 @@ const selectBatch = (id: number) => {
         </div>
       </div>
 
-      <div class="row g-4 align-items-start">
+      <div class="row g-4 align-items-start qc-main">
         <div class="col-12 col-lg-8">
-          <section class="ef-panel h-100">
+          <section ref="samplesRef" class="ef-panel h-100">
             <div class="ef-panel__head">
               <div>
                 <h2 class="ef-panel__title">Số liệu đo đạc thực địa</h2>
                 <p class="ef-panel__sub">Kiểm tra ngẫu nhiên 5 mẫu quả.</p>
               </div>
-              <SoftBadge variant="brand" :label="`${filledSampleCount}/5 mẫu đã đo`" :dot="false" />
+              <SoftBadge variant="brand" :label="`${filledSampleCount}/5 mẫu hợp lệ`" :dot="false" />
             </div>
 
-            <div class="ef-table-wrap">
+            <!-- Điện thoại: 5 thẻ mẫu thay cho bảng 4 cột (ô nhập trong bảng bị bóp
+                 còn vài chục px, gõ số rất dễ sai). -->
+            <div class="qc-samples d-lg-none">
+              <article
+                v-for="(row, idx) in sampleRows"
+                :key="`m-${idx}`"
+                class="qc-sample"
+                :class="{ 'is-filled': row.brix !== null && row.weight !== null }"
+              >
+                <div class="qc-sample__head">
+                  <span class="qc-sample__no">Mẫu #0{{ idx + 1 }}</span>
+                  <span
+                    class="qc-sample__state"
+                    :class="row.brix !== null && row.weight !== null ? 'is-ok' : 'is-empty'"
+                  >
+                    {{ row.brix !== null && row.weight !== null ? 'Đã nhập' : 'Chưa nhập' }}
+                  </span>
+                </div>
+
+                <div class="qc-sample__fields">
+                  <label class="qc-field">
+                    <span class="qc-field__label">Độ ngọt (°Bx)</span>
+                    <input
+                      v-model.number="row.brix"
+                      type="number"
+                      inputmode="decimal"
+                      step="0.1"
+                      min="0"
+                      max="30"
+                      class="form-control"
+                      :class="{
+                        'is-valid': row.brix !== null && row.brix >= 13.0 && row.brix <= 15.0,
+                        'is-warn': row.brix !== null && (row.brix < 13.0 || row.brix > 15.0) && row.brix >= 0 && row.brix <= 30,
+                        'is-invalid': row.brix !== null && (row.brix < 0 || row.brix > 30 || isNaN(row.brix)),
+                      }"
+                      placeholder="14.0"
+                    />
+                  </label>
+
+                  <label class="qc-field">
+                    <span class="qc-field__label">Khối lượng (kg)</span>
+                    <input
+                      v-model.number="row.weight"
+                      type="number"
+                      inputmode="decimal"
+                      step="0.01"
+                      min="0.1"
+                      max="20"
+                      class="form-control"
+                      :class="{
+                        'is-valid': row.weight !== null && row.weight >= 1.2 && row.weight <= 1.8,
+                        'is-warn': row.weight !== null && (row.weight < 1.2 || row.weight > 1.8) && row.weight > 0 && row.weight <= 20,
+                        'is-invalid': row.weight !== null && (row.weight <= 0 || row.weight > 20 || isNaN(row.weight)),
+                      }"
+                      placeholder="1.6"
+                    />
+                  </label>
+                </div>
+
+                <label class="qc-field qc-field--wide">
+                  <span class="qc-field__label">Đặc điểm vỏ lưới &amp; hình thái</span>
+                  <input
+                    v-model="row.morphology"
+                    type="text"
+                    class="form-control"
+                    placeholder="Vỏ lưới đều, cuống tươi…"
+                  />
+                </label>
+              </article>
+            </div>
+
+            <div class="ef-table-wrap d-none d-lg-block">
               <table class="table ef-samples">
                 <thead>
                   <tr>
@@ -606,8 +723,10 @@ const selectBatch = (id: number) => {
                         class="form-control form-control-sm"
                         :class="{
                           'is-valid': row.brix !== null && row.brix >= 13.0 && row.brix <= 15.0,
-                          'is-invalid': row.brix !== null && (row.brix < 13.0 || row.brix > 15.0),
+                          'is-warn': row.brix !== null && (row.brix < 13.0 || row.brix > 15.0) && row.brix >= 0 && row.brix <= 30,
+                          'is-invalid': row.brix !== null && (row.brix < 0 || row.brix > 30 || isNaN(row.brix)),
                         }"
+                        :aria-invalid="row.brix !== null && (row.brix < 0 || row.brix > 30)"
                         placeholder="14.0"
                       />
                     </td>
@@ -621,8 +740,10 @@ const selectBatch = (id: number) => {
                         class="form-control form-control-sm"
                         :class="{
                           'is-valid': row.weight !== null && row.weight >= 1.2 && row.weight <= 1.8,
-                          'is-invalid': row.weight !== null && (row.weight < 1.2 || row.weight > 1.8),
+                          'is-warn': row.weight !== null && (row.weight < 1.2 || row.weight > 1.8) && row.weight > 0 && row.weight <= 20,
+                          'is-invalid': row.weight !== null && (row.weight <= 0 || row.weight > 20 || isNaN(row.weight)),
                         }"
+                        :aria-invalid="row.weight !== null && (row.weight <= 0 || row.weight > 20)"
                         placeholder="1.6"
                       />
                     </td>
@@ -639,9 +760,13 @@ const selectBatch = (id: number) => {
               </table>
             </div>
 
-            <div class="ef-panel__foot">
-              <span>Tự động tính giá trị trung bình theo thời gian thực.</span>
-              <strong class="text-primary">{{ filledSampleCount }}/5 ĐÃ NHẬP</strong>
+            <div class="ef-panel__foot qc-foot">
+              <div class="qc-legend">
+                <span class="qc-legend__item qc-legend__item--ok">Đạt chuẩn</span>
+                <span class="qc-legend__item qc-legend__item--warn">Ngoài chuẩn (vẫn lưu được)</span>
+                <span class="qc-legend__item qc-legend__item--bad">Sai khoảng: °Bx 0–30 · kg 0,1–20</span>
+              </div>
+              <strong class="text-primary">{{ filledSampleCount }}/5 MẪU HỢP LỆ</strong>
             </div>
           </section>
         </div>
@@ -731,8 +856,8 @@ const selectBatch = (id: number) => {
                 </label>
 
                 <div class="mt-3">
-                  <label class="ef-label" for="harvestDateInput">Ngày thu hoạch dự kiến</label>
-                  <input id="harvestDateInput" v-model="harvestDate" type="date" class="form-control form-control-sm" />
+                  <span class="ef-label d-block">Ngày thu hoạch dự kiến</span>
+                  <EfDatePicker id="harvestDateInput" v-model="harvestDate" label="ngày thu hoạch dự kiến" size="sm" />
                 </div>
 
                 <div class="mt-3">
@@ -762,17 +887,44 @@ const selectBatch = (id: number) => {
                   ></textarea>
                 </div>
 
-                <button
-                  class="btn btn-primary w-100 mt-3"
-                  :disabled="!isFormReady"
-                  @click="handleSubmitQc"
-                >
-                  <BSpinner v-if="recordQcMutation.isPending.value" small />
-                  <span v-else>Lưu kết quả QC & Cho phép Thu hoạch</span>
-                </button>
+                <p class="qc-submit-hint">
+                  <FontAwesomeIcon icon="circle-info" aria-hidden="true" />
+                  Kết quả được neo vào nhật ký lô sau khi lưu; lô chỉ được phép thu hoạch khi đạt.
+                </p>
               </div>
             </section>
           </div>
+        </div>
+      </div>
+
+      <!-- Thanh lưu dính đáy: luôn nhìn thấy dù form dài hơn màn hình.
+           Nút chính duy nhất của trang nằm ở đây, kèm lý do nếu chưa lưu được. -->
+      <div class="qc-actionbar">
+        <div class="qc-actionbar__info">
+          <span class="qc-actionbar__count">
+            <FontAwesomeIcon :icon="isFormReady ? 'circle-check' : 'circle-info'" aria-hidden="true" />
+            {{ isFormReady ? 'Đủ 5/5 mẫu hợp lệ — sẵn sàng lưu' : notReadyReason }}
+          </span>
+          <span class="qc-actionbar__sub">
+            {{ engineerPassed ? 'Kết luận: ĐẠT — cho phép thu hoạch' : 'Kết luận: CHƯA ĐẠT' }}
+            <span class="qc-actionbar__sep">·</span>
+            {{ filledSampleCount }}/5 mẫu
+          </span>
+        </div>
+        <div class="qc-actionbar__actions">
+          <BButton variant="outline-secondary" @click="scrollToSamples">
+            <FontAwesomeIcon icon="chevron-up" aria-hidden="true" /> Nhập liệu
+          </BButton>
+          <BButton
+            variant="primary"
+            :disabled="recordQcMutation.isPending.value"
+            @click="isFormReady ? handleSubmitQc() : scrollToSamples()"
+          >
+            <BSpinner v-if="recordQcMutation.isPending.value" small />
+            <template v-else>
+              <FontAwesomeIcon icon="floppy-disk" aria-hidden="true" /> Lưu kết quả QC
+            </template>
+          </BButton>
         </div>
       </div>
     </div>
@@ -830,8 +982,14 @@ const selectBatch = (id: number) => {
 
           <div v-if="!harvestSuccess" class="row g-3">
             <div class="col-12 col-md-6">
-              <label class="ef-label" for="harvestDateTimeInput">Thời gian thu hoạch</label>
-              <input id="harvestDateTimeInput" v-model="harvestDateTime" type="datetime-local" class="form-control" />
+              <span class="ef-label d-block">Thời gian thu hoạch</span>
+              <EfDatePicker
+                id="harvestDateTimeInput"
+                v-model="harvestDateTime"
+                mode="datetime"
+                label="thời điểm thu hoạch"
+                placeholder="dd/mm/yyyy hh:mm"
+              />
             </div>
 
             <div class="col-12 col-md-6">
@@ -914,5 +1072,278 @@ const selectBatch = (id: number) => {
   border-color: #1d4ed8;
   background-color: #eff6ff;
   box-shadow: 0 0 0 1px #1d4ed8;
+}
+
+/* Hành động chốt kết quả dính đáy vùng nội dung: form QC dài hơn một màn hình
+   nên nếu để cuối trang thì người dùng phải cuộn mới thấy nút quyết định. */
+.qc-submit-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-teal-soft);
+  border: 1px solid #C3E3D0;
+  font-size: var(--fs-xs);
+  color: var(--color-primary-teal-hover);
+}
+
+/* Hàng chọn lô + bước: chọn lô chiếm phần lớn, hai bước dồn sang phải. */
+.qc-toolbar {
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.qc-toolbar__batch {
+  /* Cho ô chọn lô giãn hết phần còn lại: trước đây nó dừng ở ~520px nên giữa
+     hàng là một mảng trắng lớn. */
+  flex: 1 1 auto;
+  max-width: none;
+}
+
+.qc-toolbar__tabs {
+  margin-left: auto;
+}
+
+/* Thanh lưu dính đáy: nằm trong luồng nhưng bám mép dưới vùng cuộn. */
+.qc-actionbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-primary-teal);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 -6px 16px rgba(15, 23, 42, 0.07);
+}
+
+.qc-actionbar__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qc-actionbar__count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.qc-actionbar__sub {
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+.qc-actionbar__sep {
+  margin: 0 4px;
+}
+
+.qc-actionbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Chú giải màu ô nhập: vàng = ngoài chuẩn nhưng vẫn lưu, đỏ = sai khoảng. */
+.qc-foot {
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.qc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.qc-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+.qc-legend__item::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+}
+
+.qc-legend__item--ok::before {
+  background: var(--color-primary-teal-soft);
+  border-color: var(--color-primary-teal);
+}
+
+.qc-legend__item--warn::before {
+  background: var(--color-risk-med-bg);
+  border-color: var(--color-risk-med-border);
+}
+
+.qc-legend__item--bad::before {
+  background: var(--color-risk-high-bg);
+  border-color: var(--color-risk-high-border);
+}
+
+/* ---------------- Điện thoại: mẫu đo dạng thẻ ---------------- */
+.qc-samples {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.qc-sample {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.qc-sample.is-filled {
+  border-color: var(--brand-300, var(--brand-600));
+}
+
+.qc-sample__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.qc-sample__no {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.qc-sample__state {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.qc-sample__state.is-ok {
+  color: var(--color-risk-low-hover, var(--brand-700));
+}
+
+.qc-sample__state.is-empty {
+  color: var(--ink-500);
+}
+
+.qc-sample__fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.qc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qc-field__label {
+  font-size: var(--fs-xs);
+  color: var(--ink-600);
+}
+
+@media (max-width: 1199.98px) {
+  /* Ba chỉ số trên điện thoại: xếp dọc, nhãn bên trái - số bên phải, ghi chú
+     xuống dòng riêng; trước đây ô hẹp làm "°Bx"/"kg" rơi xuống dòng một mình. */
+  .ef-kpi-row--3 {
+    grid-template-columns: 1fr;
+  }
+
+  .ef-kpi {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 2px var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .ef-kpi__label {
+    grid-column: 1;
+  }
+
+  .ef-kpi__value {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 1.286rem;
+    white-space: nowrap;
+  }
+
+  .ef-kpi__note {
+    grid-column: 1 / -1;
+  }
+
+  /* Thanh lưu luôn trong tầm tay; chỉ giữ 1 nút chính, bỏ nút "Nhập liệu" phụ. */
+  .qc-actionbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    border-radius: 0;
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+  }
+
+  .qc-actionbar__actions {
+    width: 100%;
+  }
+
+  .qc-actionbar__actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  .qc-actionbar__actions .btn-outline-secondary {
+    display: none;
+  }
+  /* Chừa chỗ để thanh lưu không che thẻ mẫu cuối. */
+  .qc-main {
+    padding-bottom: 104px;
+  }
+
+  /* Hai bước QC / Thu hoạch: chia đôi bề ngang thay vì dồn sang phải rồi để
+     nửa hàng trống bên trái. */
+  .qc-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .qc-toolbar__tabs {
+    margin-left: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+  }
+
+  .qc-toolbar__tabs .ef-tabs__btn {
+    justify-content: center;
+    min-height: 44px;
+  }
 }
 </style>

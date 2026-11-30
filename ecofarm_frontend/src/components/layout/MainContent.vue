@@ -15,6 +15,9 @@
 .ef-main-content {
   flex: 1 1 auto;
   min-height: 0;
+  /* Nhốt mọi phần tử absolute (ví dụ .visually-hidden) vào vùng cuộn này, để
+     chúng không kéo dài <html> và sinh thanh cuộn trang thứ hai. */
+  position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--color-bg-app);
@@ -26,6 +29,15 @@
   margin: 0 auto;
   padding: var(--content-padding);
   min-height: calc(100vh - var(--header-height) - var(--breadcrumbs-height));
+  /* Chừa 64px dưới cùng: thanh phân trang dính đáy không che dòng cuối của bảng. */
+  padding-bottom: calc(var(--content-padding) + 64px) !important;
+}
+
+/* Desktop: header đã ẩn nên bớt khoảng trống trên cùng (24px → 16px). */
+@media (min-width: 1200px) {
+  .ef-main-content__wrapper {
+    padding-top: var(--space-4);
+  }
 }
 
 /* Mobile: 16px padding */

@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import EfFilterPanel from '@/components/common/EfFilterPanel.vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import EfFocusStrip from '@/components/common/EfFocusStrip.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import PagerBar from '@/components/common/PagerBar.vue'
 import SortHeader from '@/components/common/SortHeader.vue'
@@ -53,26 +57,91 @@ const batchOptionsQuery = useShipmentBatchOptionsQuery()
 
 const rows = computed<Shipment[]>(() => data.value?.pages.flatMap((page) => page.content) ?? [])
 
+/** Lọc phía client: API chỉ lọc theo lô/trạng thái, còn từ khoá và ngày thì lọc tại đây. */
+const keyword = ref('')
+const dateFrom = ref('')
+const dateTo = ref('')
+
+const filteredRows = computed(() => {
+  const term = keyword.value.trim().toLowerCase()
+  return rows.value.filter((row) => {
+    if (term) {
+      const haystack =
+        `${row.batchCode} ${row.destination} ${row.vehiclePlate} ${row.greenhouseName}`.toLowerCase()
+      if (!haystack.includes(term)) return false
+    }
+    if (dateFrom.value || dateTo.value) {
+      if (!row.shippedAt) return false
+      const day = new Date(row.shippedAt).toISOString().slice(0, 10)
+      if (dateFrom.value && day < dateFrom.value) return false
+      if (dateTo.value && day > dateTo.value) return false
+    }
+    return true
+  })
+})
+
+/* Điểm nhắn: số phiếu còn đang trên đường — việc cần theo dõi tiếp. */
+const focus = computed(() => {
+  const list = rows.value
+  return {
+    total: list.length,
+    transit: list.filter((s) => s.status === 'SHIPPED').length,
+    pending: list.filter((s) => s.status === 'PENDING').length,
+    delivered: list.filter((s) => s.status === 'DELIVERED').length,
+  }
+})
+
 // Sắp xếp 3 trạng thái + phân trang phía client.
-const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => rows.value)
-const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => filteredRows.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 10 })
 const pageRows = pager.rows
 const batchOptions = computed(() => batchOptionsQuery.data.value ?? [])
 const statuses = Object.entries(SHIPMENT_STATUS_META) as [ShipmentStatus, { label: string }][]
-const hasFilters = computed(() => Boolean(batchFilter.value || statusFilter.value))
+const batchFilterItems = computed(() => [
+  { value: '', label: 'Tất cả lô' },
+  ...(batchOptions.value ?? []).map((batch) => ({ value: batch.id, label: batch.batchCode })),
+])
+const statusFilterItems = [
+  { value: '', label: 'Tất cả trạng thái' },
+  ...statuses.map(([value, meta]) => ({ value, label: meta.label })),
+]
+const hasFilters = computed(() =>
+  Boolean(
+    batchFilter.value ||
+      statusFilter.value ||
+      keyword.value.trim() ||
+      dateFrom.value ||
+      dateTo.value,
+  ),
+)
 const queryError = computed(() => (error.value as Error | null)?.message ?? 'Đã xảy ra lỗi.')
 
+/** Lọc tự động: chọn dropdown là áp dụng ngay, không cần bấm "Lọc dữ liệu". */
 const applyFilter = () => {
-  params.value = {
+  const next = {
     batchId: batchFilter.value || undefined,
     status: statusFilter.value || undefined,
   }
+  if (next.batchId === params.value.batchId && next.status === params.value.status) return
+  params.value = next
 }
+
+watch([batchFilter, statusFilter], applyFilter)
 
 const resetFilter = () => {
   batchFilter.value = ''
   statusFilter.value = ''
+  keyword.value = ''
+  dateFrom.value = ''
+  dateTo.value = ''
   applyFilter()
+}
+
+const detailRow = ref<Shipment | null>(null)
+const showDetail = ref(false)
+const openDetail = (row: Shipment) => {
+  detailRow.value = row
+  showDetail.value = true
 }
 
 const createMutation = useCreateShipmentMutation()
@@ -168,42 +237,66 @@ const confirmCancel = () => {
       </template>
     </PageHeader>
 
-    <div class="ef-toolbar">
-      <div class="ef-toolbar__field">
-        <label class="ef-label" for="shipment-batch-filter">Lô dưa</label>
-        <BFormSelect id="shipment-batch-filter" v-model="batchFilter">
-          <option value="">Tất cả lô</option>
-          <option v-for="batch in batchOptions" :key="batch.id" :value="batch.id">
-            {{ batch.batchCode }}
-          </option>
-        </BFormSelect>
+    <EfFocusStrip
+      lead-label="Phiếu đang trên đường"
+      :lead-value="focus.transit"
+      :lead-hint="focus.pending > 0 ? `${focus.pending} phiếu chờ xuất kho.` : 'Không có phiếu nào chờ xuất kho.'"
+      tone="tech"
+      :items="[
+        { label: 'Chờ xuất kho', value: focus.pending, tone: focus.pending > 0 ? 'warn' : 'muted' },
+        { label: 'Đã đến nơi', value: focus.delivered, tone: 'ok' },
+        { label: 'Tổng đã tải', value: focus.total },
+      ]"
+    />
+
+    <EfFilterPanel :active="hasFilters" @reset="resetFilter">
+      <div class="ef-toolbar">
+        <div class="ef-toolbar__field ef-toolbar__field--grow">
+          <label class="ef-label" for="shipment-search">Tìm kiếm</label>
+          <BFormInput
+            id="shipment-search"
+            v-model="keyword"
+            placeholder="Mã lô, điểm đến hoặc biển số xe"
+          />
+        </div>
+        <div class="ef-toolbar__field">
+          <span class="ef-label d-block">Lô dưa</span>
+          <EfSelect
+            id="shipment-batch-filter"
+            v-model="batchFilter"
+            label="lô dưa"
+            placeholder="Tất cả lô"
+            :options="batchFilterItems"
+          />
+        </div>
+        <div class="ef-toolbar__field">
+          <span class="ef-label d-block">Trạng thái</span>
+          <EfSelect
+            id="shipment-status-filter"
+            v-model="statusFilter"
+            label="trạng thái"
+            placeholder="Tất cả trạng thái"
+            :searchable="false"
+            :options="statusFilterItems"
+          />
+        </div>
+        <div class="ef-toolbar__field">
+          <span class="ef-label d-block">Xuất từ ngày</span>
+          <EfDatePicker id="shipment-from" v-model="dateFrom" label="xuất từ ngày" :max="dateTo || ''" />
+        </div>
+        <div class="ef-toolbar__field">
+          <span class="ef-label d-block">Đến ngày</span>
+          <EfDatePicker id="shipment-to" v-model="dateTo" label="đến ngày" :min="dateFrom || ''" />
+        </div>
+        <div v-if="hasFilters" class="ef-toolbar__actions">
+          <BButton variant="outline-secondary" @click="resetFilter">
+            <FontAwesomeIcon icon="arrow-rotate-left" aria-hidden="true" /> Đặt lại
+          </BButton>
+        </div>
       </div>
-      <div class="ef-toolbar__field">
-        <label class="ef-label" for="shipment-status-filter">Trạng thái</label>
-        <BFormSelect id="shipment-status-filter" v-model="statusFilter">
-          <option value="">Tất cả trạng thái</option>
-          <option v-for="[value, meta] in statuses" :key="value" :value="value">
-            {{ meta.label }}
-          </option>
-        </BFormSelect>
-      </div>
-      <div class="ef-toolbar__actions">
-        <BButton variant="secondary" @click="applyFilter">Lọc dữ liệu</BButton>
-        <BButton variant="outline-secondary" aria-label="Đặt lại" @click="resetFilter">
-          <FontAwesomeIcon icon="arrow-rotate-left" aria-hidden="true" />
-        </BButton>
-      </div>
-    </div>
+    </EfFilterPanel>
 
     <section class="ef-panel">
-      <div class="ef-panel__head">
-        <div>
-          <h2 class="ef-panel__title">Danh sách phiếu xuất kho</h2>
-          <p class="ef-panel__sub">{{ rows.length }} phiếu đã tải</p>
-        </div>
-        <SoftBadge variant="muted" :label="`${rows.length} phiếu`" :dot="false" />
-      </div>
-
       <BAlert v-if="actionError" variant="danger" dismissible @close="actionError = ''">
         {{ actionError }}
       </BAlert>
@@ -211,7 +304,7 @@ const confirmCancel = () => {
       <BAlert v-if="isError" variant="danger" class="m-4 mb-0">
         <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
         <span class="flex-grow-1">Không tải được phiếu xuất kho: {{ queryError }}</span>
-        <BButton size="sm" variant="outline-danger" @click="refetch()">
+        <BButton size="sm" variant="outline-secondary" @click="refetch()">
           <FontAwesomeIcon icon="rotate" aria-hidden="true" /> Thử lại
         </BButton>
       </BAlert>
@@ -220,7 +313,7 @@ const confirmCancel = () => {
         <div v-for="n in 4" :key="n" class="ef-skeleton mb-2" style="height: 38px" />
       </div>
 
-      <div v-else-if="rows.length === 0" class="ef-empty">
+      <div v-else-if="filteredRows.length === 0" class="ef-empty">
         <span class="ef-empty__icon">
           <FontAwesomeIcon :icon="hasFilters ? 'magnifying-glass' : 'inbox'" aria-hidden="true" />
         </span>
@@ -233,12 +326,12 @@ const confirmCancel = () => {
       </div>
 
       <template v-else>
-        <div class="ef-table-wrap d-none d-md-block">
+        <div class="ef-table-wrap d-none d-xl-block">
           <table class="table">
             <thead>
               <tr>
                 <th scope="col">Phiếu</th>
-                <SortHeader field="batchCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Lô</SortHeader>
+                <SortHeader field="batchCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã lô</SortHeader>
                 <SortHeader field="destination" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Điểm đến</SortHeader>
                 <SortHeader field="vehiclePlate" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Biển số xe</SortHeader>
                 <SortHeader field="status" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Trạng thái</SortHeader>
@@ -299,6 +392,16 @@ const confirmCancel = () => {
                     >
                       Huỷ
                     </BButton>
+                    <!-- Luôn có ít nhất một thao tác: phiếu đã đến nơi / đã huỷ
+                         trước đây không hiện nút nào, cột thao tác trống trơn. -->
+                    <BButton
+                      size="sm"
+                      variant="outline-secondary"
+                      :aria-label="`Xem chi tiết phiếu ${row.id}`"
+                      @click="openDetail(row)"
+                    >
+                      Chi tiết
+                    </BButton>
                   </div>
                 </td>
               </tr>
@@ -306,7 +409,7 @@ const confirmCancel = () => {
           </table>
         </div>
 
-        <div class="d-md-none">
+        <div class="d-xl-none">
           <div v-for="row in pageRows" :key="row.id" class="ef-mcard">
             <div class="ef-mcard__head">
               <div class="ef-mcard__id">
@@ -353,6 +456,9 @@ const confirmCancel = () => {
               >
                 Huỷ
               </BButton>
+              <BButton size="sm" variant="outline-secondary" @click="openDetail(row)">
+                Chi tiết
+              </BButton>
             </div>
           </div>
         </div>
@@ -379,6 +485,48 @@ const confirmCancel = () => {
       :error="formError"
       @save="saveShipment"
     />
+
+    <!-- Chi tiết phiếu: chỉ đọc, để cột thao tác luôn có việc bấm kể cả khi
+         phiếu đã đến nơi hoặc đã huỷ (không còn chuyển trạng thái nào). -->
+    <BModal v-model="showDetail" title="Chi tiết phiếu xuất kho" centered>
+      <div v-if="detailRow" class="ship-detail__head">
+        <div>
+          <p class="ship-detail__code">Phiếu #{{ detailRow.id }}</p>
+          <p class="ship-detail__sub">{{ detailRow.batchCode }} · {{ detailRow.greenhouseName }}</p>
+        </div>
+        <SoftBadge
+          :variant="shipmentStatusMeta(detailRow.status).tone"
+          :label="shipmentStatusMeta(detailRow.status).label"
+        />
+      </div>
+
+      <dl v-if="detailRow" class="ef-kv-list">
+        <div class="ef-kv">
+          <dt>Điểm đến</dt>
+          <dd>{{ detailRow.destination }}</dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Biển số xe</dt>
+          <dd>{{ detailRow.vehiclePlate }}</dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Ngày xuất kho</dt>
+          <dd>{{ formatShipmentTime(detailRow.shippedAt) }}</dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Ngày nhận hàng</dt>
+          <dd>{{ formatShipmentTime(detailRow.receivedAt) }}</dd>
+        </div>
+        <div v-if="detailRow.note" class="ef-kv">
+          <dt>Ghi chú</dt>
+          <dd>{{ detailRow.note }}</dd>
+        </div>
+      </dl>
+
+      <template #footer>
+        <BButton variant="outline-secondary" @click="showDetail = false">Đóng</BButton>
+      </template>
+    </BModal>
 
     <BModal v-model="showCancelConfirm" title="Huỷ phiếu xuất kho" centered>
       <BAlert v-if="cancelError" variant="danger">{{ cancelError }}</BAlert>

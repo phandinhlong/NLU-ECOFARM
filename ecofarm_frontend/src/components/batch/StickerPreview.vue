@@ -69,7 +69,7 @@ watchEffect(async () => {
               <span class="badge rounded-circle bg-primary text-white p-1 d-flex align-items-center justify-content-center" style="width: 16px; height: 16px; font-size: 8px;">
                 EF
               </span>
-              <span class="fw-bold text-body lh-1" style="font-size: 11px;">EcoFarm</span>
+              <span class="fw-bold text-body lh-1" style="font-size: 12px;">EcoFarm</span>
             </div>
 
             <div class="d-flex align-items-center gap-1">

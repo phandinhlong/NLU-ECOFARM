@@ -176,13 +176,13 @@ defineExpose({ openCreate })
 }
 
 .ef-tasks__title {
-  font-size: 0.875rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--ink-900);
 }
 
 .ef-tasks__meta {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--ink-500);
 }
 </style>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import { TASK_FIELDS, TASK_TYPE_LABELS, type BatchTask, type CompleteTaskInput } from '@/api/types/task'
 
 const props = defineProps<{
@@ -24,6 +26,28 @@ const occurredAt = ref('')
 const data = ref<Record<string, unknown>>({})
 
 const fields = computed(() => (props.task ? TASK_FIELDS[props.task.taskType] ?? [] : []))
+
+/** Danh sách chuỗi trong TASK_FIELDS → options của EfSelect. */
+const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
+
+/**
+ * Backend từ chối 422 khi thiếu trường bắt buộc (`Thiếu trường bắt buộc: …`).
+ * Chặn ngay trên UI để người dùng không phải đọc lỗi validate của server.
+ */
+const canComplete = computed(() =>
+  fields.value.every((f) => {
+    const value = data.value[f.key]
+    return value !== '' && value !== undefined && value !== null
+  }),
+)
+const missingFields = computed(() =>
+  fields.value
+    .filter((f) => {
+      const value = data.value[f.key]
+      return value === '' || value === undefined || value === null
+    })
+    .map((f) => f.label),
+)
 const title = computed(() =>
   props.task ? `Hoàn thành: ${TASK_TYPE_LABELS[props.task.taskType] ?? props.task.taskType}` : 'Hoàn thành công việc',
 )
@@ -39,6 +63,7 @@ watch(
 )
 
 const onConfirm = () => {
+  if (!canComplete.value) return
   const payload: Record<string, unknown> = {}
   for (const f of fields.value) {
     const value = data.value[f.key]
@@ -58,6 +83,7 @@ const onConfirm = () => {
     :model-value="modelValue"
     :title="title"
     ok-title="Hoàn thành"
+    :ok-disabled="!canComplete"
     cancel-title="Hủy"
     :ok-loading="isPending"
     @ok.prevent="onConfirm"
@@ -68,14 +94,25 @@ const onConfirm = () => {
       <div v-if="task?.note" class="ef-callout">{{ task.note }}</div>
       <div>
         <label for="task-occurred-at" class="ef-label">Thời điểm</label>
-        <input id="task-occurred-at" v-model="occurredAt" type="datetime-local" class="form-control" />
+        <EfDatePicker
+          id="task-occurred-at"
+          v-model="occurredAt"
+          mode="datetime"
+          label="Thời điểm"
+          placeholder="dd/mm/yyyy hh:mm"
+        />
       </div>
       <div v-for="f in fields" :key="f.key">
         <label :for="`task-field-${f.key}`" class="ef-label">{{ f.label }}</label>
-        <BFormSelect v-if="f.type === 'select'" :id="`task-field-${f.key}`" v-model="data[f.key]">
-          <option value="">Chọn</option>
-          <option v-for="opt in f.options" :key="opt" :value="opt">{{ opt }}</option>
-        </BFormSelect>
+        <EfSelect
+          v-if="f.type === 'select'"
+          :id="`task-field-${f.key}`"
+          :model-value="(data[f.key] ?? null) as string | number | null"
+          @update:model-value="(v) => (data[f.key] = v)"
+          :label="f.label"
+          placeholder="Chọn"
+          :options="asOptions(f.options)"
+        />
         <input
           v-else
           :id="`task-field-${f.key}`"
@@ -86,6 +123,9 @@ const onConfirm = () => {
         />
       </div>
       <div v-if="error" class="alert alert-danger mb-0">{{ error.message }}</div>
+      <p v-else-if="missingFields.length" class="ef-help mb-0">
+        Còn thiếu: {{ missingFields.join(', ') }}.
+      </p>
     </div>
   </BModal>
 </template>

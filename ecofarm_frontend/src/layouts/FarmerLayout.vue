@@ -68,18 +68,18 @@ const detailTarget = computed(() =>
       <RouterView />
     </main>
 
-    <nav class="ef-farmer__nav" aria-label="Điều hướng">
-      <RouterLink :to="{ name: 'farmer-home' }" class="ef-farmer__nav-item">
-        <FontAwesomeIcon icon="seedling" aria-hidden="true" />
-        <span>Lô của tôi</span>
-      </RouterLink>
-    </nav>
   </div>
 </template>
 
 <style scoped>
 .ef-farmer {
-  min-height: 100vh;
+  /* Toàn app đặt `html, body { overflow: hidden }` cho app shell, nên khu vực
+     công nhân phải tự làm vùng cuộn (giống LogLayout). Trước đây thiếu chỗ
+     này: danh sách 20 lô cao 6204px trên màn 844px nhưng KHÔNG cuộn được —
+     người dùng chỉ thấy 2 thẻ đầu, 18 thẻ còn lại không bao giờ tới được. */
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   background: var(--ground);
@@ -108,57 +108,43 @@ const detailTarget = computed(() =>
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 20px 16px 96px;
+  /* 96px trước đây để chừa chỗ cho thanh điều hướng đáy; thanh này đã bỏ vì chỉ
+     có một mục duy nhất, nên đệm đáy trở lại bình thường. */
+  padding: 20px 16px 32px;
 }
 
-.ef-farmer__nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-  display: flex;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom, 0);
-}
-
-.ef-farmer__nav-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-height: 54px;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  color: var(--ink-500);
-  text-decoration: none;
-}
-
-.ef-farmer__nav-item svg {
-  font-size: 0.9rem;
-}
-
-.ef-farmer__nav-item.router-link-active {
-  color: var(--brand-700);
-  font-weight: 600;
+/* Trên thiết bị cảm ứng, liên kết trong thanh trên (thương hiệu, "Chi tiết lô")
+   chỉ cao 20–33px — nhỏ hơn ngưỡng chạm 40px. Nới vùng chạm mà không đổi
+   giao diện. */
+@media (pointer: coarse) {
+  .ef-farmer__bar a,
+  .ef-farmer__bar button {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 @media (min-width: 992px) {
   .ef-farmer__bar,
   .ef-farmer__main {
-    max-width: 960px;
-  }
-
-  /* Single destination: the top bar already identifies the section. */
-  .ef-farmer__nav {
-    display: none;
+    /* Rộng bằng khung ghi nhật ký (1100px) để hai khu vực không nhảy bề ngang
+       khi công nhân chuyển qua lại. 960px trước đây để trống ~240px mỗi bên
+       trên màn 1440px. */
+    max-width: 1100px;
   }
 
   .ef-farmer__main {
     padding-bottom: 24px;
+  }
+}
+
+/* Màn rộng: nới thêm để lưới 3 cột thẻ lô dùng hết chỗ thay vì bỏ trống
+   ~185px mỗi bên. */
+@media (min-width: 1400px) {
+  .ef-farmer__bar,
+  .ef-farmer__main {
+    max-width: 1240px;
   }
 }
 </style>

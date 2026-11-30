@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -41,15 +42,21 @@ const goTo = (value: number) => {
   emit('update:page', Math.min(Math.max(value, 0), pageCount.value - 1))
 }
 
-const canNext = computed(() => props.page + 1 < pageCount.value || props.hasMore)
+/* Mũi tên ›/» chỉ đi trong phạm vi các trang ĐÃ có dữ liệu.
+   Trước đây khi đang ở trang cuối mà server còn dữ liệu (hasMore), bấm › vừa
+   tải thêm vừa nhảy sang số trang tiếp theo → người dùng thấy "bấm hoài không dừng".
+   Nay: hết trang thì nút dừng (disabled); muốn thêm dữ liệu thì dùng nút "Tải thêm". */
+const canNext = computed(() => props.page + 1 < pageCount.value)
 const goNext = () => {
   if (props.loading) return
-  if (props.page + 1 < pageCount.value) goTo(props.page + 1)
-  else if (props.hasMore) emit('load-more')
+  if (canNext.value) goTo(props.page + 1)
 }
 
-const changeSize = (event: Event) => {
-  const value = Number((event.target as HTMLSelectElement).value)
+const sizeOptions = computed(() =>
+  props.sizes.map((option) => ({ value: option, label: `${option} / trang` })),
+)
+
+const pickSize = (value: number) => {
   if (!Number.isFinite(value)) return
   emit('update:size', value)
   emit('update:page', 0)
@@ -90,18 +97,17 @@ const handleJumper = (event: Event) => {
         Tải thêm
       </button>
 
-      <label v-if="showSizeSelector" class="ef-pagination__size">
-        <span class="visually-hidden">Số dòng mỗi trang</span>
-        <select
-          class="form-select form-select-sm"
-          :value="size"
-          aria-label="Số dòng mỗi trang"
-          @change="changeSize"
+      <span v-if="showSizeSelector" class="ef-pagination__size">
+        <EfSelect
+          :model-value="size"
+          size="sm"
+          label="số dòng mỗi trang"
+          :searchable="false"
           :disabled="loading"
-        >
-          <option v-for="option in sizes" :key="option" :value="option">{{ option }} / trang</option>
-        </select>
-      </label>
+          :options="sizeOptions"
+          @update:model-value="(value) => pickSize(Number(value))"
+        />
+      </span>
 
       <div class="ef-pagination__pages" role="navigation" aria-label="Trang">
         <button
@@ -110,11 +116,12 @@ const handleJumper = (event: Event) => {
           :class="{ disabled: page === 0 || loading }"
           :disabled="page === 0 || loading"
           :aria-label="`Trang đầu`"
+          title="Trang đầu"
           @click="goTo(0)"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polyline points="15 18 9 12 15 6"></polyline>
-            <polyline points="15 18 9 12 15 6"></polyline>
+            <polyline points="17 18 11 12 17 6"></polyline>
+            <polyline points="11 18 5 12 11 6"></polyline>
           </svg>
         </button>
 
@@ -185,11 +192,12 @@ const handleJumper = (event: Event) => {
           :class="{ disabled: page === pageCount - 1 || loading }"
           :disabled="page === pageCount - 1 || loading"
           :aria-label="`Trang cuối`"
+          title="Trang cuối"
           @click="goTo(pageCount - 1)"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polyline points="9 18 15 12 9 6"></polyline>
-            <polyline points="9 18 15 12 9 6"></polyline>
+            <polyline points="7 18 13 12 7 6"></polyline>
+            <polyline points="13 18 19 12 13 6"></polyline>
           </svg>
         </button>
       </div>
@@ -224,6 +232,12 @@ const handleJumper = (event: Event) => {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font-size: var(--fs-xs);
+  /* Danh sách dài: phân trang dính đáy vùng nội dung để luôn bấm được mà không
+     phải cuộn hết bảng (trước đây nằm ở y=1320, ngoài màn hình 900px). */
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-base);
+  box-shadow: 0 -1px 0 var(--color-border), var(--shadow-sm);
 }
 
 .ef-pagination--compact {
@@ -232,9 +246,12 @@ const handleJumper = (event: Event) => {
 
 .ef-pagination__summary {
   margin: 0;
+  /* "Hiển thị 1–10 trên 20+ sự kiện · còn dữ liệu chưa tải" dài hơn 360px nếu
+     không cho xuống dòng → đẩy cả trang cuộn ngang. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font-size: var(--fs-sm);
-  white-space: nowrap;
 }
 
 .ef-pagination__summary strong {
@@ -295,8 +312,14 @@ const handleJumper = (event: Event) => {
   color: var(--color-text-inverse);
 }
 
-.ef-page-btn.disabled {
-  opacity: 0.5;
+.ef-page-btn.disabled,
+.ef-page-btn:disabled {
+  /* Nút bị vô hiệu vẫn phải NHÌN THẤY: nền xám nhạt + viền + icon xám vừa,
+     thay vì opacity 0.5 làm mũi tên « ‹ gần như biến mất. */
+  opacity: 1;
+  background: var(--color-surface-muted);
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
   cursor: not-allowed;
 }
 
@@ -348,9 +371,16 @@ const handleJumper = (event: Event) => {
   .ef-pagination {
     justify-content: center;
     text-align: center;
+    /* Trên điện thoại danh sách là các thẻ có nút thao tác: để dính đáy thì thanh
+       phân trang che mất hàng nút của thẻ cuối. Cho về luồng bình thường. */
+    position: static;
+    box-shadow: var(--shadow-sm);
   }
   .ef-pagination__summary {
     order: -1;
+    /* Ở 360px câu "Hiển thị 1–10 trên 20+ … · còn dữ liệu chưa tải" dài 336px:
+       phải xuống dòng, không thì cả trang bị đẩy cuộn ngang. */
+    white-space: normal;
     width: 100%;
     margin-bottom: var(--space-2);
   }

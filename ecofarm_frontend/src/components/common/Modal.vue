@@ -192,8 +192,9 @@ document.addEventListener('keydown', handleKeyDown)
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(3px);
+  /* Không dùng backdrop-filter: nó tạo containing block khiến popup gốc của
+     trình duyệt (<select>, <input type=date>) bị đặt sai toạ độ. */
+  background: rgba(15, 23, 42, 0.68);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -207,6 +208,9 @@ document.addEventListener('keydown', handleKeyDown)
 
 .modal-dialog {
   width: 100%;
+  /* Căn giữa bằng flex của .modal-overlay (align-items/justify-content) — không
+     dùng top/left + translate vì translate tạo containing block. */
+  position: relative;
   max-height: 90vh;
   background: var(--color-surface-card);
   border-radius: var(--radius-xl);
@@ -286,14 +290,13 @@ document.addEventListener('keydown', handleKeyDown)
   }
 }
 
+/* Chỉ mờ dần: giữ hiệu ứng mà không tạo transform trên .modal-dialog. */
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
   }
 }
 

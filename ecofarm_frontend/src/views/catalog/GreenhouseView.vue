@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import EfFilterPanel from '@/components/common/EfFilterPanel.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import EfFocusStrip from '@/components/common/EfFocusStrip.vue'
 import PagerBar from '@/components/common/PagerBar.vue'
 import SortHeader from '@/components/common/SortHeader.vue'
+import { useDebounced } from '@/composables/useDebounced'
 import { useSortable } from '@/composables/useSortable'
 import { useTablePage } from '@/composables/useTablePage'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import { useDeleteGreenhouseMutation, useGreenhouseList, useSaveGreenhouseMutation } from '@/composables/useGreenhouses'
+import { useGreenhouseCountQuery } from '@/composables/useListCounts'
 import {
   GREENHOUSE_STATUS_LABELS,
   type Greenhouse,
@@ -21,12 +26,27 @@ const { items, hasMore, loading, error, load, loadMore } = useGreenhouseList(par
 
 // Sắp xếp 3 trạng thái + phân trang phía client.
 const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => items.value)
-const pager = useTablePage(() => sorted.value, { initialSize: 20 })
+const pager = useTablePage(() => sorted.value, { initialSize: 10 })
 const pageRows = pager.rows
 const { save, isSaving, saveError, resetSaveError } = useSaveGreenhouseMutation()
 const { remove, isDeleting, deleteError, resetDeleteError } = useDeleteGreenhouseMutation()
 
 onMounted(load)
+
+/* Điểm nhắn của trang: bao nhiêu nhà màng đang thực sự canh tác.
+   Đây là con số người dùng cần thấy đầu tiên, không phải tổng số bản ghi. */
+/* Số lớn của dải = tổng nhà màng trên toàn hệ thống (đếm ở server); dòng phụ nói rõ
+   số đang canh tác trong trang hiện tại. */
+const { data: greenhouseTotal } = useGreenhouseCountQuery()
+const focus = computed(() => {
+  const list = items.value ?? []
+  return {
+    total: list.length,
+    active: list.filter((g) => g.status === 'ACTIVE').length,
+    maintenance: list.filter((g) => g.status === 'MAINTENANCE').length,
+    inactive: list.filter((g) => g.status === 'INACTIVE').length,
+    areaM2: list.reduce((sum, g) => sum + (g.areaM2 ?? 0), 0),  }
+})
 
 const showModal = ref(false)
 const editing = ref<Greenhouse | null>(null)
@@ -45,6 +65,12 @@ const form = reactive({
 })
 
 const statuses = Object.entries(GREENHOUSE_STATUS_LABELS) as [GreenhouseStatus, string][]
+
+/** Một nguồn cho cả ô lọc (có "Tất cả") và ô trong form (không có "Tất cả"). */
+const statusItems = [
+  { value: '', label: 'Tất cả trạng thái' },
+  ...statuses.map(([value, label]) => ({ value, label })),
+]
 const badgeVariant: Record<GreenhouseStatus, 'success' | 'muted' | 'warning'> = {
   ACTIVE: 'success',
   INACTIVE: 'muted',
@@ -105,12 +131,56 @@ const submit = async () => {
   }
 }
 
+const hasFilters = computed(() => Boolean(searchText.value.trim() || statusFilter.value))
+
+/** Lọc tự động: bỏ nút "Lọc dữ liệu" — gõ xong 300ms hoặc đổi dropdown là áp dụng ngay. */
 const applyFilter = () => {
-  params.value = {
+  const next = {
     keyword: searchText.value.trim() || undefined,
     status: statusFilter.value || undefined,
   }
+  if (next.keyword === params.value.keyword && next.status === params.value.status) return
+  params.value = next
   load()
+}
+
+const debouncedSearch = useDebounced(searchText, 300)
+watch(debouncedSearch, applyFilter)
+watch(statusFilter, applyFilter)
+
+/** Nhà màng đã có lô thì không xóa cứng được — cho ngừng canh tác (INACTIVE). */
+const stopTarget = ref<Greenhouse | null>(null)
+const showStopModal = ref(false)
+const stopError = ref<string | null>(null)
+
+const openStop = (row: Greenhouse) => {
+  stopTarget.value = row
+  stopError.value = null
+  showStopModal.value = true
+}
+
+const confirmStop = async () => {
+  const row = stopTarget.value
+  if (!row) return
+  try {
+    await save({
+      id: row.id,
+      data: {
+        code: row.code,
+        name: row.name,
+        gpsLat: row.gpsLat,
+        gpsLng: row.gpsLng,
+        areaM2: row.areaM2,
+        status: 'INACTIVE',
+        version: row.version,
+      },
+    })
+    showStopModal.value = false
+    stopTarget.value = null
+    await load()
+  } catch (err) {
+    stopError.value = err instanceof Error ? err.message : 'Không ngừng canh tác được nhà màng này.'
+  }
 }
 
 const openDelete = (row: Greenhouse) => {
@@ -158,53 +228,71 @@ const formatArea = (value: number | null) =>
       </template>
     </PageHeader>
 
-    <div class="ef-toolbar">
-      <div class="ef-toolbar__field ef-toolbar__field--grow">
-        <label class="ef-label" for="gh-search">Tìm kiếm</label>
-        <BFormInput
-          id="gh-search"
-          v-model="searchText"
-          placeholder="Nhập mã hoặc tên nhà màng"
-          @keyup.enter="applyFilter"
-        />
+    <EfFocusStrip
+      lead-label="Nhà màng (toàn hệ thống)"
+      :lead-value="greenhouseTotal ?? focus.total"
+      :lead-hint="typeof greenhouseTotal === 'number'
+        ? `Trong trang này: ${focus.active}/${focus.total} đang canh tác.`
+        : `${focus.active}/${focus.total} nhà màng đã tải đang canh tác.`"
+      :tone="focus.active === 0 ? 'danger' : 'agri'"
+      :items="[
+        { label: 'Bảo trì', value: focus.maintenance, tone: 'warn' },
+        { label: 'Ngừng canh tác', value: focus.inactive, tone: 'muted' },
+        { label: 'Tổng diện tích', value: `${(focus.areaM2 / 10_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ha` },
+      ]"
+    />
+
+    <EfFilterPanel :active="hasFilters" @reset="resetFilter">
+      <div class="ef-toolbar">
+        <div class="ef-toolbar__field ef-toolbar__field--grow">
+          <label class="ef-label" for="gh-search">Tìm kiếm</label>
+          <BFormInput
+            id="gh-search"
+            v-model="searchText"
+            placeholder="Nhập mã hoặc tên nhà màng"
+          />
+        </div>
+        <div class="ef-toolbar__field">
+          <span class="ef-label d-block">Trạng thái</span>
+          <EfSelect
+            id="gh-status-filter"
+            v-model="statusFilter"
+            label="trạng thái"
+            placeholder="Tất cả trạng thái"
+            :searchable="false"
+            :options="statusItems"
+          />
+        </div>
+        <div v-if="hasFilters" class="ef-toolbar__actions">
+          <BButton variant="outline-secondary" @click="resetFilter">
+            <FontAwesomeIcon icon="arrow-rotate-left" aria-hidden="true" /> Đặt lại
+          </BButton>
+        </div>
       </div>
-      <div class="ef-toolbar__field">
-        <label class="ef-label" for="gh-status-filter">Trạng thái</label>
-        <BFormSelect id="gh-status-filter" v-model="statusFilter">
-          <option value="">Tất cả trạng thái</option>
-          <option v-for="[value, label] in statuses" :key="value" :value="value">{{ label }}</option>
-        </BFormSelect>
-      </div>
-      <div class="ef-toolbar__actions">
-        <BButton variant="secondary" @click="applyFilter">Lọc dữ liệu</BButton>
-        <BButton variant="outline-secondary" @click="resetFilter">Đặt lại</BButton>
-      </div>
-    </div>
+    </EfFilterPanel>
 
     <section class="ef-panel">
-      <div class="ef-panel__head">
-        <div>
-          <h2 class="ef-panel__title">Danh sách nhà màng</h2>
-          <p class="ef-panel__sub">Mã nhà màng không thể đổi khi đã có lô tham chiếu.</p>
-        </div>
-        <SoftBadge variant="muted" :label="`${items.length}${hasMore ? '+' : ''} nhà màng`" :dot="false" />
-      </div>
-
       <BAlert v-if="error" variant="danger" class="m-4 mb-0">
         <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
         <span class="flex-grow-1">Không tải được danh sách nhà màng: {{ error }}</span>
-        <BButton size="sm" variant="outline-danger" @click="load()">Thử lại</BButton>
+        <BButton size="sm" variant="outline-secondary" @click="load()">Thử lại</BButton>
       </BAlert>
 
       <div v-if="loading && items.length === 0" class="ef-panel__body">
         <div v-for="n in 4" :key="n" class="ef-skeleton mb-2" style="height: 38px" />
       </div>
 
-      <div v-else-if="!error" class="ef-table-wrap">
+      <div v-else-if="!error" class="ef-table-wrap d-none d-xl-block">
         <table class="table">
           <thead>
             <tr>
-              <SortHeader field="code" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã</SortHeader>
+              <SortHeader
+                field="code"
+                :sort-key="sortKey"
+                :sort-dir="sortDir"
+                hint="Mã nhà màng không thể đổi khi đã có lô tham chiếu."
+                @toggle="toggleSort"
+              >Mã</SortHeader>
               <SortHeader field="name" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Nhà màng</SortHeader>
               <th scope="col">Toạ độ GPS</th>
               <SortHeader field="areaM2" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Diện tích</SortHeader>
@@ -236,7 +324,6 @@ const formatArea = (value: number | null) =>
               <td class="ef-cell-strong">{{ row.code }}</td>
               <td>
                 <div class="fw-semibold">{{ row.name }}</div>
-                <div class="small text-body-secondary">ID #{{ row.id }} · phiên bản {{ row.version }}</div>
               </td>
               <td class="ef-nowrap">{{ formatGps(row.gpsLat, row.gpsLng) }}</td>
               <td class="ef-cell-num">{{ formatArea(row.areaM2) }}</td>
@@ -250,10 +337,21 @@ const formatArea = (value: number | null) =>
               <td class="ef-cell-actions">
                 <BButton size="sm" variant="outline-primary" @click="openEdit(row)">Sửa</BButton>
                 <BButton
+                  v-if="row.batchCount > 0"
                   size="sm"
                   variant="outline-danger"
                   class="ms-1"
-                  :disabled="row.batchCount > 0"
+                  :title="`Đang có ${row.batchCount} lô tại nhà màng này — chỉ có thể ngừng canh tác`"
+                  @click="openStop(row)"
+                >
+                  Ngừng canh tác
+                </BButton>
+                <BButton
+                  v-else
+                  size="sm"
+                  variant="outline-danger"
+                  class="ms-1"
+                  title="Xóa nhà màng này"
                   @click="openDelete(row)"
                 >
                   Xóa
@@ -262,6 +360,50 @@ const formatArea = (value: number | null) =>
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <!-- Điện thoại: bảng 7 cột (655px) không vừa màn 360–390px. -->
+      <div v-if="!error && pageRows.length" class="d-xl-none">
+        <article v-for="row in pageRows" :key="`m-${row.id}`" class="ef-mcard">
+          <div class="ef-mcard__head">
+            <div class="ef-mcard__id">
+              <span class="ef-mcard__code">{{ row.code }}</span>
+              <span class="ef-mcard__sub">{{ row.name }}</span>
+            </div>
+            <SoftBadge
+              :variant="badgeVariant[row.status]"
+              :label="GREENHOUSE_STATUS_LABELS[row.status] ?? row.status"
+            />
+          </div>
+
+          <dl class="ef-mcard__meta">
+            <div>
+              <dt>Diện tích</dt>
+              <dd>{{ formatArea(row.areaM2) }}</dd>
+            </div>
+            <div>
+              <dt>Số lô</dt>
+              <dd>{{ row.batchCount ?? 0 }}</dd>
+            </div>
+            <div>
+              <dt>Toạ độ GPS</dt>
+              <dd>{{ formatGps(row.gpsLat, row.gpsLng) }}</dd>
+            </div>
+          </dl>
+
+          <div class="ef-mcard__actions">
+            <BButton size="sm" variant="outline-primary" @click="openEdit(row)">Sửa</BButton>
+            <BButton
+              v-if="row.batchCount > 0"
+              size="sm"
+              variant="outline-danger"
+              @click="openStop(row)"
+            >
+              Ngừng canh tác
+            </BButton>
+            <BButton v-else size="sm" variant="outline-danger" @click="openDelete(row)">Xóa</BButton>
+          </div>
+        </article>
       </div>
 
       <PagerBar
@@ -308,21 +450,24 @@ const formatArea = (value: number | null) =>
           <BFormInput id="gh-area" v-model="form.areaM2" type="number" step="any" min="0" />
         </div>
         <div>
-          <label class="form-label" for="gh-status">Trạng thái</label>
-          <BFormSelect id="gh-status" v-model="form.status">
-            <option v-for="[value, label] in statuses" :key="value" :value="value">{{ label }}</option>
-          </BFormSelect>
+          <span class="form-label d-block">Trạng thái</span>
+          <EfSelect
+            id="gh-status"
+            v-model="form.status"
+            label="trạng thái nhà màng"
+            :searchable="false"
+            :options="statusItems.filter((s) => s.value !== '')"
+          />
         </div>
         <div v-if="editing">
-          <label class="form-label" for="gh-active">Trạng thái dữ liệu (is_active)</label>
-          <BFormSelect id="gh-active" v-model="form.active" aria-describedby="gh-active-warning">
-            <option :value="true">Đang sử dụng (true)</option>
-            <option :value="false">Xóa mềm (false)</option>
-          </BFormSelect>
-          <p id="gh-active-warning" class="ef-help text-warning" role="note">
-            Chọn Xóa mềm (false) sẽ ẩn nhà màng khỏi danh sách đang sử dụng nhưng vẫn giữ
-            dữ liệu lịch sử đã liên kết.
-          </p>
+          <span class="form-label d-block">Trạng thái hiển thị</span>
+          <EfSelect
+            id="gh-active"
+            v-model="form.active"
+            label="trạng thái hiển thị"
+            :searchable="false"
+            :options="[{ value: true, label: 'Đang sử dụng' }, { value: false, label: 'Đã xóa' }]"
+          />
         </div>
       </form>
       <template #footer>
@@ -349,6 +494,26 @@ const formatArea = (value: number | null) =>
         </BButton>
         <BButton variant="danger" :disabled="isDeleting" @click="confirmRemove">
           {{ isDeleting ? 'Đang xóa...' : 'Xóa' }}
+        </BButton>
+      </template>
+    </BModal>
+
+    <BModal v-model="showStopModal" title="Ngừng canh tác nhà màng" centered>
+      <BAlert v-if="stopError" variant="danger" dismissible>{{ stopError }}</BAlert>
+      <p class="mb-2">
+        Nhà màng <strong>{{ stopTarget?.code }}</strong> — {{ stopTarget?.name }} đang có
+        <strong>{{ stopTarget?.batchCount }}</strong> lô nên không thể xóa.
+      </p>
+      <p class="mb-0 text-body-secondary">
+        Chuyển sang <strong>ngừng canh tác</strong> để nhà màng không còn được chọn khi tạo lô mới.
+        Các lô hiện có vẫn giữ nguyên.
+      </p>
+      <template #footer>
+        <BButton variant="outline-secondary" :disabled="isSaving" @click="showStopModal = false">
+          Hủy
+        </BButton>
+        <BButton variant="danger" :disabled="isSaving" @click="confirmStop">
+          {{ isSaving ? 'Đang lưu...' : 'Ngừng canh tác' }}
         </BButton>
       </template>
     </BModal>

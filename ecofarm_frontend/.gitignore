@@ -50,3 +50,9 @@ playwright-report/
 
 # Generated acceptance screenshots (npm run capture-screenshots)
 artifacts/screenshots/
+
+# Ảnh chụp & script kiểm thử giao diện (dùng tại máy dev, không đưa vào repo)
+.audit/
+artifacts/screenshots-before/
+artifacts/index.html
+artifacts/reports/

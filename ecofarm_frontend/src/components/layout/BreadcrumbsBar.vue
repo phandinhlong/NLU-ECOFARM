@@ -14,6 +14,13 @@ interface BreadcrumbItem {
 
 type ButtonVariant = InstanceType<typeof BButton>['$props']['variant']
 
+/** Ngày hiện tại, định dạng dd/mm/yyyy (không phụ thuộc locale trình duyệt). */
+const today = computed(() => {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+})
+
 const breadcrumbItems = computed<BreadcrumbItem[]>(() => {
   const meta = route.matched[route.matched.length - 1]?.meta
   const breadcrumb = (meta?.breadcrumb as string[] | undefined) ?? []
@@ -45,11 +52,12 @@ const quickActions = computed(() => {
   const meta = route.matched[route.matched.length - 1]?.meta
   const actions = []
 
-  // Add quick actions based on route
-  if (route.name === 'batches') {
+  // Chỉ thêm hành động khi route đích thực sự tồn tại: RouterLink tới
+  // name không tồn tại sẽ throw "No match" và làm cả trang trắng.
+  if (route.name === 'batches' && router.hasRoute('batch-create')) {
     actions.push({ label: 'Tạo lô mới', to: { name: 'batch-create' }, variant: 'primary' })
   }
-  if (route.name === 'batch-activation') {
+  if (route.name === 'batch-activation' && router.hasRoute('print-labels')) {
     actions.push({ label: 'In tem', to: { name: 'print-labels' }, variant: 'outline' })
   }
 
@@ -87,6 +95,13 @@ const quickActions = computed(() => {
         </ol>
       </nav>
 
+      <!-- Bên phải: ngày hôm nay + hành động nhanh của trang.
+           Trước đây phần phải gần như luôn trống, tạo cảm giác dải trên cùng bị rỗng. -->
+      <div class="ef-breadcrumbs-bar__meta">
+        <FontAwesomeIcon icon="calendar-days" aria-hidden="true" />
+        <span>Hôm nay, {{ today }}</span>
+      </div>
+
       <!-- Quick Actions / State Simulation -->
       <div class="ef-breadcrumbs-bar__actions" v-if="quickActions.length > 0">
         <BButton
@@ -120,6 +135,21 @@ const quickActions = computed(() => {
   max-width: var(--max-content-width);
   margin: 0 auto;
   padding: var(--space-3) var(--space-4);
+}
+
+.ef-breadcrumbs-bar__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .ef-breadcrumbs-bar__trail {
@@ -204,6 +234,12 @@ const quickActions = computed(() => {
 
 /* Desktop: 24px padding */
 @media (min-width: 1200px) {
+  /* Header (thanh trên) đã ẩn ở desktop nên dải breadcrumb phải bám mép trên.
+     Trước đây vẫn sticky ở top: 64px → hở một băng trống 64px trên cùng. */
+  .ef-breadcrumbs-bar {
+    top: 0;
+  }
+
   .ef-breadcrumbs-bar__inner {
     padding: var(--space-3) var(--space-6);
   }

@@ -1,6 +1,10 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
-export const BACKEND = 'http://localhost:8082/ecofarm_backend-1.0-SNAPSHOT'
+export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
+// Backend local chạy WildFly ở cổng 8080 (bản deploy cũ dùng 8082).
+// Ghi đè khi cần: E2E_BACKEND=http://localhost:8082/... npm run test:e2e
+export const BACKEND =
+  process.env.E2E_BACKEND ?? 'http://localhost:8080/ecofarm_backend-1.0-SNAPSHOT'
 
 export interface Account {
   email: string

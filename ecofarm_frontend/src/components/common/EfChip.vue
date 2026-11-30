@@ -121,7 +121,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
 
 .ef-chip--sm {
   padding: 2px 8px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   gap: 4px;
 }
 
@@ -137,11 +137,11 @@ const handleKeyDown = (event: KeyboardEvent) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
   border-radius: var(--radius-full);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   background: var(--color-surface-muted);

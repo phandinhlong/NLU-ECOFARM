@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import type { Batch } from '@/api/types/batch'
 import type {
   Shipment,
@@ -38,6 +39,14 @@ const form = reactive<FormState>({
   note: '',
   version: 0,
 })
+
+const batchOptionItems = computed(() =>
+  (props.batchOptions ?? []).map((batch) => ({
+    value: batch.id,
+    label: batch.batchCode,
+    meta: batch.greenhouseName,
+  })),
+)
 const validationError = ref('')
 
 watch(
@@ -103,13 +112,16 @@ const submit = () => {
 
     <form class="d-flex flex-column gap-3" novalidate @submit.prevent="submit">
       <div v-if="!shipment">
-        <label class="form-label" for="shipment-batch">Lô dưa</label>
-        <BFormSelect id="shipment-batch" v-model="form.batchId" required>
-          <option value="">Chọn lô đã kích hoạt</option>
-          <option v-for="batch in batchOptions" :key="batch.id" :value="batch.id">
-            {{ batch.batchCode }} · {{ batch.greenhouseName }}
-          </option>
-        </BFormSelect>
+        <span class="form-label d-block" id="shipment-batch-label">Lô dưa</span>
+        <!-- Danh sách lô có thể dài: dùng ô chọn Teleport để danh sách không bị
+             vẽ tràn ra ngoài dialog trên khung hình nhỏ. -->
+        <EfSelect
+          id="shipment-batch"
+          v-model="form.batchId"
+          label="lô dưa"
+          placeholder="Chọn lô đã kích hoạt"
+          :options="batchOptionItems"
+        />
       </div>
       <div v-else>
         <label class="form-label" for="shipment-batch-readonly">Lô dưa</label>

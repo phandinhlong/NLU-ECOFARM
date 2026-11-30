@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import type { Toast } from '@/composables/useToast'
 
 interface ToastContainerProps {
@@ -12,6 +12,49 @@ interface ToastContainerEmits {
 
 const props = defineProps<ToastContainerProps>()
 const emit = defineEmits<ToastContainerEmits>()
+
+/**
+ * Hẹn giờ tự ẩn cho từng toast.
+ *
+ * Trước đây chỉ có thanh progress chạy hết rồi đứng im: toast "Đã duyệt sự kiện."
+ * nằm lại mãi trên màn hình. Timer được dọn khi toast bị đóng tay hoặc component
+ * bị huỷ để không gọi emit trên toast đã biến mất.
+ */
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+const clearTimer = (id: string) => {
+  const timer = timers.get(id)
+  if (timer) {
+    clearTimeout(timer)
+    timers.delete(id)
+  }
+}
+
+watch(
+  () => props.toasts,
+  (list) => {
+    for (const item of list) {
+      const duration = item.duration ?? 0
+      if (duration <= 0 || timers.has(item.id)) continue
+      timers.set(
+        item.id,
+        setTimeout(() => {
+          timers.delete(item.id)
+          emit('remove', item.id)
+        }, duration),
+      )
+    }
+    const alive = new Set(list.map((item) => item.id))
+    for (const id of [...timers.keys()]) {
+      if (!alive.has(id)) clearTimer(id)
+    }
+  },
+  { deep: true, immediate: true },
+)
+
+onBeforeUnmount(() => {
+  for (const id of [...timers.keys()]) clearTimer(id)
+})
 
 const accentColor = computed(() => (type: Toast['type']) => {
   switch (type) {

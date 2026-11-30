@@ -78,6 +78,7 @@ const ariaLabel = computed(
       :class="{ 'ef-rail--lg': size === 'lg' }"
       role="img"
       :aria-label="ariaLabel"
+      :title="labels ? undefined : ariaLabel"
     >
       <span
         v-for="(stage, index) in STAGES"
@@ -96,6 +97,13 @@ const ariaLabel = computed(
         {{ stage.label }}
       </span>
     </div>
+    <!--
+      Điện thoại 390px không đủ chỗ cho 6 nhãn: chúng xuống 2 dòng so le, trông
+      nghiêng và khó quét. Dưới 576px thay bằng một câu ngắn gọn.
+    -->
+    <p v-if="labels" class="ef-rail-caption">
+      Bước {{ current + 1 }}/{{ STAGES.length }} · {{ label }}
+    </p>
   </div>
 </template>
 
@@ -106,12 +114,47 @@ const ariaLabel = computed(
 
 /* Ensure labels are 12px as per DESIGN.md §5.14 */
 .ef-rail-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
+  /* Lưới 6 cột trùng đúng 6 đoạn của thanh, cùng gap 4px, chữ căn giữa ô.
+     Trước đây `justify-content: space-between` chia theo bề rộng chữ nên nhãn
+     "Kiểm định" lệch hẳn sang phải so với đoạn của nó. */
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
   font-size: var(--fs-xs); /* 12px */
   color: var(--ink-400);
   letter-spacing: 0.01em;
+  text-align: center;
+}
+
+.ef-rail-labels span {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1.25;
+  /* Nhãn dài ("Thu hoạch", "Kích hoạt") xuống 2 dòng thay vì tràn sang ô bên. */
+  overflow-wrap: anywhere;
+  /* Mọi nhãn cao đúng 2 dòng: trước đây "Nhập" chỉ 1 dòng nên lơ lửng cao hơn
+     hẳn 5 nhãn còn lại, mắt đọc lệch hẳn. */
+  min-height: 2.5em;
+}
+
+.ef-rail-caption {
+  display: none;
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-700);
+}
+
+/* Điện thoại: bỏ 6 nhãn, chỉ giữ một câu "Bước 4/6 · Kiểm định". */
+@media (max-width: 575.98px) {
+  .ef-rail-labels {
+    display: none;
+  }
+
+  .ef-rail-caption {
+    display: block;
+  }
 }
 
 /* Accent bar on active label */

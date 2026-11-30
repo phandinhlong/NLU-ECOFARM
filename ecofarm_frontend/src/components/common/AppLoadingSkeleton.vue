@@ -33,7 +33,7 @@
 }
 
 .ef-boot__text {
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
   color: var(--ink-500);
 }
 

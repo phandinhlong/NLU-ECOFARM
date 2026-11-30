@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import TopHeader from '@/components/layout/TopHeader.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import BreadcrumbsBar from '@/components/layout/BreadcrumbsBar.vue'
@@ -21,6 +21,15 @@ const closeSidebar = () => {
 const handleToastRemove = (id: string) => {
   toast.dismiss(id)
 }
+
+/* Esc đóng menu: trên điện thoại drawer phủ gần hết màn hình, người dùng bàn
+   phím (tablet có keyboard) cần một lối thoát nhanh ngoài nút ✕ và backdrop. */
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && sidebarOpen.value) closeSidebar()
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -109,15 +118,17 @@ const handleToastRemove = (id: string) => {
   }
 }
 
-/* Desktop: sidebar fixed, content takes remaining width */
+/* Desktop: sidebar chiếm chỗ trong flex, content tự lấy phần còn lại.
+   TRƯỚC ĐÂY khai báo thêm margin-left: var(--sidebar-width) nên content bị đẩy
+   lệch đúng 260px (header bắt đầu ở x=520 thay vì 260) — bỏ. */
 @media (min-width: 1200px) {
   .ef-shell {
     overflow: hidden;
   }
 
   .ef-shell__content {
-    width: calc(100% - var(--sidebar-width));
-    margin-left: var(--sidebar-width);
+    flex: 1 1 auto;
+    min-width: 0;
   }
 }
 

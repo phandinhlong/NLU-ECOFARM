@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { batchService } from '@/api/services/batch.service'
 import type { PublicTrace, VerifyResult, TimelineEvent } from '@/api/types/batch'
@@ -180,12 +180,23 @@ const displayAnchoredTime = computed(() => {
   return time ? formatDateTime(time) : '—'
 })
 
+const fullTxHash = computed(
+  () => verifyData.value?.txHash || traceData.value?.blockchain?.txHash || '—',
+)
+
+/**
+ * Hash dài 66 ký tự: hiển thị rút gọn `0x3341…92f3` để không bị bẻ dòng giữa
+ * chừng (trước đây ký tự cuối rơi xuống dòng một mình). Giá trị đầy đủ vẫn nằm
+ * trong `title` và trong liên kết tới Polygonscan.
+ */
 const displayTxHash = computed(() => {
-  return verifyData.value?.txHash || traceData.value?.blockchain?.txHash || '—'
+  const tx = fullTxHash.value
+  if (!tx || tx === '—' || tx.length <= 20) return tx
+  return `${tx.slice(0, 10)}…${tx.slice(-6)}`
 })
 
 const displayExplorerUrl = computed(() => {
-  const tx = displayTxHash.value
+  const tx = fullTxHash.value
   if (tx && tx !== '—') {
     return `https://amoy.polygonscan.com/tx/${tx}`
   }
@@ -202,13 +213,34 @@ const verifyStatusText = computed(() => {
   return verifyData.value.result || 'Chưa đối soát'
 })
 
+/*
+ * Trang công khai này cuộn theo DOCUMENT. Ứng dụng bên trong thì ngược lại:
+ * `html, body { overflow: hidden }` và chỉ `.ef-main-content` cuộn. Nếu không
+ * mở khoá, phần dưới của trang (chân trang, nửa cuối bảng blockchain) không
+ * bao giờ cuộn tới được — đo được: nội dung 998px trong màn 844px.
+ */
+const SCROLL_CLASS = 'ef-doc-scroll'
+
+const unlockDocumentScroll = () => {
+  document.documentElement.classList.add(SCROLL_CLASS)
+  document.body.classList.add(SCROLL_CLASS)
+}
+
+const relockDocumentScroll = () => {
+  document.documentElement.classList.remove(SCROLL_CLASS)
+  document.body.classList.remove(SCROLL_CLASS)
+}
+
 onMounted(() => {
+  unlockDocumentScroll()
   const codeParam = (route.params.code as string) || (route.query.code as string)
   if (codeParam) {
     inputCode.value = codeParam.trim()
     fetchTrace(codeParam.trim())
   }
 })
+
+onUnmounted(relockDocumentScroll)
 
 watch(
   () => route.params.code,
@@ -442,10 +474,12 @@ watch(
                 target="_blank"
                 rel="noopener noreferrer"
                 class="tx-link-text"
+                :title="fullTxHash"
               >
                 {{ displayTxHash }}
+                <span class="tx-open-hint">Xem trên Polygonscan ↗</span>
               </a>
-              <span v-else class="tx-link-text text-muted">{{ displayTxHash }}</span>
+              <span v-else class="tx-link-text text-muted" :title="fullTxHash">{{ displayTxHash }}</span>
             </div>
           </div>
         </section>
@@ -644,7 +678,7 @@ watch(
   border-radius: var(--r-xs);
   background: var(--surface);
   color: var(--bad-700);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   cursor: pointer;
 }
@@ -754,7 +788,7 @@ watch(
 }
 
 .active-status-tag {
-  padding: 3px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-xs);
   background: var(--surface-3);
@@ -836,7 +870,7 @@ watch(
 }
 
 .metric-unit {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--ink-500);
 }
@@ -948,7 +982,7 @@ watch(
 
 .journey-sub {
   margin: 2px 0 0;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--ink-500);
 }
 
@@ -1034,7 +1068,7 @@ watch(
 
 .step-description {
   margin: 3px 0 0 25px;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--ink-500);
 }
 
@@ -1121,7 +1155,7 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border: 1px solid #c7e7dd;
   border-radius: 999px;
   background: var(--ok-050);
@@ -1181,12 +1215,12 @@ watch(
 }
 
 .meta-label-dim {
-  font-size: 0.6875rem;
-  color: var(--ink-500);
+  font-size: 0.75rem;
+  color: var(--ink-700);
 }
 
 .meta-val-bold {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--ink-900);
 }
@@ -1255,9 +1289,9 @@ watch(
 .footer-desc {
   max-width: 34ch;
   margin: 0;
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  color: var(--ink-500);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--ink-700);
 }
 
 .footer-copyright {
@@ -1294,7 +1328,7 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 14px 16px;
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line);
 }
 
@@ -1325,7 +1359,7 @@ watch(
 }
 
 .cert-card-badge-preview {
-  padding: 14px;
+  padding: var(--space-3);
   border: 1px solid var(--brand-100);
   border-radius: var(--r-md);
   background: var(--brand-050);
@@ -1364,5 +1398,166 @@ watch(
 
 .modal-cert-meta strong {
   color: var(--ink-900);
+}
+
+/* ======================================================================
+   Responsive: tablet & desktop
+   ----------------------------------------------------------------------
+   Trước đây trang chỉ có một cột 460px ở mọi bề ngang, nên trên laptop
+   1440px có tới ~55% màn hình là nền trống và các chuỗi hash dài bị bẻ
+   dòng trong hộp hẹp. Nay:
+     • ≥768px  : khung rộng 720px, mỗi khối thành một "panel" có viền —
+                 vẫn một cột vì đây là trang khách hàng quét QR trên máy
+                 tính bảng.
+     • ≥1200px : khung 1080px, chia 2 cột: trái = sản phẩm + xác thực
+                 blockchain, phải = hành trình sinh trưởng. Nội dung dùng
+                 hết bề ngang thay vì bỏ trống hai bên.
+   ====================================================================== */
+
+@media (min-width: 768px) {
+  .trace-mobile-container {
+    max-width: 720px;
+  }
+
+  .page-content {
+    padding: 0 24px 24px;
+    gap: 16px;
+  }
+
+  /* Mỗi khối là một panel riêng: viền + bo góc + đệm, bỏ đường kẻ chân. */
+  .hero-product-card,
+  .growth-journey-card,
+  .blockchain-card {
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+
+  .blockchain-card {
+    padding-top: 20px;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .metric-number {
+    font-size: 1.75rem;
+  }
+
+  /* Chuỗi hash 66 ký tự: trên tablet trở lên đủ chỗ cho một dòng. */
+  .bc-hash-box {
+    word-break: break-all;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .search-box-card {
+    margin-top: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    padding: 16px 20px;
+  }
+}
+
+/* Máy tính bảng nằm ngang (1024–1199px) đã đủ chỗ cho một cột rộng hơn:
+   khung 720px để lại gần 300px nền trống hai bên. */
+@media (min-width: 1000px) and (max-width: 1199.98px) {
+  .trace-mobile-container {
+    max-width: 880px;
+  }
+
+  /* Đủ chỗ cho hash 66 ký tự ở cỡ chữ dễ đọc thay vì 13px lí nhí. */
+  .bc-hash-box {
+    font-size: 0.875rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .trace-mobile-container {
+    max-width: 1080px;
+  }
+  .page-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+    padding: 0 28px 28px;
+  }
+
+  .search-box-card {
+    grid-column: 1 / -1;
+    margin-top: 20px;
+  }
+
+  /* Bố cục: trái = sản phẩm + hành trình (nội dung chính), phải = khối xác
+     thực blockchain (nội dung tra cứu sâu, đứng riêng một cột cho dễ đọc). */
+  .hero-product-card {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .growth-journey-card {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: stretch;
+  }
+
+  /* Blockchain xuống dưới, trải hết bề ngang: chuỗi hash 66 ký tự nằm gọn một
+     dòng, và cột trái/phải phía trên không còn mảng trống lệch nhau. */
+  .blockchain-card {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .consumer-footer {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+
+  .melon-title {
+    font-size: 1.75rem;
+  }
+
+  /* Cột trái rộng hơn: 2 chỉ số đứng cạnh nhau đọc tốt hơn, không cần đổi. */
+  .metric-box {
+    padding: 14px 16px;
+  }
+}
+
+@media (min-width: 1440px) {
+  .trace-mobile-container {
+    max-width: 1160px;
+  }
+
+  .page-content {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+/* Gợi ý mở explorer đi kèm hash rút gọn — chỉ hiện từ tablet trở lên để dòng
+   TxHash trên điện thoại vẫn gọn một hàng. */
+.tx-open-hint {
+  display: none;
+  margin-left: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--brand-700);
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .tx-open-hint {
+    display: inline;
+  }
+
+  .bc-tx-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
 }
 </style>

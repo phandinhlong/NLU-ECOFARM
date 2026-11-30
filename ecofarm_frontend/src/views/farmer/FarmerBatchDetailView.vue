@@ -54,7 +54,7 @@ const tasksOpen = ref(true)
       </div>
       <BAlert v-else variant="danger" class="d-flex flex-wrap gap-2 align-items-center">
         <span class="flex-grow-1">Không tải được lô: {{ problem?.message }}</span>
-        <BButton size="sm" variant="outline-danger" @click="refetch()">Thử lại</BButton>
+        <BButton size="sm" variant="outline-secondary" @click="refetch()">Thử lại</BButton>
       </BAlert>
     </template>
 
@@ -66,8 +66,22 @@ const tasksOpen = ref(true)
             <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
           </div>
           <p class="ef-page-sub">
-            {{ data.varietyName }} · {{ data.greenhouseCode }}
+            {{ data.varietyName }} · <span class="ef-nowrap">{{ data.greenhouseCode }}</span>
           </p>
+        </div>
+
+        <!-- Việc chính của công nhân là ghi nhật ký: để nút ở đầu trang thay vì
+             nằm cuối một khối dài phải cuộn mới thấy. -->
+        <div v-if="isFarmer" class="ef-page-actions">
+          <button
+            type="button"
+            class="btn btn-primary bdt-cta"
+            :disabled="locked"
+            :title="locked ? 'Lô đã khoá dữ liệu' : 'Ghi nhật ký canh tác'"
+            @click="router.push({ name: 'batch-log', params: { id } })"
+          >
+            <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Ghi nhật ký
+          </button>
         </div>
       </header>
 
@@ -90,7 +104,9 @@ const tasksOpen = ref(true)
           <div class="ef-meta">
             <div>
               <div class="ef-meta__label">Nhà màng</div>
-              <div class="ef-meta__value">{{ data.greenhouseCode }} · {{ data.greenhouseName }}</div>
+              <div class="ef-meta__value">
+                <span class="ef-nowrap">{{ data.greenhouseCode }}</span> · {{ data.greenhouseName }}
+              </div>
             </div>
             <div>
               <div class="ef-meta__label">Giống</div>
@@ -144,7 +160,15 @@ const tasksOpen = ref(true)
           </div>
         </div>
         <div v-show="logOpen" class="ef-panel__body log-scroll">
-          <EventTimeline :batch-id="id" />
+          <!-- Màn hình nhỏ chỉ cần vài dòng gần nhất; xem đầy đủ ở trang ghi nhật ký. -->
+          <EventTimeline :batch-id="id" :limit="5" />
+          <RouterLink
+            :to="{ name: 'batch-log', params: { id } }"
+            class="bdt-seeall"
+          >
+            Xem toàn bộ nhật ký
+            <FontAwesomeIcon icon="arrow-right" aria-hidden="true" />
+          </RouterLink>
         </div>
       </section>
 
@@ -176,6 +200,38 @@ const tasksOpen = ref(true)
 </template>
 
 <style scoped>
+/* Nút ghi nhật ký ở đầu trang: trên điện thoại chiếm trọn bề ngang vì đó là
+   việc chính của công nhân; từ máy tính bảng trở lên thu lại vừa phải. */
+.bdt-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.bdt-seeall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  min-height: 40px;
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bdt-seeall:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 575.98px) {
+  .ef-page-actions .bdt-cta {
+    width: 100%;
+  }
+}
+
 @media (min-width: 992px) {
   .log-scroll {
     max-height: 60vh;

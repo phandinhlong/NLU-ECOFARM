@@ -71,7 +71,7 @@ defineProps<{ title?: string; subtitle?: string }>()
 
 .ef-brand-head__sub {
   margin-top: 4px;
-  font-size: 0.8125rem;
+  font-size: var(--fs-xs);
   color: var(--ink-500);
 }
 </style>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import { useAmendEventMutation, useEventQuery } from '@/composables/useEventReview'
 import { AMEND_REASON_LABELS, EVENT_FIELDS, type AmendReason } from '@/api/types/event'
 
@@ -38,6 +40,10 @@ const currentEntries = computed(() =>
 )
 const formData = computed(() => data.value as Record<string, any>)
 const reasonOptions = Object.entries(AMEND_REASON_LABELS) as [AmendReason, string][]
+const reasonOptionItems = reasonOptions.map(([value, label]) => ({ value, label }))
+
+/** Danh sách chuỗi trong EVENT_FIELDS → options của EfSelect. */
+const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
 const noteRequired = computed(() => reasonCode.value === 'OTHER')
 const canSubmit = computed(
   () =>
@@ -116,16 +122,27 @@ const onSubmit = () => {
       </div>
 
       <div>
-        <label for="amend-occurred-at" class="ef-label">Thời điểm</label>
-        <BFormInput id="amend-occurred-at" v-model="occurredAt" type="datetime-local" />
+        <span class="ef-label d-block">Thời điểm</span>
+        <EfDatePicker
+          id="amend-occurred-at"
+          v-model="occurredAt"
+          mode="datetime"
+          label="Thời điểm"
+          placeholder="dd/mm/yyyy hh:mm"
+        />
       </div>
 
       <div v-for="f in fields" :key="f.key">
         <label :for="`amend-field-${f.key}`" class="ef-label">{{ f.label }}</label>
-        <BFormSelect v-if="f.type === 'select'" :id="`amend-field-${f.key}`" v-model="formData[f.key]">
-          <option value="">Chọn</option>
-          <option v-for="opt in f.options" :key="opt" :value="opt">{{ opt }}</option>
-        </BFormSelect>
+        <EfSelect
+          v-if="f.type === 'select'"
+          :id="`amend-field-${f.key}`"
+          :model-value="(formData[f.key] ?? null) as string | number | null"
+          :label="f.label"
+          placeholder="Chọn"
+          :options="asOptions(f.options)"
+          @update:model-value="(v) => (formData[f.key] = v)"
+        />
         <BFormInput
           v-else
           :id="`amend-field-${f.key}`"
@@ -136,10 +153,14 @@ const onSubmit = () => {
       </div>
 
       <div>
-        <label for="amend-reason" class="ef-label">Lý do</label>
-        <BFormSelect id="amend-reason" v-model="reasonCode">
-          <option v-for="[value, label] in reasonOptions" :key="value" :value="value">{{ label }}</option>
-        </BFormSelect>
+        <span class="ef-label d-block">Lý do</span>
+        <EfSelect
+          id="amend-reason"
+          v-model="reasonCode"
+          label="Lý do đính chính"
+          placeholder="Chọn lý do"
+          :options="reasonOptionItems"
+        />
       </div>
 
       <div>

@@ -3,6 +3,7 @@ import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 import type { ApiResponse } from '@/api/types/common'
 import { API_V1 } from '@/api/constants'
 import { clearSessionHint, hasSessionHint } from '@/utils/session'
+import { useUserStore } from '@/stores'
 import router from '@/router/router.ts'
 
 type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean }
@@ -16,6 +17,15 @@ const redirectToLogin = () => {
   // Phiên đã chết (refresh token thất bại) — bỏ dấu hiệu để lần sau vào /login
   // không gọi /auths/profile nữa.
   clearSessionHint()
+  // PHẢI xoá cả hồ sơ trong bộ nhớ. Trước đây chỉ xoá dấu hiệu phiên, nên
+  // `userStore.user` vẫn còn: guard thấy "đã đăng nhập" và đá /login về
+  // trang chủ, trang chủ gọi API lại 401, lại đá về /login… lặp vô hạn
+  // (VUE_ROUTER_R0009: /login ⇄ /batch-activation).
+  try {
+    useUserStore().clearUser()
+  } catch {
+    // Pinia chưa được cài (ví dụ lúc chạy unit test) — bỏ qua.
+  }
   const currentPath = router.currentRoute.value.fullPath
   router.push({
     name: 'login',

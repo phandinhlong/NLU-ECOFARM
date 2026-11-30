@@ -1,11 +1,57 @@
 <script setup lang="ts">
-defineProps<{
-  modelValue: boolean
-}>()
+/**
+ * Bảng đối chiếu VietGAP của lô đang xem.
+ *
+ * Số liệu "thực tế lô" chỉ được in khi có bản ghi QC thật; thiếu dữ liệu thì in
+ * "Chưa có dữ liệu" thay vì con số mẫu — màn hình tuân thủ không được khẳng định
+ * điều chưa kiểm.
+ */
+import SoftBadge from '@/components/common/SoftBadge.vue'
+import { computed } from 'vue'
+
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    brix?: number | null
+    phiActual?: number | null
+    phiRequired?: number | null
+  }>(),
+  { brix: null, phiActual: null, phiRequired: null },
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
+
+const BRIX_STANDARD = 13.5
+
+const brixBadge = computed(() => {
+  if (typeof props.brix !== 'number') {
+    return { tone: 'muted' as const, label: 'Chưa có dữ liệu', note: 'Lô chưa có bản ghi kiểm định.' }
+  }
+  const pass = props.brix >= BRIX_STANDARD
+  return {
+    tone: pass ? ('success' as const) : ('warning' as const),
+    label: `${props.brix}° Bx`,
+    note: pass
+      ? `Đạt chuẩn tối thiểu ${BRIX_STANDARD}° Bx.`
+      : `Dưới chuẩn ${BRIX_STANDARD}° Bx.`,
+  }
+})
+
+const phiBadge = computed(() => {
+  if (props.phiActual == null || props.phiRequired == null) {
+    return { tone: 'muted' as const, label: 'Chưa có dữ liệu', note: 'Chưa ghi nhận thời gian cách ly.' }
+  }
+  const pass = props.phiActual >= props.phiRequired
+  return {
+    tone: pass ? ('success' as const) : ('danger' as const),
+    label: `${props.phiActual} ngày`,
+    note: pass
+      ? `Đạt yêu cầu tối thiểu ${props.phiRequired} ngày.`
+      : `Thiếu ${props.phiRequired - props.phiActual} ngày so với yêu cầu.`,
+  }
+})
 </script>
 
 <template>
@@ -39,31 +85,35 @@ const emit = defineEmits<{
           <tbody>
             <tr>
               <td class="ef-cell-strong">Độ ngọt Brix</td>
-              <td>≥ 13.5° Bx</td>
+              <td>≥ {{ BRIX_STANDARD }}° Bx</td>
               <td>
-                <SoftBadge label="14.2° Bx" variant="success" :dot="false" />
-                <span class="ef-muted"> (Vượt tiêu chuẩn)</span>
+                <SoftBadge :label="brixBadge.label" :variant="brixBadge.tone" :dot="false" />
+                <span class="ef-muted"> ({{ brixBadge.note }})</span>
               </td>
             </tr>
             <tr>
               <td class="ef-cell-strong">Thời gian cách ly (PHI)</td>
               <td>Tối thiểu 14 ngày</td>
               <td>
-                <SoftBadge label="17 ngày" variant="success" :dot="false" />
-                <span class="ef-muted"> (Cách ly an toàn 100%)</span>
+                <SoftBadge :label="phiBadge.label" :variant="phiBadge.tone" :dot="false" />
+                <span class="ef-muted"> ({{ phiBadge.note }})</span>
               </td>
             </tr>
             <tr>
               <td class="ef-cell-strong">Dư lượng thuốc BVTV</td>
               <td>Không vượt ngưỡng MRLs</td>
               <td>
-                <SoftBadge label="Âm tính / Không phát hiện" variant="success" :dot="false" />
+                <SoftBadge label="Chưa có dữ liệu" variant="muted" :dot="false" />
+                <span class="ef-muted"> (Chưa có kết quả kiểm nghiệm dư lượng.)</span>
               </td>
             </tr>
             <tr>
               <td class="ef-cell-strong">Nguồn nước tưới</td>
               <td>QCVN 08-MT:2015/BTNMT</td>
-              <td>Hệ thống lọc RO khử khuẩn UV</td>
+              <td>
+                <SoftBadge label="Chưa có dữ liệu" variant="muted" :dot="false" />
+                <span class="ef-muted"> (Chưa có kết quả kiểm nghiệm nguồn nước.)</span>
+              </td>
             </tr>
             <tr>
               <td class="ef-cell-strong">Tính bất biến nhật ký</td>

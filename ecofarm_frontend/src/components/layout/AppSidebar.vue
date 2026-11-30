@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { BButton } from 'bootstrap-vue-next'
+import ConfirmModal from '@/components/common/ConfirmModal.vue'
 import { useUserStore } from '@/stores'
+import { useLogoutMutation } from '@/composables/useAuth'
 
 interface NavItem {
   name: string
   label: string
+  /** Một câu nói rõ màn hình này để làm gì — dùng cho title/aria-label. */
+  description: string
   icon: string
   roles?: string[]
-  section: 'main' | 'catalog' | 'quality'
+  section: 'main' | 'catalog' | 'quality' | 'admin'
   badge?: number | string
 }
 
@@ -25,19 +30,61 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
+const { mutate: logout, isPending: isLoggingOut } = useLogoutMutation()
+
+/** Đăng xuất là thao tác rời phiên: phải hỏi lại trước khi làm. */
+const showLogoutConfirm = ref(false)
+const handleLogout = () => {
+  showLogoutConfirm.value = false
+  logout()
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: 'Quản trị viên',
+  ENGINEER: 'Kỹ sư nông nghiệp',
+  QUALITY_CONTROL: 'Kiểm định chất lượng',
+  PACKER: 'Đóng gói',
+  FARMER: 'Nông dân',
+  USER: 'Người dùng',
+}
+const ROLE_PRIORITY = ['ADMIN', 'ENGINEER', 'QUALITY_CONTROL', 'PACKER', 'FARMER', 'USER']
+
+const displayName = computed(
+  () => userStore.user?.fullName || userStore.user?.email || 'Người dùng',
+)
+
+const roleSummary = computed(() => {
+  const primary = ROLE_PRIORITY.find((role) => userRoles.value.includes(role))
+  return primary ? ROLE_LABELS[primary] : 'Người dùng'
+})
+
+const initials = computed(() =>
+  displayName.value
+    .split(' ')
+    .filter(Boolean)
+    .slice(-2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join(''),
+)
+
 const userRoles = computed(() => userStore.user?.role ?? [])
 
 const NAV_ITEMS: NavItem[] = [
-  { name: 'dashboard', label: 'Tổng quan', icon: 'sliders', roles: ['ADMIN', 'ENGINEER'], section: 'main' },
-  { name: 'batches', label: 'Quản lý lô dưa', icon: 'seedling', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], section: 'main' },
-  { name: 'greenhouses', label: 'Nhà màng', icon: 'warehouse', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'varieties', label: 'Giống dưa', icon: 'leaf', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'certificates', label: 'Chứng nhận', icon: 'shield-halved', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
-  { name: 'batch-activation', label: 'Kích hoạt lô & In tem', icon: 'box-open', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], section: 'quality', badge: 3 },
-  { name: 'exported-batches', label: 'Lô đã xuất', icon: 'file-export', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
-  { name: 'shipments', label: 'Phiếu xuất kho', icon: 'truck', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
-  { name: 'event-review', label: 'Duyệt nhật ký', icon: 'list-check', roles: ['ENGINEER', 'ADMIN'], section: 'quality' },
-  { name: 'qc-harvest', label: 'Kiểm định & Thu hoạch', icon: 'clipboard-check', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], section: 'quality' },
+  { name: 'dashboard', label: 'Tổng quan nông trại', description: 'Số liệu danh mục và chứng nhận sắp hết hạn', icon: 'gauge', roles: ['ADMIN', 'ENGINEER'], section: 'main' },
+  { name: 'batches', label: 'Quản lý lô dưa', description: 'Xem toàn bộ lô, tiến trình canh tác và trạng thái', icon: 'seedling', roles: ['ENGINEER', 'ADMIN', 'FARMER', 'USER'], section: 'main' },
+
+  { name: 'greenhouses', label: 'Quản lý nhà màng', description: 'Sổ nhà màng: mã, toạ độ, diện tích', icon: 'warehouse', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
+  { name: 'varieties', label: 'Quản lý giống dưa', description: 'Thời gian sinh trưởng, ngưỡng Brix, cách ly thuốc', icon: 'leaf', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
+  { name: 'certificates', label: 'Chứng nhận VietGAP', description: 'Hiệu lực chứng nhận và cảnh báo gia hạn', icon: 'certificate', roles: ['ADMIN', 'ENGINEER', 'FARMER', 'USER'], section: 'catalog' },
+
+  { name: 'qc-harvest', label: 'Kiểm định & thu hoạch', description: 'Đo mẫu quả, đối chiếu VietGAP, chốt thu hoạch', icon: 'clipboard-check', roles: ['ENGINEER', 'ADMIN', 'QUALITY_CONTROL'], section: 'quality' },
+  { name: 'event-review', label: 'Duyệt nhật ký canh tác', description: 'Xác nhận hoặc từ chối sự kiện trước khi neo chuỗi', icon: 'list-check', roles: ['ENGINEER', 'ADMIN'], section: 'quality' },
+  { name: 'exported-batches', label: 'Lô đã xuất kho', description: 'Tem QR và blockchain của lô đã đưa ra thị trường', icon: 'boxes-stacked', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
+  { name: 'shipments', label: 'Phiếu xuất kho', description: 'Lập phiếu, xuất kho, xác nhận hàng đến nơi', icon: 'truck', roles: ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'], section: 'quality' },
+  { name: 'batch-activation', label: 'Kích hoạt & in tem QR', description: 'Chốt dữ liệu lô, neo Merkle, phát hành tem QR', icon: 'qrcode', roles: ['PACKER', 'ENGINEER', 'ADMIN', 'USER'], section: 'quality' },
+
+  { name: 'users', label: 'Quản lý người dùng', description: 'Tạo tài khoản, gán vai trò, khoá và cấp lại mật khẩu', icon: 'users', roles: ['ADMIN'], section: 'admin' },
+  { name: 'audit-logs', label: 'Nhật ký hệ thống', description: 'Ai đã làm gì, trên bản ghi nào, lúc nào', icon: 'file-lines', roles: ['ADMIN'], section: 'admin' },
 ]
 
 const canAccess = (roles?: string[]) =>
@@ -46,9 +93,12 @@ const canAccess = (roles?: string[]) =>
 const visibleItems = computed(() => NAV_ITEMS.filter((item) => canAccess(item.roles)))
 
 const sections = computed(() => [
-  { key: 'main', title: 'Vụ mùa', items: visibleItems.value.filter((i) => i.section === 'main') },
-  { key: 'catalog', title: 'Danh mục', items: visibleItems.value.filter((i) => i.section === 'catalog') },
-  { key: 'quality', title: 'Chất lượng & Truy xuất', items: visibleItems.value.filter((i) => i.section === 'quality') },
+  // Nhóm chỉ được phân cách bằng một đường kẻ mảnh, không dùng tiêu đề nhóm:
+  // mỗi nhãn mục đã tự nói rõ nó là gì (Danh mục … / Duyệt … / Phiếu …).
+  { key: 'main', divider: false, items: visibleItems.value.filter((i) => i.section === 'main') },
+  { key: 'catalog', divider: true, items: visibleItems.value.filter((i) => i.section === 'catalog') },
+  { key: 'quality', divider: true, items: visibleItems.value.filter((i) => i.section === 'quality') },
+  { key: 'admin', divider: true, items: visibleItems.value.filter((i) => i.section === 'admin') },
 ].filter((s) => s.items.length > 0))
 
 const isActive = (name: string) => {
@@ -90,7 +140,7 @@ const navigate = (name: string) => {
     >
       <!-- Header -->
       <div class="ef-sidebar__header">
-        <RouterLink to="{ name: 'dashboard' }" class="ef-brand" @click="closeSidebar">
+        <RouterLink :to="{ name: 'dashboard' }" class="ef-brand" @click="closeSidebar">
           <span class="ef-brand__mark" aria-hidden="true">
             <img src="@/assets/logo.svg" alt="" width="32" height="28" />
           </span>
@@ -102,7 +152,7 @@ const navigate = (name: string) => {
 
         <button
           type="button"
-          class="ef-sidebar__close btn btn-icon btn-outline-secondary d-lg-none"
+          class="ef-sidebar__close btn btn-icon btn-ghost d-xl-none"
           aria-label="Đóng menu"
           @click="closeSidebar"
         >
@@ -113,17 +163,23 @@ const navigate = (name: string) => {
       <!-- Navigation -->
       <nav class="ef-sidebar__nav" aria-label="Chức năng">
         <div v-for="section in sections" :key="section.key" class="ef-sidebar__section">
-          <p class="ef-sidebar__section-title">{{ section.title }}</p>
+          <div v-if="section.divider" class="ef-sidebar__divider" role="separator" aria-hidden="true" />
           <ul class="ef-sidebar__list" role="list">
             <li v-for="item in section.items" :key="item.name" class="ef-sidebar__item">
               <RouterLink
                 :to="{ name: item.name }"
                 class="ef-sidebar__link"
                 :class="{ 'is-active': isActive(item.name) }"
+                :title="item.description"
+                :aria-label="`${item.label} — ${item.description}`"
                 :aria-current="isActive(item.name) ? 'page' : undefined"
                 @click="navigate(item.name)"
               >
-                <span class="ef-sidebar__icon" aria-hidden="true">
+                <span
+                  class="ef-sidebar__icon"
+                  :class="item.section === 'quality' ? 'is-tech' : 'is-agri'"
+                  aria-hidden="true"
+                >
                   <FontAwesomeIcon :icon="item.icon" fixed-width />
                 </span>
                 <span class="ef-sidebar__label">{{ item.label }}</span>
@@ -136,26 +192,49 @@ const navigate = (name: string) => {
         </div>
       </nav>
 
-      <!-- Footer -->
+      <!-- Footer: thông tin người dùng nằm ở đây (đáy sidebar) thay vì trên topbar —
+           topbar chỉ còn việc điều hướng, đáy sidebar là chỗ tự nhiên cho "tôi là ai". -->
       <div class="ef-sidebar__footer">
-        <RouterLink
-          to="{ name: 'customer-trace' }"
-          class="btn btn-outline-primary btn-sm ef-sidebar__public-link"
-          @click="closeSidebar"
-        >
-          <FontAwesomeIcon icon="magnifying-glass" aria-hidden="true" />
-          <span>Tra cứu công khai</span>
-        </RouterLink>
+        <div class="ef-user-chip ef-user-chip--sidebar">
+          <span class="ef-avatar" aria-hidden="true">{{ initials }}</span>
+          <div class="ef-user-chip__info">
+            <span class="ef-user-chip__name">{{ displayName }}</span>
+            <span class="ef-user-chip__role">{{ roleSummary }}</span>
+          </div>
+          <BButton
+            class="ef-sidebar__logout"
+            variant="link"
+            size="sm"
+            :disabled="isLoggingOut"
+            aria-label="Đăng xuất"
+            title="Đăng xuất"
+            @click="showLogoutConfirm = true"
+          >
+            <FontAwesomeIcon icon="right-from-bracket" aria-hidden="true" />
+          </BButton>
+        </div>
 
         <div class="ef-sidebar__version">
-          <span>Phiên bản 2.0.0</span>
-          <a href="https://github.com/ecofarm" target="_blank" rel="noopener noreferrer" class="ef-sidebar__link-external">
-            <FontAwesomeIcon icon="github" aria-hidden="true" />
-            <span>GitHub</span>
-          </a>
+          <span>EcoFarm 2.0.0</span>
         </div>
       </div>
     </aside>
+
+    <Teleport to="body">
+      <!-- Teleport ra ngoài .ef-sidebar-wrapper: wrapper có pointer-events: none nên
+           hộp thoại đặt bên trong sẽ không bấm được (chỉ nhìn thấy). -->
+      <ConfirmModal
+        v-model="showLogoutConfirm"
+        title="Đăng xuất?"
+        message="Phiên làm việc hiện tại sẽ kết thúc và bạn cần đăng nhập lại để tiếp tục."
+        confirm-text="Đăng xuất"
+        cancel-text="Ở lại"
+        variant="danger"
+        :loading="isLoggingOut"
+        @confirm="handleLogout"
+        @cancel="showLogoutConfirm = false"
+      />
+    </Teleport>
   </div>
 </template>
 
@@ -190,11 +269,12 @@ const navigate = (name: string) => {
 .ef-sidebar {
   position: relative;
   z-index: 1;
+  pointer-events: auto;
   width: var(--sidebar-width);
   height: 100vh;
   height: 100dvh;
-  background: var(--color-primary-navy);
-  border-right: 1px solid var(--color-primary-navy-dark);
+  background: var(--bg-sidebar);
+  border-right: 1px solid #0A1710;
   display: flex;
   flex-direction: column;
   pointer-events: auto;
@@ -227,7 +307,7 @@ const navigate = (name: string) => {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-4);
-  border-bottom: 1px solid var(--color-primary-navy-dark);
+  border-bottom: 1px solid var(--border-on-dark);
   flex-shrink: 0;
 }
 
@@ -236,7 +316,7 @@ const navigate = (name: string) => {
   align-items: center;
   gap: var(--space-3);
   text-decoration: none;
-  color: var(--color-text-inverse);
+  color: var(--text-on-dark-strong);
 }
 
 .ef-brand__mark {
@@ -253,13 +333,13 @@ const navigate = (name: string) => {
   font-size: var(--fs-lg);
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--color-text-inverse);
+  color: var(--text-on-dark-strong);
 }
 
 .ef-brand__subtitle {
   font-size: var(--fs-xs);
-  font-weight: 500;
-  color: var(--color-accent-cyan);
+  font-weight: 600;
+  color: var(--text-on-dark-muted);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -268,14 +348,14 @@ const navigate = (name: string) => {
   flex-shrink: 0;
   width: 40px;
   height: 40px;
-  color: var(--color-text-inverse);
-  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text-on-dark);
+  border-color: var(--border-on-dark);
 }
 
 .ef-sidebar__close:hover {
-  background: var(--color-primary-navy-light);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: var(--color-text-inverse);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: var(--text-on-dark-strong);
 }
 
 .ef-sidebar__nav {
@@ -292,13 +372,12 @@ const navigate = (name: string) => {
   margin-bottom: 0;
 }
 
-.ef-sidebar__section-title {
-  margin: 0 0 var(--space-2) var(--space-2);
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-accent-cyan);
+/* Phân nhóm bằng đường kẻ thay cho tiêu đề nhóm: bớt một tầng chữ phải đọc
+   mà vẫn giữ được nhịp tách nhóm. */
+.ef-sidebar__divider {
+  height: 1px;
+  margin: 0 var(--space-2) var(--space-3);
+  background: var(--border-on-dark);
 }
 
 .ef-sidebar__list {
@@ -308,31 +387,35 @@ const navigate = (name: string) => {
 }
 
 .ef-sidebar__item {
-  margin-bottom: 2px;
+  margin-bottom: var(--space-1);
 }
 
 .ef-sidebar__link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   text-decoration: none;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--text-on-dark);
   font-size: var(--fs-sm);
   font-weight: 500;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .ef-sidebar__link:hover {
-  background: var(--color-primary-navy-light);
-  color: var(--color-text-inverse);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-on-dark-strong);
 }
 
+/* Điểm nhấn DUY NHẤT của khung điều hướng: mục đang chọn là nơi màu được phép
+   "to tiếng", mọi mục khác giữ trung tính → mắt luôn biết mình đang ở đâu. */
 .ef-sidebar__link.is-active {
   background: var(--color-primary-teal);
-  color: var(--color-text-inverse);
+  color: #FFFFFF;
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
 .ef-sidebar__link.is-active::before {
@@ -345,11 +428,23 @@ const navigate = (name: string) => {
   height: calc(100% - 8px);
   min-height: 24px;
   border-radius: 0 3px 3px 0;
-  background: var(--color-accent-cyan);
+  background: var(--accent-bright);
 }
 
 .ef-sidebar__link.is-active .ef-sidebar__icon {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(21, 128, 61, 0.12);
+}
+
+/* Icon chip tô nhạt theo tầng nghiệp vụ: canh tác (xanh lá) / công nghệ (teal).
+   Học từ nhịp thị giác của trang tham chiếu: mỗi mục có một "ô icon" riêng. */
+.ef-sidebar__icon.is-agri {
+  background: var(--accent-on-dark-soft);
+  color: var(--accent-bright);
+}
+
+.ef-sidebar__icon.is-tech {
+  background: var(--tech-on-dark-soft);
+  color: var(--tech-on-dark);
 }
 
 .ef-sidebar__icon {
@@ -359,16 +454,16 @@ const navigate = (name: string) => {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-md);
-  background: var(--color-primary-teal-soft);
-  color: var(--color-primary-teal);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-on-dark);
   font-size: var(--fs-base);
   flex-shrink: 0;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
 .ef-sidebar__link.is-active .ef-sidebar__icon {
-  background: rgba(255, 255, 255, 0.2);
-  color: var(--color-text-inverse);
+  background: rgba(255, 255, 255, 0.20);
+  color: #FFFFFF;
 }
 
 .ef-sidebar__label {
@@ -379,6 +474,8 @@ const navigate = (name: string) => {
   text-overflow: ellipsis;
 }
 
+/* Badge đếm việc chờ: cố tình GIỮ NHỎ TIẾNG (nền mờ, chữ xanh nhạt) để mục
+   đang chọn vẫn là điểm nhấn duy nhất của sidebar. */
 .ef-sidebar__badge {
   display: inline-flex;
   align-items: center;
@@ -387,8 +484,9 @@ const navigate = (name: string) => {
   height: 20px;
   padding: 0 6px;
   border-radius: var(--radius-full);
-  background: var(--color-accent-cyan);
-  color: var(--color-primary-navy);
+  background: rgba(255, 255, 255, 0.12);
+  color: #DCFCE7;
+  box-shadow: inset 0 0 0 1px rgba(74, 222, 128, 0.35);
   font-size: var(--fs-2xs);
   font-weight: 700;
   line-height: 1;
@@ -396,31 +494,94 @@ const navigate = (name: string) => {
 }
 
 .ef-sidebar__link.is-active .ef-sidebar__badge {
-  background: var(--color-text-inverse);
-  color: var(--color-primary-teal);
+  background: #FFFFFF;
+  color: var(--color-primary-teal-hover);
 }
 
 .ef-sidebar__footer {
-  padding: var(--space-4);
-  border-top: 1px solid var(--color-primary-navy-dark);
+  padding: var(--space-4) var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border-on-dark);
   flex-shrink: 0;
 }
 
-.ef-sidebar__public-link {
+.ef-user-chip--sidebar {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: var(--space-2);
   width: 100%;
   margin-bottom: var(--space-3);
-  color: var(--color-text-inverse);
-  border-color: rgba(255, 255, 255, 0.3);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-on-dark);
 }
 
-.ef-sidebar__public-link:hover {
-  background: var(--color-primary-teal);
-  border-color: var(--color-primary-teal);
-  color: var(--color-text-inverse);
+.ef-user-chip--sidebar .ef-avatar {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-bright);
+  color: #0E1F17;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.ef-user-chip--sidebar .ef-user-chip__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.ef-user-chip--sidebar .ef-user-chip__name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-on-dark-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ef-user-chip--sidebar .ef-user-chip__role {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-on-dark-muted);
+  /* "KIỂM ĐỊNH CHẤT LƯỢNG" dài hơn 200px bề ngang còn lại của chip: cho xuống
+     dòng thay vì cắt cụt thành "KIỂM ĐỊNH CHẤT LƯỢ…". */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+.ef-sidebar__logout {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0;
+  border-radius: var(--radius-md);
+  color: var(--text-on-dark);
+  text-decoration: none;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.ef-sidebar__logout:hover:not(:disabled),
+.ef-sidebar__logout:focus-visible {
+  /* Đăng xuất là hành động phá huỷ nhẹ: hover chuyển ĐỎ để người dùng nhận ra
+     trước khi bấm, thay vì sáng trắng như một nút bình thường. */
+  background: var(--color-risk-high-bg);
+  color: var(--color-risk-high-hover);
 }
 
 .ef-sidebar__version {
@@ -428,7 +589,7 @@ const navigate = (name: string) => {
   flex-direction: column;
   gap: var(--space-2);
   font-size: var(--fs-2xs);
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--text-on-dark-muted);
   text-align: center;
 }
 
@@ -436,32 +597,42 @@ const navigate = (name: string) => {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--text-on-dark-muted);
   text-decoration: none;
   transition: color var(--transition-fast);
 }
 
 .ef-sidebar__link-external:hover {
-  color: var(--color-accent-cyan);
+  color: var(--text-on-dark-strong);
 }
 
 /* Focus visible */
 .ef-sidebar__close:focus-visible,
 .ef-sidebar__link:focus-visible,
-.ef-sidebar__public-link:focus-visible,
+.ef-sidebar__logout:focus-visible,
 .ef-sidebar__link-external:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
 
 /* Reduced motion */
+/* Dưới 1200px sidebar là drawer nổi trên một lớp backdrop phủ toàn màn hình.
+   Trước đây backdrop có z-index 40 còn sidebar chỉ 1, nên MỌI cú chạm vào mục
+   menu đều rơi vào backdrop: drawer đóng lại mà không chuyển trang — menu điện
+   thoại/máy tính bảng không dùng được. Đưa drawer lên trên backdrop. */
+@media (max-width: 1199.98px) {
+  .ef-sidebar {
+    z-index: calc(var(--z-backdrop) + 5);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ef-sidebar,
   .ef-sidebar-backdrop,
   .ef-sidebar__link,
   .ef-sidebar__icon,
   .ef-sidebar__close,
-  .ef-sidebar__public-link,
+  .ef-sidebar__logout,
   .ef-sidebar__link-external {
     transition-duration: 0.01ms !important;
   }
@@ -477,11 +648,11 @@ const navigate = (name: string) => {
 }
 
 .ef-sidebar__nav::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.18);
   border-radius: 3px;
 }
 
 .ef-sidebar__nav::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.30);
 }
 </style>

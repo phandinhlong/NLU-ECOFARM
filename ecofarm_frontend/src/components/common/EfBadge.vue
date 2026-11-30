@@ -75,10 +75,10 @@ const dotStyle = computed(() => {
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
+  gap: 4px;
+  padding: 4px 10px;
   border-radius: var(--radius-full);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.3;
   white-space: nowrap;
@@ -86,8 +86,8 @@ const dotStyle = computed(() => {
 }
 
 .badge-sm {
-  padding: 2px 7px;
-  font-size: 10px;
+  padding: 4px 8px;
+  font-size: var(--fs-xs);
   gap: 4px;
 }
 
@@ -109,7 +109,7 @@ const dotStyle = computed(() => {
 /* Variants */
 .badge-high {
   background: var(--color-risk-high-bg);
-  color: var(--color-risk-high);
+  color: var(--color-risk-high-hover);
   border: 1px solid var(--color-risk-high-border);
 }
 

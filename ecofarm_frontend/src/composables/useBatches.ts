@@ -3,6 +3,20 @@ import type { Ref } from 'vue'
 import { batchService } from '@/api/services/batch.service'
 import type { BatchCreateInput, BatchUpdateInput } from '@/api/types/batch'
 
+/**
+ * Người được phân công vào lô.
+ *
+ * Cần cho trang ghi nhật ký: backend chỉ cho người **đã được phân công** tải ảnh
+ * lên (`EventAttachmentFacadeImpl.requireAssigned`), nên UI phải biết trước để
+ * không hiện nút chọn ảnh rồi trả 403.
+ */
+export const useAssignedWorkersQuery = (batchId: Ref<number>) =>
+  useQuery({
+    queryKey: ['batches', batchId, 'assigned-workers'],
+    queryFn: () => batchService.listAssignedWorkers(batchId.value),
+    enabled: () => batchId.value > 0,
+  })
+
 export const useBatchQuery = (id: Ref<number>) =>
   useQuery({
     queryKey: ['batch', id],

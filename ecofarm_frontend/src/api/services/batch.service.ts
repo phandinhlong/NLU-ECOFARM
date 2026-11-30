@@ -24,6 +24,7 @@ import type {
   WorkerSummary,
 } from '@/api/types/batch'
 import { catalogService } from '@/api/services/catalog.service'
+import type { BatchHistoryEntry, QrCodeListResponse } from '@/api/types/qr'
 
 export const batchService = {
   activateBatch: (batchId: number, data: ActivateBatchRequest) =>
@@ -55,6 +56,18 @@ export const batchService = {
       .get<ApiResponse<QrExportHistory[]>>(`${API_V1}/batches/${batchId}/qr/export-history`)
       .then((r) => r.data.data),
 
+  /** Danh sách tem QR đã tạo — có phân trang, KHÔNG tự sinh tem. */
+  listQrCodesPage: (batchId: number, params: { page?: number; size?: number; keyword?: string }) =>
+    axios
+      .get<ApiResponse<QrCodeListResponse>>(`${API_V1}/batches/${batchId}/qr/codes/page`, { params })
+      .then((r) => r.data.data),
+
+  /** Lịch sử thao tác trên lô (audit log): ai làm gì, khi nào. */
+  listBatchHistory: (batchId: number) =>
+    axios
+      .get<ApiResponse<BatchHistoryEntry[]>>(`${API_V1}/batches/${batchId}/history`)
+      .then((r) => r.data.data),
+
   listExportedBatches: (params: ExportedBatchParams) =>
     axios
       .get<ApiResponse<CursorPageResponse<ExportedBatch>>>(`${API_V1}/batches/exported`, { params })
@@ -75,6 +88,12 @@ export const batchService = {
   listBatches: (params: BatchListParams) =>
     axios
       .get<ApiResponse<CursorPageResponse<Batch>>>(`${API_V1}/batches`, { params })
+      .then((r) => r.data.data),
+
+  /** Tổng số lô khớp bộ lọc (không phân trang) — cho dải số liệu tổng. */
+  countBatches: (params: BatchListParams = {}) =>
+    axios
+      .get<ApiResponse<number>>(`${API_V1}/batches/statistics`, { params })
       .then((r) => r.data.data),
 
   getBatch: (id: number) =>

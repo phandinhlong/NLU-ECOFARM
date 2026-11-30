@@ -15,7 +15,14 @@ import {
   type CultivationEvent,
 } from '@/api/types/event'
 
-const props = defineProps<{ batchId: number }>()
+const props = defineProps<{
+  batchId: number
+  /** Chỉ hiện N sự kiện gần nhất (dùng cho cột phụ). */
+  limit?: number
+  /** Chế độ gọn: bỏ bảng số liệu, chỉ còn loại việc + trạng thái + thời điểm.
+      Cột phụ rộng ~250px không đủ chỗ cho bảng số liệu nên giá trị bị bẻ dòng. */
+  compact?: boolean
+}>()
 
 const userStore = useUserStore()
 const isEngineer = computed(() => (userStore.user?.role ?? []).includes('ENGINEER'))
@@ -23,7 +30,10 @@ const isEngineer = computed(() => (userStore.user?.role ?? []).includes('ENGINEE
 const batchIdRef = computed(() => props.batchId)
 const { data, isLoading, isError, error } = useEventsQuery(batchIdRef)
 
-const events = computed(() => data.value?.content ?? [])
+const events = computed(() => {
+  const list = data.value?.content ?? []
+  return props.limit ? list.slice(0, props.limit) : list
+})
 
 const amendId = ref<number | null>(null)
 const amendOpen = computed({
@@ -131,13 +141,15 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
             :label="REVIEW_STATUS_LABELS[event.reviewStatus]"
             :variant="REVIEW_STATUS_TONES[event.reviewStatus]"
           />
+          <!-- Chế độ gọn: mọi sự kiện đều "Chờ ghi chuỗi" nên nhãn đó chỉ thêm
+               nhiễu; chỉ hiện khi trạng thái chuỗi thật sự khác thường. -->
           <SoftBadge
-            v-if="event.status"
+            v-if="event.status && (!compact || event.status !== 'PENDING')"
             :label="CHAIN_STATUS_LABELS[event.status]"
             :variant="CHAIN_STATUS_TONES[event.status]"
           />
           <BButton
-            v-if="isEngineer"
+            v-if="isEngineer && !compact"
             size="sm"
             variant="link"
             class="ms-auto text-body-secondary"
@@ -151,10 +163,10 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
           {{ formatEventTime(event.occurredAt ?? event.recordedAt) }} · {{ event.recordedByName ?? '—' }}
         </div>
 
-        <div v-if="summary(event).length" class="ef-timeline__data">
+        <div v-if="!compact && summary(event).length" class="ef-timeline__data">
           <template v-for="row in summary(event)" :key="row.key">
             <span class="ef-timeline__key">{{ row.label }}</span>
-            <span class="ef-timeline__val">{{ row.value }}</span>
+            <span class="ef-timeline__val" :class="{ 'ef-timeline__val--long': String(row.value).length > 40 }">{{ row.value }}</span>
           </template>
         </div>
       </article>

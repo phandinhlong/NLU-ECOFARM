@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import { catalogService } from '@/api/services/catalog.service'
 import { useCertificateList } from '@/composables/useCertificates'
 
@@ -11,6 +12,17 @@ const greenhouseFilter = ref('')
 const windowDays = ref(30)
 
 const greenhouses = ref<Greenhouse[]>([])
+
+/* Lựa chọn cho ô chọn: giá trị rỗng = tất cả; windowDays là số nên kiểu number. */
+const greenhouseFilterItems = computed(() => [
+  { value: '', label: 'Tất cả nhà màng' },
+  ...greenhouses.value.map((item) => ({ value: String(item.id), label: item.code, meta: item.name })),
+])
+const windowItems = [
+  { value: 30, label: '30 ngày tới' },
+  { value: 60, label: '60 ngày tới' },
+  { value: 90, label: '90 ngày tới' },
+]
 
 const expiringParams = computed<CertificateQuery>(() => ({
   expiringInDays: windowDays.value,
@@ -95,16 +107,27 @@ const greenhouseLabel = (id: number | null): string => {
 }
 
 const statCards = computed(() => [
-  { label: 'Nhà màng', value: totalGreenhouses.value, hint: 'Đang hoạt động' },
-  { label: 'Giống dưa', value: totalVarieties.value, hint: 'Mã giống đang quản lý' },
-  { label: 'Chứng nhận', value: totalCertificates.value, hint: 'VietGAP · GlobalGAP · Organic' },
+  { label: 'Nhà màng', value: totalGreenhouses.value, hint: 'Đang hoạt động', icon: 'warehouse', to: 'greenhouses' },
+  { label: 'Giống dưa', value: totalVarieties.value, hint: 'Mã giống đang quản lý', icon: 'leaf', to: 'varieties' },
+  { label: 'Chứng nhận', value: totalCertificates.value, hint: 'VietGAP · GlobalGAP · Organic', icon: 'certificate', to: 'certificates' },
   {
     label: 'Sắp hết hạn',
     value: totalExpiring.value,
     hint: `Trong ${windowDays.value} ngày tới`,
     warn: totalExpiring.value > 0,
+    icon: 'triangle-exclamation',
+    to: 'certificates',
   },
 ])
+
+/** Lối tắt tới các việc hay làm nhất — lấp khoảng trống của dashboard và
+ *  giúp người dùng vào đúng việc trong một cú bấm. */
+const quickActions = [
+  { label: 'Duyệt nhật ký canh tác', hint: 'Xác nhận sự kiện trước khi neo chuỗi', icon: 'list-check', to: 'event-review', tone: 'tech' },
+  { label: 'Kiểm định & thu hoạch', hint: 'Đo mẫu, chốt kết quả QC cho lô', icon: 'clipboard-check', to: 'qc-harvest', tone: 'agri' },
+  { label: 'Kích hoạt & in tem QR', hint: 'Chốt dữ liệu, neo Merkle, in tem', icon: 'qrcode', to: 'batch-activation', tone: 'tech' },
+  { label: 'Phiếu xuất kho', hint: 'Lập phiếu và xác nhận hàng đi', icon: 'truck', to: 'shipments', tone: 'agri' },
+]
 
 const applyFilter = () => {
   refreshAll()
@@ -137,14 +160,44 @@ const resetFilter = () => {
       <BButton size="sm" variant="outline-warning" @click="refreshAll">Thử lại</BButton>
     </BAlert>
 
-    <div class="ef-kpi-row">
-      <div v-for="card in statCards" :key="card.label" class="ef-kpi">
-        <div class="ef-kpi__label">{{ card.label }}</div>
-        <div v-if="statsLoading" class="ef-skeleton mt-2" style="height: 30px; width: 56px" />
-        <div v-else class="ef-kpi__value">{{ card.value }}</div>
-        <div class="ef-kpi__note" :class="{ 'ef-kpi__note--warn': card.warn }">{{ card.hint }}</div>
-      </div>
+    <div class="ef-stat-grid">
+      <RouterLink
+        v-for="card in statCards"
+        :key="card.label"
+        :to="{ name: card.to }"
+        class="ef-stat-card"
+        :class="{ 'is-warn': card.warn }"
+      >
+        <span class="ef-stat-card__icon" aria-hidden="true">
+          <FontAwesomeIcon :icon="card.icon" />
+        </span>
+        <span class="ef-stat-card__label">{{ card.label }}</span>
+        <span v-if="statsLoading" class="ef-skeleton mt-2" style="height: 30px; width: 56px" />
+        <span v-else class="ef-stat-card__value">{{ card.value }}</span>
+        <span class="ef-stat-card__note">{{ card.hint }}</span>
+      </RouterLink>
     </div>
+
+    <!-- Lối tắt nghiệp vụ: giảm một bước điều hướng và cho dashboard có nhịp
+         thị giác thay vì một khoảng trắng lớn dưới bảng rỗng. -->
+    <section class="ef-quick-row" aria-label="Việc thường làm">
+      <RouterLink
+        v-for="item in quickActions"
+        :key="item.label"
+        :to="{ name: item.to }"
+        class="ef-quick-card"
+        :class="`ef-quick-card--${item.tone}`"
+      >
+        <span class="ef-quick-card__icon" aria-hidden="true">
+          <FontAwesomeIcon :icon="item.icon" />
+        </span>
+        <span class="ef-quick-card__text">
+          <span class="ef-quick-card__label">{{ item.label }}</span>
+          <span class="ef-quick-card__hint">{{ item.hint }}</span>
+        </span>
+        <FontAwesomeIcon icon="chevron-right" class="ef-quick-card__chevron" aria-hidden="true" />
+      </RouterLink>
+    </section>
 
     <section class="ef-panel">
       <div class="ef-panel__head">
@@ -156,42 +209,41 @@ const resetFilter = () => {
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-          <label class="visually-hidden" for="dash-greenhouse">Nhà màng</label>
-          <BFormSelect
+          <span class="visually-hidden" id="dash-greenhouse-label">Nhà màng</span>
+          <EfSelect
             id="dash-greenhouse"
             v-model="greenhouseFilter"
-            class="form-select-sm"
-            style="width: auto; min-width: 168px"
-            @change="applyFilter"
-          >
-            <option value="">Tất cả nhà màng</option>
-            <option v-for="item in greenhouses" :key="item.id" :value="String(item.id)">
-              {{ item.code }} — {{ item.name }}
-            </option>
-          </BFormSelect>
+            size="sm"
+            label="nhà màng"
+            placeholder="Tất cả nhà màng"
+            :options="greenhouseFilterItems"
+          />
 
-          <label class="visually-hidden" for="dash-window">Khoảng thời gian</label>
-          <BFormSelect
+          <span class="visually-hidden" id="dash-window-label">Khoảng thời gian</span>
+          <EfSelect
             id="dash-window"
-            v-model.number="windowDays"
-            class="form-select-sm"
-            style="width: auto"
-            @change="applyFilter"
-          >
-            <option :value="30">30 ngày tới</option>
-            <option :value="60">60 ngày tới</option>
-            <option :value="90">90 ngày tới</option>
-          </BFormSelect>
+            v-model="windowDays"
+            size="sm"
+            label="khoảng thời gian"
+            :searchable="false"
+            :options="windowItems"
+          />
 
-          <BButton size="sm" variant="secondary" @click="applyFilter">Lọc dữ liệu</BButton>
-          <BButton size="sm" variant="outline-secondary" @click="resetFilter">Đặt lại</BButton>
+          <BButton
+            v-if="greenhouseFilter || windowDays !== 30"
+            size="sm"
+            variant="outline-secondary"
+            @click="resetFilter"
+          >
+            Đặt lại
+          </BButton>
         </div>
       </div>
 
       <BAlert v-if="error" variant="danger" class="m-4 mb-0">
         <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
         <span class="flex-grow-1">Không tải được dữ liệu: {{ error }}</span>
-        <BButton size="sm" variant="outline-danger" @click="load()">Thử lại</BButton>
+        <BButton size="sm" variant="outline-secondary" @click="load()">Thử lại</BButton>
       </BAlert>
 
       <div v-if="loading && expiringItems.length === 0" class="ef-panel__body">
@@ -204,8 +256,8 @@ const resetFilter = () => {
             <tr>
               <th scope="col">Nhà màng</th>
               <th scope="col">Số chứng nhận</th>
-              <th scope="col">Loại</th>
-              <th scope="col">Hiệu lực</th>
+              <th scope="col" class="d-none d-md-table-cell">Loại</th>
+              <th scope="col" class="d-none d-md-table-cell">Hiệu lực</th>
               <th scope="col" class="text-end">Còn lại</th>
             </tr>
           </thead>
@@ -226,8 +278,8 @@ const resetFilter = () => {
             <tr v-for="row in expiringItems" :key="row.id">
               <td class="ef-cell-strong">{{ greenhouseLabel(row.greenhouseId) }}</td>
               <td>{{ row.certNo }}</td>
-              <td>{{ CERT_TYPE_LABELS[row.certType] ?? row.certType }}</td>
-              <td class="ef-nowrap text-body-secondary">
+              <td class="d-none d-md-table-cell">{{ CERT_TYPE_LABELS[row.certType] ?? row.certType }}</td>
+              <td class="ef-nowrap text-body-secondary d-none d-md-table-cell">
                 {{ row.validFrom ?? '—' }} → {{ row.validTo ?? '—' }}
               </td>
               <td class="text-end">

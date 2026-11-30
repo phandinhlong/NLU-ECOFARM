@@ -237,7 +237,7 @@ const updateTabRefs = () => {
 
 .ef-tabs__btn.is-disabled {
   opacity: 0.5;
-  cursor: not-allowed.
+  cursor: not-allowed;
 }
 
 .ef-tabs__btn:focus-visible {
@@ -257,11 +257,11 @@ const updateTabRefs = () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: 20px;
+  height: 20px;
   padding: 0 5px;
   border-radius: var(--radius-full);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   background: var(--color-primary-teal-soft);

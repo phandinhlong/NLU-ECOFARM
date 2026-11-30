@@ -12,10 +12,13 @@ import {
   useActivateBatchMutation,
   useExportQrMutation,
   usePublicTraceQuery,
+  useQrCodesQuery,
   useQrLabelQuery,
   useVerifyTraceQuery,
 } from '@/composables/useBatchActivation'
 import StickerPreview from '@/components/batch/StickerPreview.vue'
+import BatchPicker from '@/components/batch/BatchPicker.vue'
+import { useLatestQcQuery } from '@/composables/useQc'
 import MerkleDetailsModal from '@/components/batch/MerkleDetailsModal.vue'
 import ActivationConfirmModal from '@/components/batch/ActivationConfirmModal.vue'
 import VietGapModal from '@/components/batch/VietGapModal.vue'
@@ -146,11 +149,31 @@ const varietyName = computed(() => {
   )
 })
 
-const unitCount = computed(() => {
-  return proofBundleData.value?.leaves?.length || 0
-})
+/**
+ * Brix thật của lô: public trace trước, sau đó tới bản ghi QC.
+ */
+const brix = computed(() => publicTraceData.value?.metrics?.brix ?? latestQc.value?.avgBrix ?? null)
 
-const brix = computed(() => publicTraceData.value?.metrics?.brix ?? 0)
+/** Bản ghi QC mới nhất của lô — nguồn thật cho Brix và thời gian cách ly. */
+const { data: latestQc } = useLatestQcQuery(batchId)
+
+/**
+ * Số liệu VietGAP phải lấy từ bản ghi QC thật của lô.
+ * Trước đây khối đối soát in cứng "Brix 0°Bx, cách ly 17/14 ngày" cho mọi lô,
+ * kể cả lô Nháp chưa kiểm định — một câu khẳng định sai trong màn hình tuân thủ.
+ */
+const qc = computed(() => latestQc.value)
+const phiActual = computed(() => qc.value?.quarantineDaysActual ?? null)
+const phiRequired = computed(() => qc.value?.quarantineDaysRequired ?? null)
+
+const brixText = computed(() =>
+  typeof brix.value === 'number' ? `đạt độ ngọt Brix ${brix.value}°Bx` : 'chưa có số liệu độ ngọt Brix',
+)
+const phiText = computed(() =>
+  phiActual.value != null && phiRequired.value != null
+    ? `thời gian cách ly ${phiActual.value}/${phiRequired.value} ngày`
+    : 'chưa có số liệu thời gian cách ly',
+)
 const harvestDate = computed(
   () => publicTraceData.value?.batch?.harvestDate || selectedBatch.value?.harvestDate || '—',
 )
@@ -200,14 +223,26 @@ const activationBlockReason = computed<string | null>(() => {
 })
 
 /** Gợi ý trạng thái sẵn sàng ngay trong dropdown để khỏi chọn từng lô. */
-const batchActivationHint = (b: Batch): string => {
-  if (b.status !== 'QC_PASSED' && b.status !== 'HARVESTED') return ''
-  return b.harvestDate ? ' ✓ sẵn sàng neo' : ' • chưa thu hoạch'
-}
-
 /** Lô đã chốt dữ liệu: hiển thị thông báo trung tính thay vì cảnh báo. */
 const isAlreadyAnchored = computed(
   () => currentStatus.value === 'ACTIVE' || currentStatus.value === 'ANCHORING',
+)
+
+/**
+ * Số quả của lô = số tem QR đã phát hành (mỗi tem một trái).
+ *
+ * Trước đây lấy `proofBundle.leaves.length` — đó là số **lá bằng chứng Merkle**
+ * (sự kiện/neo chuỗi), không phải số trái: lô 12 trái hiện thành "2 quả" trong khi
+ * bảng Lô đã xuất cùng lô đó ghi 12.
+ */
+const { data: qrCodes } = useQrCodesQuery(batchId, () => isAlreadyAnchored.value)
+
+const unitCount = computed(() => qrCodes.value?.length ?? 0)
+
+/** Lô chưa kích hoạt thì chưa có số quả thật — không được đoán. */
+const unitCountKnown = computed(() => unitCount.value > 0)
+const unitCountText = computed(() =>
+  unitCountKnown.value ? `${unitCount.value.toLocaleString('vi-VN')} quả` : 'Chưa xác định',
 )
 
 /** Lô QC xong nhưng thiếu thu hoạch: dẫn thẳng sang trang ghi nhận. */
@@ -256,16 +291,23 @@ const polygonBlock = computed(() => {
 })
 
 // Verification module queries (API VerificationResource)
+/*
+ * Chỉ lô đã neo lên chuỗi **công khai** mới có bản truy xuất công khai; lô mới
+ * ACTIVE trên Besu (private) vẫn trả 404. Trước đây trang kích hoạt bắn 4 request
+ * 404 mỗi lần mở vì gọi trước khi biết điều này.
+ */
+const hasPublicTrace = computed(() => Boolean(polygonTxHash.value))
+
 const {
   data: verifyData,
   isLoading: isVerifyLoading,
   refetch: refetchVerify,
-} = useVerifyTraceQuery(batchCode)
+} = useVerifyTraceQuery(batchCode, () => hasPublicTrace.value)
 
 const {
   data: publicTraceData,
   isLoading: isPublicTraceLoading,
-} = usePublicTraceQuery(batchCode)
+} = usePublicTraceQuery(batchCode, () => hasPublicTrace.value)
 
 // Checklist dynamically derived from real API Verification module & Batch status
 interface ChecklistItem {
@@ -321,7 +363,7 @@ const checklistItems = computed<ChecklistItem[]>(() => {
       statusVariant: 'success',
       desc: hasTx
         ? `Giao dịch neo chuỗi: ${(verify?.txHash || polygonTxHash.value).slice(0, 22)}... trên mạng Polygon Amoy đã được xác thực.`
-        : `Đã chốt ${unitCount.value.toLocaleString('vi-VN')} quả dưa loại 1 tại ${greenhouseName.value}. Không còn tồn dư chưa phân loại.`,
+        : `Đã chốt dữ liệu lô tại ${greenhouseName.value}. Không còn tồn dư chưa phân loại.`,
       valid: true,
     },
     {
@@ -363,7 +405,7 @@ const checklistItems = computed<ChecklistItem[]>(() => {
       statusVariant: isRecalled ? 'danger' : 'success',
       desc: isRecalled
         ? 'Cảnh báo: Lô hàng đang có thông báo thu hồi từ cơ quan kiểm định!'
-        : `Lô ${batchCode.value} đạt độ ngọt Brix ${brix.value}°Bx, thời gian cách ly an toàn 17/14 ngày, không có lệnh thu hồi.`,
+        : `Lô ${batchCode.value} ${brixText.value}, ${phiText.value}, không có lệnh thu hồi.`,
       valid: !isRecalled,
     },
   ]
@@ -678,20 +720,13 @@ const downloadFile = (blob: Blob, filename: string) => {
       <div class="ef-panel__body py-3">
         <div class="row g-3 align-items-end">
           <div class="col-12 col-lg-6">
-            <label class="ef-label" for="activationBatchSelect">Lô canh tác</label>
-            <select
-              id="activationBatchSelect"
-              class="form-select"
-              :value="batchId"
-              :disabled="isLoadingBatches"
-              @change="selectBatch(Number(($event.target as HTMLSelectElement).value))"
-            >
-              <option v-if="isLoadingBatches" :value="batchId">Đang tải danh sách lô...</option>
-              <option v-else-if="batchList.length === 0" :value="batchId">Không có lô nào</option>
-              <option v-for="b in batchList" :key="b.id" :value="b.id">
-                {{ b.batchCode }} — {{ b.varietyName }} ({{ b.greenhouseName }}) · {{ STATUS_META[b.status].label }}{{ batchActivationHint(b) }}
-              </option>
-            </select>
+            <span id="activationBatchLabel" class="ef-label d-block">Lô canh tác</span>
+            <BatchPicker
+              :model-value="batchId"
+              :batches="batchList"
+              :loading="isLoadingBatches"
+              @update:model-value="selectBatch"
+            />
           </div>
           <div class="col-12 col-lg-6">
             <div class="d-flex flex-wrap align-items-center gap-2 justify-content-lg-end">
@@ -751,7 +786,7 @@ const downloadFile = (blob: Blob, filename: string) => {
           <h2 class="ef-panel__title">Bước 1 · Kiểm tra điều kiện tiên quyết</h2>
           <p class="ef-panel__sub">
             Đối soát 5 tiêu chí của lô <strong>{{ batchCode }}</strong>
-            ({{ varietyName }}, quy mô {{ unitCount.toLocaleString('vi-VN') }} quả) trước khi chốt sổ cái.
+            ({{ varietyName }}<template v-if="unitCountKnown">, quy mô {{ unitCount.toLocaleString('vi-VN') }} quả</template>) trước khi chốt sổ cái.
           </p>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -894,7 +929,8 @@ const downloadFile = (blob: Blob, filename: string) => {
         <div>
           <h2 class="ef-panel__title">Bước 3 · In tem QR lô dưa</h2>
           <p class="ef-panel__sub">
-            {{ unitCount }} tem cho lô <strong>{{ batchCode }}</strong>, decal cuộn 50 × 30 mm.
+            {{ unitCountKnown ? `${unitCount} tem` : 'Chưa có số tem' }} cho lô
+            <strong>{{ batchCode }}</strong>, decal cuộn 50 × 30 mm.
           </p>
         </div>
         <SoftBadge variant="muted" label="FR-PCK-004" :dot="false" />
@@ -908,7 +944,7 @@ const downloadFile = (blob: Blob, filename: string) => {
               :batch-code="batchCode"
               :variety-name="varietyName"
               :unit-count="unitCount"
-              :brix="brix"
+              :brix="brix ?? undefined"
               :harvest-date="harvestDate"
               :trace-url="batchTraceUrl"
               :chain-label="anchorChainLabel"
@@ -934,11 +970,11 @@ const downloadFile = (blob: Blob, filename: string) => {
               </div>
               <div class="ef-kv">
                 <span>Quy mô xuất kho</span>
-                <span class="fw-semibold">{{ unitCount.toLocaleString('vi-VN') }} quả</span>
+                <span class="fw-semibold">{{ unitCountText }}</span>
               </div>
               <div class="ef-kv">
                 <span>Mã QR in tem</span>
-                <span class="fw-semibold">{{ unitCount }} tem (1 tem/trái)</span>
+                <span class="fw-semibold">{{ unitCountKnown ? `${unitCount} tem (1 tem/trái)` : 'Chưa phát hành tem' }}</span>
               </div>
               <div class="ef-kv">
                 <span>Máy in kết nối</span>
@@ -1039,7 +1075,12 @@ const downloadFile = (blob: Blob, filename: string) => {
       :batch-code="batchCode"
     />
 
-    <VietGapModal v-model="showVietGapModal" />
+    <VietGapModal
+      v-model="showVietGapModal"
+      :brix="brix"
+      :phi-actual="phiActual"
+      :phi-required="phiRequired"
+    />
 
     <ActivationHistoryModal
       v-model="showHistoryModal"

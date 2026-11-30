@@ -218,7 +218,7 @@ const headerCellStyle = (column: Column) => {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  padding: 11px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
   z-index: var(--z-sticky);
@@ -264,7 +264,7 @@ const headerCellStyle = (column: Column) => {
 }
 
 .ef-table-td {
-  padding: 11px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
   transition: background-color var(--transition-fast);
