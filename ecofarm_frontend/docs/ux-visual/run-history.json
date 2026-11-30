@@ -1,0 +1,442 @@
+{
+  "pages": [
+    "/batch-activation",
+    "/batches",
+    "/batches/:id",
+    "/batches/:id/log",
+    "/batches/exported",
+    "/certificates",
+    "/events/review",
+    "/greenhouses",
+    "/shipments",
+    "/varieties"
+  ],
+  "clusters": [
+    {
+      "id": "shell-double-scroll",
+      "status": "fixed",
+      "chosen": "B",
+      "findings": [
+        "F1",
+        "F2",
+        "F3"
+      ],
+      "verified": true
+    },
+    {
+      "id": "duplicate-stat-numbers",
+      "status": "fixed",
+      "chosen": "A",
+      "findings": [
+        "F4"
+      ],
+      "verified": true
+    },
+    {
+      "id": "table-cell-typography",
+      "status": "fixed",
+      "chosen": "A",
+      "findings": [
+        "F5",
+        "F6"
+      ],
+      "verified": true
+    },
+    {
+      "id": "stagerail-empty",
+      "status": "deferred",
+      "findings": [
+        "F7"
+      ]
+    },
+    {
+      "id": "chip-row-crowding",
+      "status": "deferred",
+      "findings": [
+        "F8"
+      ]
+    },
+    {
+      "id": "code-link-target",
+      "status": "deferred",
+      "findings": [
+        "F9"
+      ]
+    },
+    {
+      "id": "exported-anchor-filter",
+      "status": "fixed",
+      "chosen": "A",
+      "findings": [
+        "F10"
+      ],
+      "verified": true
+    },
+    {
+      "id": "activation-batch-picker",
+      "status": "fixed",
+      "chosen": "A",
+      "findings": [
+        "F11",
+        "F12"
+      ],
+      "verified": true
+    },
+    {
+      "id": "cert-tasks-403",
+      "status": "note",
+      "findings": [
+        "F13"
+      ],
+      "verified": true
+    },
+    {
+      "id": "toast-no-autodismiss",
+      "status": "fixed",
+      "findings": [
+        "F14"
+      ],
+      "verified": true
+    },
+    {
+      "id": "activation-unit-count",
+      "status": "fixed",
+      "findings": [
+        "F15"
+      ],
+      "verified": true
+    },
+    {
+      "id": "variety-pollination-column",
+      "status": "fixed",
+      "findings": [
+        "F16"
+      ],
+      "verified": true
+    },
+    {
+      "id": "focus-strip-accent",
+      "status": "fixed",
+      "findings": [
+        "F17"
+      ],
+      "verified": true
+    },
+    {
+      "id": "soft-delete-wording",
+      "status": "fixed",
+      "findings": [
+        "F18"
+      ],
+      "verified": true
+    },
+    {
+      "id": "certificate-file-viewer",
+      "status": "fixed",
+      "findings": [
+        "F19"
+      ],
+      "verified": true
+    },
+    {
+      "id": "batch-column-label",
+      "status": "fixed",
+      "findings": [
+        "F20"
+      ],
+      "verified": true
+    },
+    {
+      "id": "log-page-no-scroll",
+      "status": "fixed",
+      "findings": [
+        "F21"
+      ],
+      "verified": true
+    },
+    {
+      "id": "log-page-dead-panel",
+      "status": "fixed",
+      "findings": [
+        "F22"
+      ],
+      "verified": true
+    },
+    {
+      "id": "log-page-mobile-cta",
+      "status": "fixed",
+      "findings": [
+        "F23"
+      ],
+      "verified": true
+    },
+    {
+      "id": "log-nav-desktop-collapse",
+      "status": "fixed",
+      "findings": [
+        "G1"
+      ],
+      "verified": true
+    },
+    {
+      "id": "timeline-value-wrap",
+      "status": "fixed",
+      "findings": [
+        "G2",
+        "G3",
+        "G4"
+      ],
+      "verified": true
+    },
+    {
+      "id": "chip-css-order",
+      "status": "fixed",
+      "findings": [
+        "G5",
+        "G6"
+      ],
+      "verified": true
+    },
+    {
+      "id": "log-a11y-heading-targets",
+      "status": "fixed",
+      "findings": [
+        "G7",
+        "G8",
+        "G9"
+      ],
+      "verified": true
+    },
+    {
+      "id": "log-remove-redundant-nav",
+      "status": "fixed",
+      "findings": [
+        "G10"
+      ],
+      "verified": true
+    },
+    {
+      "id": "system-totals-strips",
+      "status": "fixed",
+      "findings": [
+        "F30"
+      ],
+      "verified": true
+    },
+    {
+      "id": "attachment-role-block",
+      "status": "fixed",
+      "findings": [
+        "F31",
+        "B1"
+      ],
+      "verified": true
+    },
+    {
+      "id": "qc-role-cannot-save",
+      "status": "fixed",
+      "findings": [
+        "F32",
+        "B2"
+      ],
+      "verified": true
+    },
+    {
+      "id": "admin-tasks-403",
+      "status": "fixed",
+      "findings": [
+        "F33",
+        "B3"
+      ],
+      "verified": true
+    },
+    {
+      "id": "public-trace-404-spam",
+      "status": "fixed",
+      "findings": [
+        "F34",
+        "B4"
+      ],
+      "verified": true
+    },
+    {
+      "id": "mobile-logview-blank",
+      "status": "fixed",
+      "findings": [
+        "M1"
+      ],
+      "verified": true
+    },
+    {
+      "id": "mobile-review-table",
+      "status": "fixed",
+      "findings": [
+        "M2"
+      ],
+      "verified": true
+    },
+    {
+      "id": "mobile-catalog-tables",
+      "status": "fixed",
+      "findings": [
+        "M3"
+      ],
+      "verified": true
+    },
+    {
+      "id": "mobile-pager-and-chrome",
+      "status": "fixed",
+      "findings": [
+        "M4",
+        "M5"
+      ],
+      "verified": true
+    },
+    {
+      "id": "mobile-touch-and-ios-zoom",
+      "status": "fixed",
+      "findings": [
+        "M6",
+        "M7"
+      ],
+      "verified": true
+    },
+    {
+      "id": "log-page-steps-layout",
+      "status": "fixed",
+      "findings": [
+        "M8"
+      ],
+      "verified": true
+    },
+    {
+      "id": "drawer-backdrop-blocks-menu",
+      "status": "fixed",
+      "findings": [
+        "M9"
+      ],
+      "verified": true
+    },
+    {
+      "id": "collapsible-filters-mobile",
+      "status": "fixed",
+      "findings": [
+        "M10"
+      ],
+      "verified": true
+    },
+    {
+      "id": "bigger-type-mobile",
+      "status": "fixed",
+      "findings": [
+        "M11"
+      ],
+      "verified": true
+    },
+    {
+      "id": "qc-useless-scroll-button",
+      "status": "fixed",
+      "findings": [
+        "M12"
+      ],
+      "verified": true
+    },
+    {
+      "id": "kpi-and-focus-empty-cells",
+      "status": "fixed",
+      "findings": [
+        "M13"
+      ],
+      "verified": true
+    },
+    {
+      "id": "filter-collapse-touch-devices",
+      "status": "fixed",
+      "findings": [
+        "M14"
+      ],
+      "verified": true
+    },
+    {
+      "id": "focus-strip-and-kpi-alignment",
+      "status": "fixed",
+      "findings": [
+        "M15",
+        "M16"
+      ],
+      "verified": true
+    },
+    {
+      "id": "long-selects-to-search-select",
+      "status": "fixed",
+      "findings": [
+        "M17"
+      ],
+      "verified": true
+    },
+    {
+      "id": "clickable-affordance",
+      "status": "fixed",
+      "findings": [
+        "M18"
+      ],
+      "verified": true
+    },
+    {
+      "id": "native-popup-containing-block",
+      "status": "fixed",
+      "findings": [
+        "P1"
+      ],
+      "verified": true
+    },
+    {
+      "id": "portal-select-and-datepicker",
+      "status": "fixed",
+      "findings": [
+        "P2"
+      ],
+      "verified": true
+    },
+    {
+      "id": "qc-harvest-mobile-redesign",
+      "status": "fixed",
+      "findings": [
+        "P3"
+      ],
+      "verified": true
+    },
+    {
+      "id": "popover-zindex-below-bootstrap-modal",
+      "status": "fixed",
+      "findings": [
+        "P4"
+      ],
+      "verified": true
+    },
+    {
+      "id": "delete-batch-409-guard",
+      "status": "fixed",
+      "findings": [
+        "P5"
+      ],
+      "verified": true
+    },
+    {
+      "id": "friendly-api-errors-vi",
+      "status": "fixed",
+      "findings": [
+        "P6"
+      ],
+      "verified": true
+    }
+  ],
+  "coverageGaps": [
+    "/dashboard",
+    "/qc-harvest"
+  ],
+  "notes": {
+    "F13": "GET /api/v1/batches/{id}/tasks trả 403 cho SYSTEM_ADMIN; UI đã hiện alert lỗi nên đây là việc backend.",
+    "geometry": "11 route × 1440x900 & 768x1024: pageScrollY=0, docW=0, pager/actionbar trong khung. Bảng rộng ở 768 chỉ cuộn trong .ef-table-wrap."
+  }
+}
