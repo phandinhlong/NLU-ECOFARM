@@ -17,7 +17,6 @@ import java.util.List;
 @NoArgsConstructor
 public class QrCode extends BaseEntity {
 
-    // JPA relation thay cho DB foreign key (packages.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "package_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
@@ -43,6 +42,21 @@ public class QrCode extends BaseEntity {
 
     @Column(name = "reprint_count", nullable = false)
     private Integer reprintCount = 0;
+
+    @Column(name = "signing_kid", length = 32)
+    private String signingKid;
+
+    @Column(name = "signed_payload", columnDefinition = "TEXT")
+    private String signedPayload;
+
+    @Column(name = "signature", length = 128)
+    private String signature;
+
+    @Column(name = "signed_at")
+    private Long signedAt;
+
+    @Column(name = "signature_alg", length = 32)
+    private String signatureAlg;
 
     @OneToMany(mappedBy = "qrCode", fetch = FetchType.LAZY)
     @Builder.Default

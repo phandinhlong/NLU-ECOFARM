@@ -19,4 +19,6 @@ public class ActivateBatchRequest {
     private Integer unitCount;
 
     private Integer version;
+
+    private Boolean publishPublic;
 }

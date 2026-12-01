@@ -19,18 +19,46 @@ export const useProofBundleQuery = (batchId: Ref<number>) =>
     queryFn: () => batchService.getProofBundle(batchId.value).then((r) => r.data),
   })
 
-export const usePublicTraceQuery = (code: Ref<string>) =>
+export const useQrLabelQuery = (batchId: Ref<number>, enabled: () => boolean = () => true) =>
+  useQuery({
+    queryKey: ['qr-label', batchId],
+    queryFn: () => batchService.getQrLabel(batchId.value, 1),
+    enabled,
+  })
+
+export const useQrCodesQuery = (batchId: Ref<number>, enabled: () => boolean = () => true) =>
+  useQuery({
+    queryKey: ['qr-codes', batchId],
+    queryFn: () => batchService.listQrLabels(batchId.value),
+    enabled,
+  })
+
+export const useQrExportHistoryQuery = (
+  batchId: Ref<number>,
+  enabled: () => boolean = () => true,
+) =>
+  useQuery({
+    queryKey: ['qr-export-history', batchId],
+    queryFn: () => batchService.listQrExportHistory(batchId.value),
+    enabled,
+  })
+
+/*
+ * Truy xuất công khai chỉ tồn tại sau khi lô đã chốt dữ liệu. Gọi khi lô còn Nháp
+ * chỉ nhận 404 — trước đây trang kích hoạt bắn 4 request 404 mỗi lần mở.
+ */
+export const usePublicTraceQuery = (code: Ref<string>, enabled: () => boolean = () => true) =>
   useQuery({
     queryKey: ['public-trace', code],
     queryFn: () => batchService.getPublicTrace(code.value).then((r) => r.data),
-    enabled: () => !!code.value,
+    enabled: () => !!code.value && enabled(),
   })
 
-export const useVerifyTraceQuery = (code: Ref<string>) =>
+export const useVerifyTraceQuery = (code: Ref<string>, enabled: () => boolean = () => true) =>
   useQuery({
     queryKey: ['verify-trace', code],
     queryFn: () => batchService.verifyTrace(code.value).then((r) => r.data),
-    enabled: () => !!code.value,
+    enabled: () => !!code.value && enabled(),
   })
 
 export const useVerifyTraceMutation = () =>

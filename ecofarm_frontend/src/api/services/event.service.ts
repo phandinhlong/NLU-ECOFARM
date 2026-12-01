@@ -22,6 +22,25 @@ export const eventService = {
       .post<ApiResponse<CultivationEvent>>(`${API_V1}/batches/${batchId}/events`, input)
       .then((r) => r.data.data),
 
+  /**
+   * Đính kèm ảnh/chứng từ cho một sự kiện vừa ghi (`POST /v1/event-attachments`).
+   * Backend chỉ nhận JPEG/PNG/WEBP/PDF ≤ 20MB và kiểm tra cả magic bytes, nên
+   * lỗi định dạng sẽ trả về message tiếng Việt của backend — hiển thị nguyên văn.
+   */
+  uploadAttachment: (eventId: number, file: File, capturedAt?: number) => {
+    const body = new FormData()
+    body.append('eventId', String(eventId))
+    if (capturedAt) body.append('capturedAt', String(capturedAt))
+    body.append('file', file)
+    return axios
+      .post<ApiResponse<boolean>>(`${API_V1}/event-attachments`, body, {
+        // Client mặc định gửi application/json; với multipart phải bỏ header đó để
+        // trình duyệt tự sinh boundary — nếu không backend trả 415.
+        headers: { 'Content-Type': undefined },
+      })
+      .then((r) => r.data.data)
+  },
+
   findReviewQueue: (params?: { lastIndex?: number; greenhouseId?: number; reviewStatus?: EventReviewStatus }) =>
     axios
       .get<ApiResponse<CursorPageResponse<CultivationEvent>>>(`${API_V1}/events`, { params })

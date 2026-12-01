@@ -29,8 +29,9 @@ watch(keyword, (value) => {
 })
 
 const params = computed(() => ({ keyword: debouncedKeyword.value }))
+const isOpen = computed(() => props.modelValue)
 const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
-  useEngineerSearchQuery(params)
+  useEngineerSearchQuery(params, isOpen)
 
 const engineers = computed(() => data.value?.pages.flatMap((page) => page.content) ?? [])
 
@@ -70,30 +71,33 @@ const onSubmit = () => {
     :ok-loading="mutation.isPending.value"
     :ok-disabled="!canSubmit"
     @ok.prevent="onSubmit"
+    centered
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3">
-      <BFormInput v-model="keyword" placeholder="Tìm theo họ tên hoặc email" />
+    <div class="ef-stack">
+      <BFormInput v-model="keyword" placeholder="Tìm theo họ tên hoặc email" aria-label="Tìm kỹ sư" />
 
-      <div v-if="isLoading" class="d-flex justify-content-center py-3">
-        <BSpinner small />
+      <div v-if="isLoading" class="ef-skeleton-stack" aria-hidden="true">
+        <div class="ef-skeleton" style="height: 44px"></div>
+        <div class="ef-skeleton" style="height: 44px"></div>
       </div>
 
-      <div v-else-if="engineers.length === 0" class="text-body-secondary small text-center py-3">
-        Không tìm thấy kỹ sư
+      <div v-else-if="engineers.length === 0" class="ef-empty ef-empty--compact">
+        <p class="ef-empty__title">Không tìm thấy kỹ sư</p>
       </div>
 
-      <div v-else class="d-flex flex-column gap-2" style="max-height: 320px; overflow-y: auto">
+      <div v-else class="ef-picklist">
         <button
           v-for="engineer in engineers"
           :key="engineer.id"
           type="button"
-          class="btn text-start border rounded-3 p-2"
-          :class="engineerId === engineer.id ? 'btn-primary' : 'btn-light'"
+          class="ef-picklist__item"
+          :class="{ 'is-active': engineerId === engineer.id }"
+          :aria-pressed="engineerId === engineer.id"
           @click="engineerId = engineer.id"
         >
-          <div class="fw-semibold small">{{ engineer.fullName }}</div>
-          <div class="small text-truncate">{{ engineer.email }}</div>
+          <span class="ef-picklist__title">{{ engineer.fullName }}</span>
+          <span class="ef-picklist__sub">{{ engineer.email }}</span>
         </button>
 
         <BButton
@@ -107,7 +111,7 @@ const onSubmit = () => {
         </BButton>
       </div>
 
-      <BAlert v-if="mutation.isError.value" variant="danger" class="small mb-0">
+      <BAlert v-if="mutation.isError.value" variant="danger" class="mb-0">
         Chuyển người duyệt thất bại: {{ mutation.error.value?.message }}
       </BAlert>
     </div>

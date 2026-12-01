@@ -16,7 +16,9 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.EventAttachmentService;
 import jakarta.ecofarm_backend.infrastructure.service.StorageService;
+import jakarta.ecofarm_backend.modules.acttachment.dto.AttachmentFile;
 import jakarta.ecofarm_backend.modules.acttachment.dto.CreateEventAttachmentRequest;
+import jakarta.ecofarm_backend.modules.acttachment.dto.EventAttachmentResponse;
 import jakarta.ecofarm_backend.modules.acttachment.facade.EventAttachmentFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -29,6 +31,7 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 
 @ApplicationScoped
 public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
@@ -88,6 +91,53 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
         eventAttachmentService.persist(attachment);
 
         return BaseResponse.build(true);
+    }
+
+    @Override
+    @Transactional
+    public BaseResponse<List<EventAttachmentResponse>> findByEvent(Long eventId) {
+        findActiveEvent(eventId);
+
+        List<EventAttachmentResponse> attachments = eventAttachmentService.findByEventId(eventId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+
+        return BaseResponse.build(attachments);
+    }
+
+    @Override
+    @Transactional
+    public AttachmentFile openFile(String fileKey) {
+        EventAttachment attachment = eventAttachmentService.findByFileKey(fileKey)
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.ATTACHMENT_NOT_FOUND));
+
+        if (!storageService.exists(fileKey)) {
+            throw new EntityNotFoundException(ErrorCode.ATTACHMENT_NOT_FOUND);
+        }
+
+        return AttachmentFile.builder()
+                .fileKey(fileKey)
+                .fileName(fileKey)
+                .mimeType(attachment.getMimeType())
+                .content(storageService.open(fileKey))
+                .build();
+    }
+
+    private EventAttachmentResponse toResponse(EventAttachment attachment) {
+        return EventAttachmentResponse.builder()
+                .id(attachment.getId())
+                .eventId(attachment.getEvent() != null ? attachment.getEvent().getId() : null)
+                .fileKey(attachment.getFileKey())
+                .fileUrl(storageService.getUrl(attachment.getFileKey()))
+                .mimeType(attachment.getMimeType())
+                .sha256(attachment.getSha256())
+                .capturedAt(attachment.getCapturedAt())
+                .gpsLat(attachment.getGpsLat())
+                .gpsLng(attachment.getGpsLng())
+                .gpsAccuracyM(attachment.getGpsAccuracyM())
+                .createdAt(attachment.getCreatedAt())
+                .build();
     }
 
     private CultivationEvent findActiveEvent(Long eventId) {

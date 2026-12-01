@@ -1,6 +1,7 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository.impl;
 
 import jakarta.ecofarm_backend.common.dto.request.EventPageCriteria;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
@@ -63,6 +64,13 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                         + " where (e.isActive is null or e.isActive = true)");
         if (reviewStatus != null) {
             jpql.append(" and e.reviewStatus = :reviewStatus");
+
+            if (reviewStatus == EventReviewStatus.UNREVIEWED) {
+                jpql.append(" and (e.status is null or e.status <> :supersededStatus)");
+                if (criteria.getExcludeRecordedById() != null) {
+                    jpql.append(" and (e.recordedBy is null or e.recordedBy.id <> :excludeRecordedById)");
+                }
+            }
         }
         if (lastIndex != null) {
             jpql.append(" and e.id < :lastIndex");
@@ -75,6 +83,12 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                 .setMaxResults(criteria.getLimit());
         if (reviewStatus != null) {
             query.setParameter("reviewStatus", reviewStatus);
+            if (reviewStatus == EventReviewStatus.UNREVIEWED) {
+                query.setParameter("supersededStatus", EventChainStatus.SUPERSEDED);
+                if (criteria.getExcludeRecordedById() != null) {
+                    query.setParameter("excludeRecordedById", criteria.getExcludeRecordedById());
+                }
+            }
         }
         if (lastIndex != null) {
             query.setParameter("lastIndex", lastIndex);
@@ -86,11 +100,17 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
     }
 
     @Override
-    public Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus) {
+    public Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById) {
         StringBuilder jpql = new StringBuilder(
                 "select count(distinct e) from CultivationEvent e where (e.isActive is null or e.isActive = true)");
         if (reviewStatus != null) {
             jpql.append(" and e.reviewStatus = :reviewStatus");
+            if (reviewStatus == EventReviewStatus.UNREVIEWED) {
+                jpql.append(" and (e.status is null or e.status <> :supersededStatus)");
+                if (excludeRecordedById != null) {
+                    jpql.append(" and (e.recordedBy is null or e.recordedBy.id <> :excludeRecordedById)");
+                }
+            }
         }
         if (greenhouseId != null) {
             jpql.append(" and e.batch.greenhouse.id = :greenhouseId");
@@ -98,6 +118,12 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
         Query query = em.createQuery(jpql.toString());
         if (reviewStatus != null) {
             query.setParameter("reviewStatus", reviewStatus);
+            if (reviewStatus == EventReviewStatus.UNREVIEWED) {
+                query.setParameter("supersededStatus", EventChainStatus.SUPERSEDED);
+                if (excludeRecordedById != null) {
+                    query.setParameter("excludeRecordedById", excludeRecordedById);
+                }
+            }
         }
         if (greenhouseId != null) {
             query.setParameter("greenhouseId", greenhouseId);

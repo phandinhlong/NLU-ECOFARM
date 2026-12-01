@@ -36,6 +36,9 @@ public class Batch extends BaseEntity {
     @Column(name = "status")
     private String status;
 
+    @Column(name = "publish_public")
+    private boolean publishPublic;
+
     @Column(name = "sow_date")
     private LocalDate sowDate;
 

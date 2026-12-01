@@ -16,6 +16,7 @@ import jakarta.ecofarm_backend.modules.blockchain.facade.BlockchainFacade;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -48,13 +49,13 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
     }
 
     @Override
-    @DatabaseTransactional
+    @Transactional
     public Anchor retryAnchor(Long anchorId) {
         return blockchainService.retryAnchor(anchorId);
     }
 
     @Override
-    @DatabaseTransactional
+    @Transactional
     public Recall recallBatch(Long batchId, RecallRequest req) {
         User user = null;
         try {
@@ -76,7 +77,7 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
     }
 
     @Override
-    @DatabaseTransactional
+    @Transactional
     public OutboxEvent createTestOutbox(String data) {
         return blockchainService.createTestOutbox(data);
     }

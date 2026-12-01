@@ -1,0 +1,55 @@
+# Mẫu: copy thành `.gitignore` ở gốc dự án (gộp thêm phần của frontend nếu là monorepo).
+
+# ── Bí mật: tuyệt đối không commit ───────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+
+# ── Build & phụ thuộc ────────────────────────────────────────────────────
+target/
+build/
+dist/
+out/
+node_modules/
+*.jar
+*.war
+*.class
+
+# ── Log & dữ liệu tạm ────────────────────────────────────────────────────
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+cookies.txt
+
+# ── IDE / hệ điều hành ───────────────────────────────────────────────────
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.swp
+*.iml
+
+# ── Kiểm thử & ảnh chụp tự sinh ──────────────────────────────────────────
+coverage/
+test-results/
+playwright-report/
+trace/
+.audit/
+artifacts/screenshots/
+artifacts/screenshots-before/
+__screenshots__/
+
+# ── Dữ liệu chạy tại máy (không đưa lên repo) ────────────────────────────
+dev_uploads/
+postgres/data/
+backups/
+
+# ── Công cụ thiết kế / trạng thái làm việc ───────────────────────────────
+.impeccable/
+.specs/

@@ -38,8 +38,8 @@ public class CultivationEventServiceImpl implements CultivationEventService {
     }
 
     @Override
-    public Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus) {
-        return this.cultivationEventRepository.countReviewPage(greenhouseId, reviewStatus);
+    public Long countReviewPage(Long greenhouseId, EventReviewStatus reviewStatus, Long excludeRecordedById) {
+        return this.cultivationEventRepository.countReviewPage(greenhouseId, reviewStatus, excludeRecordedById);
     }
 
     @Override

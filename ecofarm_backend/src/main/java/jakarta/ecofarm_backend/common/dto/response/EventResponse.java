@@ -7,7 +7,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
 import java.util.Map;
 
 @Builder
@@ -31,8 +30,9 @@ public class EventResponse {
     private Long recordedById;
     @Size(max = 255)
     private String recordedByName;
-    private LocalDateTime occurredAt;
-    private LocalDateTime recordedAt;
+
+    private Long occurredAt;
+    private Long recordedAt;
     @Size(max = 64)
     private String clientEventId;
     @Positive

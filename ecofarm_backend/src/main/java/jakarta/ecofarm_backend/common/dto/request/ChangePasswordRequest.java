@@ -7,7 +7,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
-
 @AllArgsConstructor
 @NoArgsConstructor
 @Getter
@@ -19,5 +18,5 @@ public class ChangePasswordRequest {
 
     @NotBlank(message = "Password must not be blank")
     @Size(max = 72, message = "Password must be at most 72 characters")
-    private String ConfirmPassword;
+    private String confirmPassword;
 }

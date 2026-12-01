@@ -75,18 +75,20 @@ const reassigned = ref(false)
 
 <template>
   <div>
-    <div v-if="isLoading" class="d-flex justify-content-center py-4">
-      <BSpinner small />
+    <div v-if="isLoading" class="ef-skeleton-stack" aria-hidden="true">
+      <div class="ef-skeleton" style="width: 45%"></div>
+      <div class="ef-skeleton" style="width: 70%"></div>
+      <div class="ef-skeleton" style="width: 100%"></div>
     </div>
 
-    <BAlert v-else-if="isError" variant="danger" class="small mb-0">
+    <BAlert v-else-if="isError" variant="danger" class="mb-0">
       Không tải được sự kiện: {{ error?.message }}
     </BAlert>
 
-    <div v-else-if="event" class="d-flex flex-column gap-3">
-      <div>
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-          <span class="font-monospace fw-bold">{{ event.batchCode ?? `#${event.batchId}` }}</span>
+    <div v-else-if="event" class="ef-stack">
+      <header class="ef-detail-head">
+        <div class="ef-detail-head__row">
+          <span class="ef-detail-head__code">{{ event.batchCode ?? `#${event.batchId}` }}</span>
           <SoftBadge
             :label="REVIEW_STATUS_LABELS[event.reviewStatus]"
             :variant="REVIEW_STATUS_TONES[event.reviewStatus]"
@@ -97,98 +99,112 @@ const reassigned = ref(false)
             :variant="CHAIN_STATUS_TONES[event.status]"
           />
         </div>
-        <div class="fw-semibold">{{ typeLabel(event.eventType) }}</div>
-        <div v-if="event.greenhouseName" class="small text-body-secondary">{{ event.greenhouseName }}</div>
-      </div>
+        <h2 class="ef-detail-head__title">{{ typeLabel(event.eventType) }}</h2>
+        <p v-if="event.greenhouseName" class="ef-detail-head__sub">{{ event.greenhouseName }}</p>
+      </header>
 
-      <div class="row g-2 small">
-        <div class="col-12 col-sm-6">
-          <span class="text-body-secondary">Người ghi: </span>
-          <span class="fw-semibold">{{ event.recordedByName ?? '—' }}</span>
+      <div class="ef-meta">
+        <div>
+          <div class="ef-meta__label">Người ghi</div>
+          <div class="ef-meta__value">{{ event.recordedByName ?? '—' }}</div>
         </div>
-        <div class="col-12 col-sm-6">
-          <span class="text-body-secondary">Ghi lúc: </span>
-          <span>{{ formatEventTime(event.recordedAt) }}</span>
+        <div>
+          <div class="ef-meta__label">Ghi lúc</div>
+          <div class="ef-meta__value">{{ formatEventTime(event.recordedAt) }}</div>
         </div>
-        <div class="col-12 col-sm-6">
-          <span class="text-body-secondary">Thời điểm: </span>
-          <span>{{ formatEventTime(event.occurredAt) }}</span>
-        </div>
-      </div>
-
-      <div class="border rounded-3">
-        <div class="px-3 py-2 border-bottom small fw-semibold">Dữ liệu</div>
-        <div v-if="entries.length === 0" class="px-3 py-2 small text-body-secondary">Không có dữ liệu</div>
-        <div v-for="entry in entries" :key="entry.key" class="d-flex gap-2 px-3 py-2 border-bottom small">
-          <span class="text-body-secondary flex-shrink-0" style="min-width: 120px">{{ entry.label }}</span>
-          <span class="text-body text-break">{{ entry.value }}</span>
+        <div>
+          <div class="ef-meta__label">Thời điểm</div>
+          <div class="ef-meta__value">{{ formatEventTime(event.occurredAt) }}</div>
         </div>
       </div>
 
-      <div class="small">
-        <BButton size="sm" variant="outline-secondary" @click="showTech = !showTech">
+      <section class="ef-panel">
+        <div class="ef-panel__head">
+          <h3 class="ef-panel__title">Dữ liệu</h3>
+        </div>
+        <div class="ef-panel__body">
+          <p v-if="entries.length === 0" class="ef-muted mb-0">Không có dữ liệu</p>
+          <dl v-else class="ef-data-list">
+            <div v-for="entry in entries" :key="entry.key" class="ef-data-list__row">
+              <dt>{{ entry.label }}</dt>
+              <dd>{{ entry.value }}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <div>
+        <BButton
+          size="sm"
+          variant="outline-secondary"
+          :aria-expanded="showTech"
+          @click="showTech = !showTech"
+        >
+          <FontAwesomeIcon :icon="showTech ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
           {{ showTech ? 'Ẩn thông tin kỹ thuật' : 'Thông tin kỹ thuật' }}
         </BButton>
-        <div v-if="showTech" class="border rounded-3 p-2 mt-2 d-flex flex-column gap-1">
-          <div>
-            <span class="text-body-secondary">Hash: </span>
-            <span
-              v-if="event.eventHash"
-              class="font-monospace text-truncate d-inline-block align-bottom"
-              style="max-width: 100%"
-              :title="event.eventHash"
-            >{{ event.eventHash }}</span>
-            <span v-else>—</span>
-          </div>
-          <div>
-            <span class="text-body-secondary">Chuỗi: </span>
-            <span>{{ event.status ? CHAIN_STATUS_LABELS[event.status] : '—' }}</span>
-          </div>
-          <div>
-            <span class="text-body-secondary">Duyệt: </span>
-            <span>{{ REVIEW_STATUS_LABELS[event.reviewStatus] }}</span>
-          </div>
-          <div>
-            <span class="text-body-secondary">Ghi lúc: </span>
-            <span>{{ formatEventTime(event.recordedAt) }}</span>
-          </div>
-          <div>
-            <span class="text-body-secondary">Client event ID: </span>
-            <span
-              class="font-monospace text-truncate d-inline-block align-bottom"
-              style="max-width: 100%"
-              :title="event.clientEventId ?? undefined"
-            >{{ event.clientEventId ?? '—' }}</span>
+
+        <div v-if="showTech" class="ef-panel mt-2">
+          <div class="ef-panel__body ef-panel__body--tight">
+            <div class="ef-kv">
+              <span>Hash:</span>
+              <span v-if="event.eventHash" class="ef-mono" :title="event.eventHash">
+                {{ event.eventHash }}
+              </span>
+              <span v-else>—</span>
+            </div>
+            <div class="ef-kv">
+              <span>Chuỗi:</span>
+              <span>{{ event.status ? CHAIN_STATUS_LABELS[event.status] : '—' }}</span>
+            </div>
+            <div class="ef-kv">
+              <span>Duyệt:</span>
+              <span>{{ REVIEW_STATUS_LABELS[event.reviewStatus] }}</span>
+            </div>
+            <div class="ef-kv">
+              <span>Ghi lúc:</span>
+              <span>{{ formatEventTime(event.recordedAt) }}</span>
+            </div>
+            <div class="ef-kv">
+              <span>Client event ID:</span>
+              <span class="ef-mono" :title="event.clientEventId ?? undefined">
+                {{ event.clientEventId ?? '—' }}
+              </span>
+            </div>
           </div>
         </div>
       </div>
 
-      <div v-if="event.pendingApproverId" class="small text-body-secondary">
+      <p v-if="event.pendingApproverId" class="ef-help mb-0">
         Người duyệt được chỉ định: #{{ event.pendingApproverId }}
-      </div>
+      </p>
 
-      <BAlert v-if="approved" variant="success" class="small mb-0">Đã duyệt sự kiện.</BAlert>
-      <BAlert v-if="reassigned" variant="success" class="small mb-0">Đã chuyển người duyệt.</BAlert>
-      <BAlert v-if="approveMutation.isError.value" variant="danger" class="small mb-0">
+      <BAlert v-if="approved" variant="success" class="mb-0">Đã duyệt sự kiện.</BAlert>
+      <BAlert v-if="reassigned" variant="success" class="mb-0">Đã chuyển người duyệt.</BAlert>
+      <BAlert v-if="approveMutation.isError.value" variant="danger" class="mb-0">
         Duyệt thất bại: {{ approveMutation.error.value?.message }}
       </BAlert>
 
-      <BAlert v-if="event.reviewStatus === 'REJECTED' && event.rejectReason" variant="danger" class="small mb-0">
+      <BAlert
+        v-if="event.reviewStatus === 'REJECTED' && event.rejectReason"
+        variant="danger"
+        class="mb-0"
+      >
         Lý do từ chối: {{ event.rejectReason }}
       </BAlert>
 
-      <BAlert v-if="amendLabel" variant="warning" class="small mb-0">
+      <BAlert v-if="amendLabel" variant="warning" class="mb-0">
         Đính chính: {{ amendLabel }}<span v-if="event.amendNote"> — {{ event.amendNote }}</span>
       </BAlert>
 
-      <div v-if="event.reviewStatus === 'UNREVIEWED'" class="d-flex flex-wrap gap-2">
+      <div v-if="event.reviewStatus === 'UNREVIEWED'" class="ef-action-row">
         <BButton variant="primary" @click="showApproveConfirm = true">
           <FontAwesomeIcon icon="check" aria-hidden="true" /> Duyệt
         </BButton>
-        <BButton variant="danger" @click="rejectOpen = true">
+        <BButton variant="outline-danger" @click="rejectOpen = true">
           <FontAwesomeIcon icon="xmark" aria-hidden="true" /> Từ chối
         </BButton>
-        <BButton variant="secondary" @click="amendOpen = true">
+        <BButton variant="outline-secondary" @click="amendOpen = true">
           <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Đính chính
         </BButton>
         <BButton
@@ -201,8 +217,8 @@ const reassigned = ref(false)
       </div>
     </div>
 
-    <BModal v-model="showApproveConfirm" title="Duyệt sự kiện">
-      <p class="mb-0 small">Xác nhận duyệt sự kiện này?</p>
+    <BModal v-model="showApproveConfirm" title="Duyệt sự kiện" centered>
+      <p class="mb-0">Xác nhận duyệt sự kiện này?</p>
       <template #footer>
         <BButton variant="outline-secondary" @click="showApproveConfirm = false">Hủy</BButton>
         <BButton variant="primary" :disabled="approveMutation.isPending.value" @click="confirmApprove">

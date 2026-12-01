@@ -19,4 +19,3 @@ public class OpenApiServlet extends HttpServlet {
         resp.getWriter().write(json);
     }
 }
-

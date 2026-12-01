@@ -22,6 +22,14 @@ public class VerifyResult {
     @Positive
     Long anchoredAt;
     String explorerUrl;
+    String signature;
+    String signatureAlg;
+    String chain;
+    Integer chainId;
+    String contractAddress;
+    Integer confirmations;
+    Integer requiredConfirmations;
+    Long snapshotId;
     boolean recalled;
     @Positive
     long checkedAt;

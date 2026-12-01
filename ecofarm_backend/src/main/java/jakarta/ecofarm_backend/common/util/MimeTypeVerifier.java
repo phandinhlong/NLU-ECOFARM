@@ -7,22 +7,12 @@ import jakarta.servlet.http.Part;
 import jakarta.ws.rs.core.EntityPart;
 import jakarta.ws.rs.core.MediaType;
 
-/**
- * Utility to verify uploaded files: size, MIME type whitelist, and magic bytes.
- */
 public final class MimeTypeVerifier {
 
-    /** Maximum file size: 20 MB. */
     public static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
 
     private MimeTypeVerifier() { }
 
-    /**
-     * Validates upload EntityPart: not null, and MIME type is whitelisted.
-     *
-     * @param file EntityPart from multipart request
-     * @throws InvalidFileException if file is invalid
-     */
     public static void validateFile(EntityPart file) {
         if (file == null) {
             throw new InvalidFileException(ErrorCode.FILE_EMPTY);
@@ -34,12 +24,6 @@ public final class MimeTypeVerifier {
         }
     }
 
-    /**
-     * Validates upload Part: not empty, size <= 20MB, and MIME type is whitelisted.
-     *
-     * @param file Part from multipart request
-     * @throws InvalidFileException if file is invalid
-     */
     public static void validateFile(Part file) {
         if (file == null || file.getSize() == 0) {
             throw new InvalidFileException(ErrorCode.FILE_EMPTY);
@@ -53,14 +37,6 @@ public final class MimeTypeVerifier {
         }
     }
 
-    /**
-     * Verifies that declared MIME type is whitelisted and matches actual magic bytes.
-     * Also validates byte length boundaries.
-     *
-     * @param declaredMime declared MIME type from client
-     * @param data         file bytes in memory
-     * @throws InvalidFileException if MIME is unsupported or magic bytes do not match
-     */
     public static void verify(String declaredMime, byte[] data) {
         if (data == null || data.length == 0) {
             throw new InvalidFileException(ErrorCode.FILE_EMPTY);

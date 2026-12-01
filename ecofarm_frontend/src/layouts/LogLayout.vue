@@ -29,129 +29,124 @@ const detailTarget = computed(() =>
 </script>
 
 <template>
-  <div class="ef-log min-vh-100 bg-body-tertiary d-flex flex-column">
-    <header class="d-lg-none ef-log-header sticky-top bg-body border-bottom px-3 py-2">
-      <div class="d-flex align-items-center gap-2 mx-auto" style="max-width: 640px">
+  <div class="ef-log">
+    <header class="ef-log__top">
+      <div class="ef-log__bar">
         <RouterLink
           :to="detailTarget"
-          class="btn btn-sm btn-outline-secondary"
-          aria-label="Quay lại"
+          class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
+          aria-label="Quay lại chi tiết lô"
         >
           <FontAwesomeIcon icon="arrow-left" aria-hidden="true" />
+          <!-- Desktop: nói rõ nút dẫn đi đâu, vì thanh nav đáy đã bỏ (nó chỉ lặp lại
+               đúng đường đi này). -->
+          <span class="d-none d-lg-inline">Chi tiết lô</span>
         </RouterLink>
-        <span class="fw-bold small text-truncate">Ghi nhật ký canh tác</span>
-        <span
-          class="ef-avatar ms-auto d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary fw-bold"
-          :title="displayName"
-        >
-          {{ initials }}
-        </span>
-        <BButton
-          size="sm"
-          variant="outline-secondary"
-          :disabled="isLoggingOut"
-          title="Đăng xuất"
-          aria-label="Đăng xuất"
-          @click="logout()"
-        >
-          <FontAwesomeIcon icon="right-from-bracket" aria-hidden="true" />
-        </BButton>
-      </div>
-    </header>
 
-    <header class="d-none d-lg-flex ef-log-topbar sticky-top bg-body border-bottom px-4 py-2 align-items-center gap-3">
-      <RouterLink
-        :to="detailTarget"
-        class="btn btn-sm btn-outline-secondary"
-        aria-label="Quay lại"
-      >
-        <FontAwesomeIcon icon="arrow-left" aria-hidden="true" />
-      </RouterLink>
-      <div class="d-flex align-items-center gap-2">
-        <span class="ef-brand-icon d-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary">
-          <FontAwesomeIcon icon="leaf" aria-hidden="true" />
-        </span>
-        <div class="lh-1">
-          <div class="fw-bold">EcoFarm</div>
-          <div class="small text-body-secondary">Ghi nhật ký canh tác</div>
+        <div class="lh-1 ms-1">
+          <!-- Tiêu đề trang là h1 thật: trước đây là div nên cây tiêu đề bắt đầu từ h2. -->
+          <h1 class="ef-log__title">Ghi nhật ký canh tác</h1>
+          <div class="ef-brand-sub">EcoFarm</div>
+        </div>
+
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <span class="ef-avatar d-none d-sm-inline-flex" :title="displayName" aria-hidden="true">{{ initials }}</span>
+          <span class="ef-user d-none d-md-flex">
+            <span class="ef-user-name">{{ displayName }}</span>
+            <span class="ef-user-role">{{ isFarmer ? 'Công nhân' : 'Kỹ sư' }}</span>
+          </span>
+          <!-- Đăng xuất là việc phụ: để nút trung tính, không tô đỏ tranh chỗ với
+               nút Lưu màu xanh. Trên điện thoại chỉ còn biểu tượng. -->
+          <BButton
+            size="sm"
+            variant="outline-secondary"
+            :disabled="isLoggingOut"
+            aria-label="Đăng xuất"
+            @click="logout()"
+          >
+            <FontAwesomeIcon icon="right-from-bracket" class="d-sm-none" aria-hidden="true" />
+            <span class="d-none d-sm-inline">Đăng xuất</span>
+          </BButton>
         </div>
       </div>
-      <div class="ms-auto d-flex align-items-center gap-2">
-        <span class="small fw-semibold text-truncate">{{ displayName }}</span>
-        <span
-          class="ef-avatar d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary fw-bold"
-          :title="displayName"
-        >
-          {{ initials }}
-        </span>
-        <BButton size="sm" variant="outline-secondary" :disabled="isLoggingOut" @click="logout()">
-          Đăng xuất
-        </BButton>
-      </div>
     </header>
 
-    <main class="flex-grow-1 px-3 py-3 px-lg-4 py-lg-4 mx-auto w-100 ef-log-main">
+    <main class="ef-log__main">
       <RouterView />
     </main>
-
-    <nav class="d-lg-none ef-log-nav bg-body border-top">
-      <div class="d-flex mx-auto" style="max-width: 640px">
-        <RouterLink
-          :to="{ name: 'batch-log', params: { id: route.params.id } }"
-          class="ef-log-nav-item flex-fill text-center text-primary fw-semibold text-decoration-none py-2"
-        >
-          <FontAwesomeIcon icon="clock-rotate-left" aria-hidden="true" />
-          <span class="d-block small">Nhật ký</span>
-        </RouterLink>
-        <RouterLink
-          :to="detailTarget"
-          class="ef-log-nav-item flex-fill text-center text-body-secondary text-decoration-none py-2"
-        >
-          <FontAwesomeIcon icon="list-check" aria-hidden="true" />
-          <span class="d-block small">Chi tiết lô</span>
-        </RouterLink>
-      </div>
-    </nav>
   </div>
 </template>
 
 <style scoped>
-.ef-log-main {
-  max-width: 640px;
+.ef-log {
+  min-height: 100vh;
+  /* Toàn app đặt `html, body { overflow: hidden }` cho app shell, nên layout
+     ghi nhật ký phải tự làm vùng cuộn. Trước đây thiếu chỗ này: nội dung cao
+     1046px trong màn 844px nhưng không cuộn được → các trường cuối bị cắt. */
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
 }
 
-.ef-brand-icon {
-  width: 36px;
-  height: 36px;
+.ef-log__top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
-.ef-avatar {
-  width: 32px;
-  height: 32px;
-  font-size: 0.72rem;
+.ef-log__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 10px 16px;
 }
 
-.ef-log-nav-item {
-  min-height: 48px;
-}
-
-@media (max-width: 991.98px) {
-  .ef-log-main {
-    padding-bottom: 5rem;
+@media (max-width: 575.98px) {
+  .ef-log__bar {
+    padding: 8px 12px;
+    gap: 8px;
   }
+}
 
-  .ef-log-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 1030;
-  }
+.ef-log__title {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* Vùng chạm tối thiểu 44px cho hai nút chỉ có biểu tượng. */
+.ef-log__bar .btn {
+  min-width: 44px;
+}
+
+.ef-log__main {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 16px 28px;
+  /* Cho lưới bên trong cao bằng vùng còn lại: nhờ vậy chân biểu mẫu (nút Lưu)
+     bám đáy khung thay vì lơ lửng giữa trang khi mới chọn bước 1. */
+  display: flex;
+  flex-direction: column;
+}
+
+.ef-log__main > .row {
+  flex: 1 1 auto;
 }
 
 @media (min-width: 992px) {
-  .ef-log-main {
-    max-width: 1200px;
+  .ef-log__main {
+    padding-bottom: 32px;
   }
 }
 </style>

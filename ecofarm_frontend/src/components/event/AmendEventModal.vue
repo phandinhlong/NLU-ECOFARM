@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import { useAmendEventMutation, useEventQuery } from '@/composables/useEventReview'
 import { AMEND_REASON_LABELS, EVENT_FIELDS, type AmendReason } from '@/api/types/event'
 
@@ -12,7 +14,8 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
 
-const toLocalInput = (iso: string | null | undefined) => {
+// occurredAt có thể là epoch ms (number) hoặc chuỗi ISO tuỳ nguồn dữ liệu.
+const toLocalInput = (iso: string | number | null | undefined) => {
   const d = iso ? new Date(iso) : new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -37,6 +40,10 @@ const currentEntries = computed(() =>
 )
 const formData = computed(() => data.value as Record<string, any>)
 const reasonOptions = Object.entries(AMEND_REASON_LABELS) as [AmendReason, string][]
+const reasonOptionItems = reasonOptions.map(([value, label]) => ({ value, label }))
+
+/** Danh sách chuỗi trong EVENT_FIELDS → options của EfSelect. */
+const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
 const noteRequired = computed(() => reasonCode.value === 'OTHER')
 const canSubmit = computed(
   () =>
@@ -96,32 +103,46 @@ const onSubmit = () => {
     :ok-loading="mutation.isPending.value"
     :ok-disabled="!canSubmit"
     @ok.prevent="onSubmit"
+    centered
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3">
-      <div v-if="event" class="border rounded-3 p-2 bg-body-secondary small">
-        <div class="fw-semibold mb-1">Giá trị hiện tại</div>
-        <div v-for="entry in currentEntries" :key="entry.key" class="d-flex gap-2">
-          <span class="text-body-secondary flex-shrink-0" style="min-width: 120px">{{ entry.label }}</span>
-          <span class="text-body">{{ String(entry.value) }}</span>
-        </div>
-        <div class="d-flex gap-2 mt-1">
-          <span class="text-body-secondary flex-shrink-0" style="min-width: 120px">Người ghi</span>
-          <span class="text-body">{{ event.recordedByName ?? '—' }}</span>
-        </div>
+    <div class="ef-stack">
+      <div v-if="event" class="ef-ledger">
+        <div class="ef-ledger__title mb-2">Giá trị hiện tại</div>
+        <dl class="ef-data-list">
+          <div v-for="entry in currentEntries" :key="entry.key" class="ef-data-list__row">
+            <dt>{{ entry.label }}</dt>
+            <dd>{{ String(entry.value) }}</dd>
+          </div>
+          <div class="ef-data-list__row">
+            <dt>Người ghi</dt>
+            <dd>{{ event.recordedByName ?? '—' }}</dd>
+          </div>
+        </dl>
       </div>
 
       <div>
-        <label for="amend-occurred-at" class="form-label small fw-semibold mb-1">Thời điểm</label>
-        <BFormInput id="amend-occurred-at" v-model="occurredAt" type="datetime-local" />
+        <span class="ef-label d-block">Thời điểm</span>
+        <EfDatePicker
+          id="amend-occurred-at"
+          v-model="occurredAt"
+          mode="datetime"
+          label="Thời điểm"
+          placeholder="dd/mm/yyyy hh:mm"
+        />
       </div>
 
       <div v-for="f in fields" :key="f.key">
-        <label :for="`amend-field-${f.key}`" class="form-label small fw-semibold mb-1">{{ f.label }}</label>
-        <BFormSelect v-if="f.type === 'select'" :id="`amend-field-${f.key}`" v-model="formData[f.key]">
-          <option value="">Chọn</option>
-          <option v-for="opt in f.options" :key="opt" :value="opt">{{ opt }}</option>
-        </BFormSelect>
+        <label :for="`amend-field-${f.key}`" class="ef-label">{{ f.label }}</label>
+        <EfSelect
+          v-if="f.type === 'select'"
+          :id="`amend-field-${f.key}`"
+          :model-value="(formData[f.key] ?? null) as string | number | null"
+          :label="f.label"
+          placeholder="Chọn"
+          :options="asOptions(f.options)"
+          @update:model-value="(v) => (formData[f.key] = v)"
+        />
         <BFormInput
           v-else
           :id="`amend-field-${f.key}`"
@@ -132,20 +153,24 @@ const onSubmit = () => {
       </div>
 
       <div>
-        <label for="amend-reason" class="form-label small fw-semibold mb-1">Lý do</label>
-        <BFormSelect id="amend-reason" v-model="reasonCode">
-          <option v-for="[value, label] in reasonOptions" :key="value" :value="value">{{ label }}</option>
-        </BFormSelect>
+        <span class="ef-label d-block">Lý do</span>
+        <EfSelect
+          id="amend-reason"
+          v-model="reasonCode"
+          label="Lý do đính chính"
+          placeholder="Chọn lý do"
+          :options="reasonOptionItems"
+        />
       </div>
 
       <div>
-        <label for="amend-note" class="form-label small fw-semibold mb-1">
+        <label for="amend-note" class="ef-label">
           Ghi chú<span v-if="noteRequired" class="text-danger"> *</span>
         </label>
         <textarea id="amend-note" v-model="note" class="form-control" rows="2" />
       </div>
 
-      <div v-if="mutation.isError.value" class="alert alert-danger p-2 small mb-0">
+      <div v-if="mutation.isError.value" class="alert alert-danger mb-0">
         {{ mutation.error.value?.message }}
       </div>
     </div>

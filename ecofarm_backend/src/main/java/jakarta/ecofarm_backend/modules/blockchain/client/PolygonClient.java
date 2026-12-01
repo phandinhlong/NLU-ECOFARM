@@ -3,22 +3,18 @@ package jakarta.ecofarm_backend.modules.blockchain.client;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-
 import org.web3j.crypto.Credentials;
 import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.TransactionEncoder;
 import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
-import org.web3j.protocol.core.methods.response.EthBlockNumber;
-import org.web3j.protocol.core.methods.response.EthChainId;
-import org.web3j.protocol.core.methods.response.EthGasPrice;
-import org.web3j.protocol.core.methods.response.EthGetTransactionCount;
-import org.web3j.protocol.core.methods.response.EthGetTransactionReceipt;
-import org.web3j.protocol.core.methods.response.EthSendTransaction;
+import org.web3j.protocol.core.methods.response.*;
 import org.web3j.protocol.http.HttpService;
 import org.web3j.utils.Numeric;
 
@@ -67,24 +63,14 @@ public class PolygonClient implements BlockchainClient {
     public String sendTransaction(String data) throws Exception {
         ensureConnected();
         byte[] payload = hexOrUtf8(data);
-        // Lấy nonce tính cả các giao dịch đang PENDING
-        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(
-                credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
         if (nonceResp.hasError()) {
             throw new RuntimeException("Polygon eth_getTransactionCount error: " + nonceResp.getError().getMessage());
         }
         long nonce = nonceResp.getTransactionCount().longValueExact();
-        // Lấy gasPrice thực tế từ mạng Polygon
         BigInteger gasPrice = fetchGasPrice();
         BigInteger gasLimit = BigInteger.valueOf(100_000L);
-        // Self-transfer (value = 0) đính kèm dữ liệu anchor vào trường data
-        RawTransaction raw = RawTransaction.createTransaction(
-                BigInteger.valueOf(nonce),
-                gasPrice,
-                gasLimit,
-                credentials.getAddress(),
-                BigInteger.ZERO,
-                Numeric.toHexString(payload));
+        RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
 
         long chainId = config.getPublicChainId().longValue();
         byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
@@ -113,6 +99,7 @@ public class PolygonClient implements BlockchainClient {
             throw new RuntimeException("Polygon eth_blockNumber I/O failure: " + e.getMessage(), e);
         }
     }
+
     @Override
     public int getConfirmations(String txHash) throws Exception {
         ensureConnected();
@@ -121,7 +108,7 @@ public class PolygonClient implements BlockchainClient {
             throw new RuntimeException("Polygon eth_getTransactionReceipt error: " + receiptResp.getError().getMessage());
         }
         if (receiptResp.getTransactionReceipt().isEmpty()) {
-            return 0; // Giao dịch chưa được mine
+            return 0;
         }
         long minedAt = receiptResp.getTransactionReceipt().get().getBlockNumber().longValueExact();
         long latest = web3j.ethBlockNumber().send().getBlockNumber().longValueExact();
@@ -131,10 +118,7 @@ public class PolygonClient implements BlockchainClient {
     @Override
     public String callContract(String contractAddress, String data) throws Exception {
         ensureConnected();
-        org.web3j.protocol.core.methods.response.EthCall resp = web3j.ethCall(
-                org.web3j.protocol.core.methods.request.Transaction.createEthCallTransaction(
-                        null, contractAddress, data),
-                DefaultBlockParameterName.LATEST).send();
+        org.web3j.protocol.core.methods.response.EthCall resp = web3j.ethCall(org.web3j.protocol.core.methods.request.Transaction.createEthCallTransaction(null, contractAddress, data), DefaultBlockParameterName.LATEST).send();
         if (resp.hasError()) {
             throw new RuntimeException("Polygon eth_call error: " + resp.getError().getMessage());
         }
@@ -143,6 +127,19 @@ public class PolygonClient implements BlockchainClient {
             throw new RuntimeException("Polygon eth_call returned no value");
         }
         return value;
+    }
+
+    @Override
+    public String getTransactionInput(String txHash) throws Exception {
+        ensureConnected();
+        EthTransaction resp = web3j.ethGetTransactionByHash(txHash).send();
+        if (resp.hasError()) {
+            throw new RuntimeException("Polygon eth_getTransactionByHash error: " + resp.getError().getMessage());
+        }
+        if (resp.getTransaction().isEmpty()) {
+            throw new RuntimeException("Polygon transaction not found: " + txHash);
+        }
+        return resp.getTransaction().get().getInput();
     }
 
     private synchronized void ensureConnected() throws IOException {
@@ -170,6 +167,7 @@ public class PolygonClient implements BlockchainClient {
         credentials = Credentials.create(config.getPublicAccountKey());
         web3j = client;
     }
+
     private BigInteger fetchGasPrice() {
         try {
             EthGasPrice gasPriceResp = web3j.ethGasPrice().send();
@@ -180,27 +178,25 @@ public class PolygonClient implements BlockchainClient {
         }
         return BigInteger.valueOf(config.getGasPrice());
     }
+
     private static byte[] hexOrUtf8(String data) {
         if (data != null && data.startsWith("0x") && data.length() % 2 == 0) {
             return Numeric.hexStringToByteArray(data);
         }
         return data == null ? new byte[0] : data.getBytes(StandardCharsets.UTF_8);
     }
-    public java.util.Map<String, Object> getTransactionInfo(String txHash) throws IOException {
-        ensureConnected();
-        java.util.Map<String, Object> result = new java.util.HashMap<>();
-        result.put("txHash", txHash);
-        result.put("explorerUrl", "https://amoy.polygonscan.com/tx/" + txHash);
 
-        // 1. Đọc thông tin Transaction và decode Payload (Input Data)
+    public Map<String, Object> getTransactionInfo(String txHash) throws IOException {
+        ensureConnected();
+        Map<String, Object> result = new HashMap<>();
+        result.put("txHash", txHash);
+        result.put("explorerUrl", config.publicTxUrl(txHash));
         org.web3j.protocol.core.methods.response.EthTransaction txResp = web3j.ethGetTransactionByHash(txHash).send();
         if (txResp.getTransaction().isPresent()) {
             org.web3j.protocol.core.methods.response.Transaction tx = txResp.getTransaction().get();
             result.put("from", tx.getFrom());
             result.put("to", tx.getTo());
             result.put("rawInputHex", tx.getInput());
-
-            // Giải mã chuỗi Hex sang Text UTF-8 gốc ban đầu
             String inputHex = tx.getInput();
             if (inputHex != null && inputHex.startsWith("0x") && inputHex.length() > 2) {
                 try {
@@ -214,10 +210,9 @@ public class PolygonClient implements BlockchainClient {
             }
         }
 
-        // 2. Đọc trạng thái Mined & số Confirmations từ Receipt
-        org.web3j.protocol.core.methods.response.EthGetTransactionReceipt receiptResp = web3j.ethGetTransactionReceipt(txHash).send();
+        EthGetTransactionReceipt receiptResp = web3j.ethGetTransactionReceipt(txHash).send();
         if (receiptResp.getTransactionReceipt().isPresent()) {
-            org.web3j.protocol.core.methods.response.TransactionReceipt receipt = receiptResp.getTransactionReceipt().get();
+            TransactionReceipt receipt = receiptResp.getTransactionReceipt().get();
             result.put("status", "0x1".equals(receipt.getStatus()) ? "SUCCESS" : "FAILED");
             result.put("blockNumber", receipt.getBlockNumber() != null ? receipt.getBlockNumber().longValue() : null);
             result.put("gasUsed", receipt.getGasUsed() != null ? receipt.getGasUsed().longValue() : null);
@@ -228,7 +223,6 @@ public class PolygonClient implements BlockchainClient {
         } else {
             result.put("status", "PENDING_OR_NOT_FOUND");
         }
-
         return result;
     }
 }

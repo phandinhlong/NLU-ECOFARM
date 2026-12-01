@@ -20,7 +20,5 @@ export const authService = {
     axios.post<ApiResponse<void>>(`${API_V1}/auths/forgot-password`, data),
 
   changePassword: (data: ChangePasswordRequest) =>
-    new Promise<ApiResponse<void>>((resolve) =>
-      setTimeout(() => resolve({ isSuccess: true, data: undefined as unknown as void }), 600)
-    ),
+    axios.post<ApiResponse<boolean>>(`${API_V1}/auths/change-password`, data),
 }

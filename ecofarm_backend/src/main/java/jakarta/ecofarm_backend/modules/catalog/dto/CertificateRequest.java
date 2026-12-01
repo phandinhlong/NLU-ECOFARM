@@ -35,6 +35,6 @@ public class CertificateRequest {
     private String fileKey;
 
     private Boolean active;
-    @Positive
+    @PositiveOrZero
     private Long version;
 }

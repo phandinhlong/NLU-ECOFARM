@@ -17,5 +17,7 @@ public class EventPageCriteria {
     private Long batchId;
     private Long lastIndex;
     private EventReviewStatus reviewStatus;
+
+    private Long excludeRecordedById;
     private int limit;
 }

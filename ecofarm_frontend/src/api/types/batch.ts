@@ -7,6 +7,8 @@ import type { ApiResponse } from './common'
 export interface ActivateBatchRequest {
   unitCount: number
   version?: number
+  /** true: neo thêm Polygon public; false/undefined: chỉ neo Besu private. */
+  publishPublic?: boolean
 }
 
 export interface PackageResponse {
@@ -79,21 +81,32 @@ export interface AnchorStatus {
   nextAttemptAt?: number
 }
 
+/**
+ * Hình dạng này khớp đúng DTO backend (`ProofLeaf`, `ProofEvent`).
+ * Trước đây frontend khai báo `leafHash/dataHash/timestamp` và
+ * `actionName/performedBy/timestamp` — những trường backend không hề trả,
+ * nên các cột trong modal Merkle và lịch sử kích hoạt luôn trống.
+ */
 export interface ProofLeaf {
   seq: number
+  eventHash: string
+  leaf: string
+  proof: string[] | null
+}
+
+export interface ProofEventPayload {
+  seq: number
   eventType: string
-  leafHash: string
-  dataHash: string
-  timestamp: number
+  status?: string | null
+  recordedAt?: number
+  eventHash?: string
+  actorRef?: string | null
 }
 
 export interface ProofEvent {
   seq: number
   eventType: string
-  actionName: string
-  performedBy: string
-  timestamp: number
-  metadataJson: string
+  payload?: ProofEventPayload | null
 }
 
 export interface AnchorEntity {
@@ -127,6 +140,55 @@ export interface ExportQrParams {
   batchQrOnly?: boolean
 }
 
+export interface QrLabelPreview {
+  batchId: number
+  batchCode: string
+  packageId: number
+  serial: number
+  code: string
+  traceUrl: string
+  signed: boolean
+  signedAt?: number | null
+}
+
+export interface ExportedBatchParams {
+  batchCode?: string
+  lastIndex?: number
+}
+
+/** Lô đã kích hoạt/xuất tem, kèm tình trạng tem QR và neo blockchain. */
+export interface ExportedBatch {
+  batchId: number
+  batchCode: string
+  status: string
+  greenhouseName: string
+  varietyName: string
+  harvestDate: string | null
+  activatedAt: number | null
+  packageId: number | null
+  packageCode: string | null
+  unitCount: number | null
+  qrTotal: number
+  qrPrinted: number
+  qrGenerated: number
+  reprintTotal: number
+  anchorStatus: string | null
+  privateTxHash: string | null
+  publicTxHash: string | null
+}
+
+/** Một lần sinh/in/in lại tem QR, lấy từ audit log của backend. */
+export interface QrExportHistory {
+  id: number
+  action: string
+  actorId: number | null
+  actorName: string | null
+  packageId: number | null
+  detail: string | null
+  ipAddr: string | null
+  createdAt: number
+}
+
 export interface BatchInfo {
   batchCode?: string
   status?: string
@@ -138,6 +200,7 @@ export interface BatchInfo {
   activatedAt?: number
   active?: boolean
   recalled?: boolean
+  publishPublic?: boolean
 }
 
 export interface VarietyInfo {
@@ -312,6 +375,35 @@ export const STATUS_META: Record<BatchStatus, { label: string; tone: Tone; locke
   ACTIVE: { label: 'Đã kích hoạt', tone: 'success', locked: true },
   SHIPPED: { label: 'Đã xuất kho', tone: 'success', locked: true },
   RECALLED: { label: 'Đã thu hồi', tone: 'danger', locked: true },
+}
+
+/**
+ * Nhãn tiếng Việt cho trạng thái neo chuỗi.
+ *
+ * Backend (`AnchorStatus`, `AnchorStatusEnum`) trả enum tiếng Anh thô —
+ * PENDING / SUBMITTED / CONFIRMED / FAILED — và trước đây các modal hiển thị
+ * nguyên văn chuỗi đó giữa giao diện tiếng Việt. `FINALIZED` không đến từ
+ * backend: nó là nhãn frontend tự đặt cho `privateChain.finalized`.
+ */
+const ANCHOR_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Chờ xác nhận',
+  SUBMITTED: 'Đã gửi giao dịch',
+  CONFIRMED: 'Đã xác nhận',
+  FINALIZED: 'Đã hoàn tất',
+  ANCHORED: 'Đã neo',
+  SUCCESS: 'Thành công',
+  FAILED: 'Neo lỗi',
+  ANCHOR_FAILED: 'Neo lỗi',
+  PENDING_OR_NOT_FOUND: 'Chưa tìm thấy trên chuỗi',
+}
+
+/**
+ * Dịch một trạng thái neo sang tiếng Việt. Giá trị lạ được giữ nguyên thay vì
+ * che đi, để lỗi tích hợp còn nhìn thấy được.
+ */
+export const anchorStatusLabel = (status?: string | null, fallback = 'Chưa neo'): string => {
+  if (!status) return fallback
+  return ANCHOR_STATUS_LABELS[status.trim().toUpperCase()] ?? status
 }
 
 export const ALLOWED_NEXT: Record<BatchStatus, BatchStatus[]> = {

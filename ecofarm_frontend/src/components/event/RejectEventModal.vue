@@ -41,14 +41,15 @@ const onConfirm = () => {
     :ok-loading="mutation.isPending.value"
     :ok-disabled="!canConfirm"
     @ok.prevent="onConfirm"
+    centered
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3">
+    <div class="ef-stack">
       <div>
-        <label for="reject-reason" class="form-label small fw-semibold mb-1">Lý do từ chối</label>
+        <label for="reject-reason" class="ef-label">Lý do từ chối</label>
         <textarea id="reject-reason" v-model="reason" class="form-control" rows="3" />
       </div>
-      <div v-if="mutation.isError.value" class="alert alert-danger p-2 small mb-0">
+      <div v-if="mutation.isError.value" class="alert alert-danger mb-0">
         {{ mutation.error.value?.message }}
       </div>
     </div>

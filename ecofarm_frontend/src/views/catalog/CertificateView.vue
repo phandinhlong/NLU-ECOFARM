@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import EfFilterPanel from '@/components/common/EfFilterPanel.vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import EfFocusStrip from '@/components/common/EfFocusStrip.vue'
+import PagerBar from '@/components/common/PagerBar.vue'
+import SortHeader from '@/components/common/SortHeader.vue'
+import { useSortable } from '@/composables/useSortable'
+import { useTablePage } from '@/composables/useTablePage'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import { catalogService } from '@/api/services/catalog.service'
+import { formatDate } from '@/api/types/batch'
 import { useCertificateList, useSaveCertificateMutation } from '@/composables/useCertificates'
 import {
   CERT_TYPE_LABELS,
@@ -15,9 +24,63 @@ import {
 const params = ref<CertificateQuery>({})
 
 const { items, hasMore, loading, error, load, loadMore } = useCertificateList(params)
+
+const searchText = ref('')
+
+/** Lọc theo số chứng nhận / loại ở client — phải khai báo TRƯỚC useSortable
+ *  vì useSortable gọi getter ngay lập tức (nếu không sẽ lỗi TDZ). */
+const filteredItems = computed(() => {
+  const term = searchText.value.trim().toLowerCase()
+  if (!term) return items.value
+  return items.value.filter((c) => `${c.certNo} ${c.certType}`.toLowerCase().includes(term))
+})
+
+// Sắp xếp 3 trạng thái + phân trang phía client.
+const { sortKey, sortDir, toggle: toggleSort, sorted } = useSortable(() => filteredItems.value)
+const pager = useTablePage(() => sorted.value, { initialSize: 10 })
+const pageRows = pager.rows
 const { save, isSaving, saveError, resetSaveError } = useSaveCertificateMutation()
 
+/**
+ * Xem chứng nhận: mở hồ sơ của một dòng (kể cả tệp đính kèm).
+ * Trước đây ô "Tệp" chỉ in khoá tệp thô, không bấm được nên người dùng không xem
+ * được chứng chỉ đã lưu.
+ */
+const detailRow = ref<Certificate | null>(null)
+const showDetail = ref(false)
+
+const openDetail = (row: Certificate) => {
+  detailRow.value = row
+  showDetail.value = true
+}
+
 const greenhouses = ref<Greenhouse[]>([])
+
+/* Điểm nhắn: chứng nhận sắp hết hạn là việc phải xử lý — hiện lên đầu tiên. */
+const focus = computed(() => {
+  const list = items.value ?? []
+  const within = (lo: number, hi: number) =>
+    list.filter((c) => {
+      const d = daysLeft(c.validTo)
+      return d !== null && d >= lo && d <= hi
+    }).length
+
+  const expiring = within(0, 60)
+  const expired = list.filter((c) => {
+    const d = daysLeft(c.validTo)
+    return d !== null && d < 0
+  }).length
+  return {
+    total: list.length,
+    expiring,
+    soon: within(0, 30),
+    expired,
+    valid: list.filter((c) => {
+      const d = daysLeft(c.validTo)
+      return d === null || d > 30
+    }).length,
+  }
+})
 
 onMounted(async () => {
   load()
@@ -32,6 +95,10 @@ const showModal = ref(false)
 const editing = ref<Certificate | null>(null)
 const greenhouseFilter = ref('')
 const expiringFilter = ref('')
+
+const hasFilters = computed(() =>
+  Boolean(greenhouseFilter.value || expiringFilter.value || searchText.value.trim()),
+)
 const form = reactive({
   greenhouseId: '',
   certType: 'VIETGAP',
@@ -43,9 +110,40 @@ const form = reactive({
 })
 
 const certTypes = Object.entries(CERT_TYPE_LABELS)
+const certTypeItems = certTypes.map(([value, label]) => ({ value, label }))
+
+const greenhouseFilterItems = computed(() => [
+  { value: '', label: 'Tất cả nhà màng' },
+  ...greenhouses.value.map((item) => ({ value: String(item.id), label: item.code, meta: item.name })),
+])
+
+const expiringItems = [
+  { value: '', label: 'Tất cả thời hạn' },
+  { value: '30', label: 'Sắp hết hạn (30 ngày tới)' },
+  { value: '90', label: 'Sắp hết hạn (90 ngày tới)' },
+]
+
 const missingGreenhouseId = computed(() => {
   const id = editing.value?.greenhouseId
   return id != null && !greenhouses.value.some((item) => item.id === id) ? id : null
+})
+
+/** Nhà màng trong form, kèm mục dự phòng khi chứng nhận trỏ tới nhà màng cũ. */
+const certGreenhouseItems = computed(() => {
+  const items = greenhouses.value.map((item) => ({
+    value: String(item.id),
+    label: item.code,
+    meta: item.name,
+  }))
+  const missing = missingGreenhouseId.value
+  if (missing != null && !items.some((item) => item.value === String(missing))) {
+    items.unshift({
+      value: String(missing),
+      label: `#${missing}`,
+      meta: 'Nhà màng hiện tại (không có trong danh sách đang sử dụng)',
+    })
+  }
+  return items
 })
 
 const daysLeft = (validTo: string | null): number | null => {
@@ -60,8 +158,10 @@ const expiryBadge = (validTo: string | null) => {
   const days = daysLeft(validTo)
   if (days == null) return { variant: 'muted' as const, label: '—' }
   if (days < 0) return { variant: 'danger' as const, label: 'Hết hạn' }
+  // Còn nhiều ngày = thông tin trung tính. Chỉ ≤30 ngày mới là "cần chú ý",
+  // nếu tô xanh success thì người đọc hiểu nhầm 33 ngày là "tốt".
   if (days <= 30) return { variant: 'warning' as const, label: `Còn ${days} ngày` }
-  return { variant: 'success' as const, label: `Còn ${days} ngày` }
+  return { variant: 'muted' as const, label: `Còn ${days} ngày` }
 }
 
 const greenhouseLabel = (id: number | null): string => {
@@ -135,6 +235,7 @@ watch(expiringFilter, () => {
 })
 
 const resetFilter = () => {
+  searchText.value = ''
   greenhouseFilter.value = ''
   expiringFilter.value = ''
   params.value = {}
@@ -144,95 +245,134 @@ const resetFilter = () => {
 
 <template>
   <div>
-    <PageHeader title="Quản lý chứng nhận">
+    <PageHeader
+      title="Quản lý chứng nhận"
+      subtitle="VietGAP, GlobalGAP và Organic — theo dõi hiệu lực và cảnh báo gia hạn."
+    >
       <template #actions>
-        <BButton variant="primary" @click="openCreate">+ Thêm chứng nhận</BButton>
+        <BButton variant="primary" aria-label="+ Thêm chứng nhận" @click="openCreate">
+          <FontAwesomeIcon icon="plus" aria-hidden="true" /> Thêm chứng nhận
+        </BButton>
       </template>
     </PageHeader>
 
-    <section class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-      <div class="row g-3 align-items-end">
-        <div class="col-12 col-md-4">
-          <label class="form-label small fw-semibold text-body-secondary mb-1" for="c-greenhouse">
-            Nhà màng
-          </label>
-          <BFormSelect id="c-greenhouse" v-model="greenhouseFilter">
-            <option value="">Tất cả nhà màng</option>
-            <option v-for="item in greenhouses" :key="item.id" :value="String(item.id)">
-              {{ item.code }} — {{ item.name }}
-            </option>
-          </BFormSelect>
+    <EfFocusStrip
+      lead-label="Chứng nhận còn hiệu lực"
+      :lead-value="focus.valid"
+      :lead-hint="focus.expiring > 0 || focus.expired > 0
+        ? `${focus.soon} trong 30 ngày · ${focus.expiring - focus.soon} trong 31–60 ngày · ${focus.expired} đã hết hạn.`
+        : 'Không có chứng nhận nào hết hạn trong 60 ngày tới.'"
+      :tone="focus.expired > 0 ? 'danger' : focus.expiring > 0 ? 'warn' : 'agri'"
+      :items="[
+        { label: 'Hết hạn ≤30 ngày', value: focus.soon, tone: focus.soon > 0 ? 'warn' : 'muted' },
+        { label: '31–60 ngày', value: focus.expiring - focus.soon, tone: 'warn' },
+        { label: 'Đã hết hạn', value: focus.expired, tone: focus.expired > 0 ? 'danger' : 'muted' },
+        { label: 'Tổng đã tải', value: focus.total },
+      ]"
+    />
+
+    <EfFilterPanel :active="hasFilters" @reset="resetFilter">
+      <div class="ef-toolbar">
+        <div class="ef-toolbar__field ef-toolbar__field--grow">
+          <label class="ef-label" for="c-search">Tìm kiếm</label>
+          <BFormInput id="c-search" v-model="searchText" placeholder="Số chứng nhận hoặc loại" />
         </div>
-        <div class="col-12 col-md-3">
-          <label class="form-label small fw-semibold text-body-secondary mb-1" for="c-expiring">
-            Thời hạn
-          </label>
-          <BFormSelect id="c-expiring" v-model="expiringFilter">
-            <option value="">Tất cả thời hạn</option>
-            <option value="30">Sắp hết hạn (30 ngày tới)</option>
-            <option value="90">Sắp hết hạn (90 ngày tới)</option>
-          </BFormSelect>
+        <div class="ef-toolbar__field">
+          <span class="ef-label d-block">Nhà màng</span>
+          <EfSelect
+            id="c-greenhouse"
+            v-model="greenhouseFilter"
+            label="nhà màng"
+            placeholder="Tất cả nhà màng"
+            :options="greenhouseFilterItems"
+          />
         </div>
-        <div class="col-12 col-md-5 d-flex gap-2">
-          <BButton variant="outline-secondary" @click="resetFilter">Đặt lại</BButton>
+        <div class="ef-toolbar__field">
+          <span class="ef-label d-block">Thời hạn</span>
+          <EfSelect
+            id="c-expiring"
+            v-model="expiringFilter"
+            label="thời hạn"
+            placeholder="Tất cả thời hạn"
+            :searchable="false"
+            :options="expiringItems"
+          />
+        </div>
+        <div v-if="hasFilters" class="ef-toolbar__actions">
+          <BButton variant="outline-secondary" @click="resetFilter">
+            <FontAwesomeIcon icon="arrow-rotate-left" aria-hidden="true" /> Đặt lại
+          </BButton>
         </div>
       </div>
-    </section>
+    </EfFilterPanel>
 
-    <section class="border rounded-3 bg-body">
-      <div class="p-3 border-bottom d-flex flex-wrap gap-2 justify-content-between align-items-center">
-        <div>
-          <p class="mb-1 fw-semibold">Danh sách chứng nhận</p>
-          <p class="small text-body-secondary mb-0">
-            Hệ thống cảnh báo khi chứng nhận còn dưới 30 ngày hiệu lực.
-          </p>
-        </div>
-        <SoftBadge variant="info" :label="`${items.length}${hasMore ? '+' : ''} chứng nhận`" />
-      </div>
-
-      <BAlert v-if="error" variant="danger" class="mx-3 mt-3 mb-0">
-        Không tải được danh sách chứng nhận: {{ error }}
+    <section class="ef-panel">
+      <BAlert v-if="error" variant="danger" class="m-4 mb-0">
+        <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
+        <span class="flex-grow-1">Không tải được danh sách chứng nhận: {{ error }}</span>
+        <BButton size="sm" variant="outline-secondary" @click="load()">Thử lại</BButton>
       </BAlert>
 
-      <div v-if="loading && items.length === 0" class="d-flex justify-content-center py-5">
-        <BSpinner />
+      <div v-if="loading && items.length === 0" class="ef-panel__body">
+        <div v-for="n in 4" :key="n" class="ef-skeleton mb-2" style="height: 38px" />
       </div>
 
-      <div v-else class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+      <div v-else-if="!error" class="ef-table-wrap d-none d-xl-block">
+        <table class="table">
           <thead>
             <tr>
-              <th scope="col">Số chứng nhận</th>
-              <th scope="col">Loại</th>
-              <th scope="col">Nhà màng</th>
-              <th scope="col">Hiệu lực</th>
-              <th scope="col">Hết hạn</th>
-              <th scope="col">Trạng thái</th>
-              <th scope="col">Tệp PDF</th>
+              <SortHeader field="certificateNumber" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Số chứng nhận</SortHeader>
+              <SortHeader field="certType" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Loại</SortHeader>
+              <SortHeader field="greenhouseCode" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort" class="d-none d-md-table-cell">Nhà màng</SortHeader>
+              <SortHeader field="validTo" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort" class="d-none d-md-table-cell">Hiệu lực</SortHeader>
+              <th scope="col">Còn lại</th>
+              <th scope="col" class="d-none d-md-table-cell">Tệp</th>
               <th scope="col" class="text-end">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="items.length === 0">
-              <td colspan="8" class="text-center text-body-secondary py-4">
-                Chưa có chứng nhận nào
+              <td colspan="7">
+                <div class="ef-empty">
+                  <span class="ef-empty__icon">
+                    <FontAwesomeIcon icon="shield-halved" aria-hidden="true" />
+                  </span>
+                  <template v-if="greenhouseFilter || expiringFilter">
+                    <p class="ef-empty__title">Không tìm thấy chứng nhận phù hợp</p>
+                    <p class="ef-empty__text">Thử bộ lọc khác hoặc xoá bộ lọc.</p>
+                    <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
+                  </template>
+                  <template v-else>
+                    <p class="ef-empty__title">Chưa có chứng nhận nào</p>
+                    <p class="ef-empty__text">Thêm chứng nhận VietGAP đầu tiên cho nhà màng.</p>
+                  </template>
+                </div>
               </td>
             </tr>
-            <tr v-for="row in items" :key="row.id">
-              <td class="fw-semibold">{{ row.certNo }}</td>
-              <td>
-                <SoftBadge variant="info" :label="CERT_TYPE_LABELS[row.certType] ?? row.certType" />
+            <tr v-for="row in pageRows" :key="row.id">
+              <td class="ef-cell-strong">
+                <button type="button" class="ef-linklike" :title="`Xem chứng nhận ${row.certNo}`" @click="openDetail(row)">
+                  {{ row.certNo }}
+                </button>
               </td>
-              <td>{{ greenhouseLabel(row.greenhouseId) }}</td>
-              <td class="text-nowrap">{{ row.validFrom ?? '—' }}</td>
-              <td class="text-nowrap">{{ row.validTo ?? '—' }}</td>
+              <td>
+                <SoftBadge
+                  variant="brand"
+                  :label="CERT_TYPE_LABELS[row.certType] ?? row.certType"
+                  :dot="false"
+                />
+              </td>
+              <td class="d-none d-md-table-cell">{{ greenhouseLabel(row.greenhouseId) }}</td>
+              <td class="ef-nowrap text-body-secondary d-none d-md-table-cell">
+                {{ formatDate(row.validFrom) }} → {{ formatDate(row.validTo) }}
+              </td>
               <td>
                 <SoftBadge
                   :variant="expiryBadge(row.validTo).variant"
                   :label="expiryBadge(row.validTo).label"
                 />
               </td>
-              <td>
+              <td class="d-none d-md-table-cell">
                 <a
                   v-if="row.downloadUrl"
                   :href="row.downloadUrl"
@@ -242,11 +382,18 @@ const resetFilter = () => {
                 >
                   Tải PDF
                 </a>
-                <span v-else class="small text-body-secondary text-break">
-                  {{ row.fileKey ?? '—' }}
-                </span>
+                <button
+                  v-else-if="row.fileKey"
+                  type="button"
+                  class="ef-linklike ef-linklike--sm text-break"
+                  title="Xem chi tiết chứng nhận và tệp đính kèm"
+                  @click="openDetail(row)"
+                >
+                  {{ row.fileKey }}
+                </button>
+                <span v-else class="small text-body-secondary">—</span>
               </td>
-              <td class="text-end">
+              <td class="ef-cell-actions">
                 <BButton size="sm" variant="outline-primary" @click="openEdit(row)">Sửa</BButton>
               </td>
             </tr>
@@ -254,76 +401,130 @@ const resetFilter = () => {
         </table>
       </div>
 
-      <div v-if="hasMore" class="p-3 border-top text-center">
-        <BButton variant="outline-secondary" :disabled="loading" @click="loadMore">
-          {{ loading ? 'Đang tải...' : 'Tải thêm' }}
-        </BButton>
+      <!-- Điện thoại: bảng 7 cột (413px+) không vừa màn 360px. -->
+      <div v-if="!error && pageRows.length" class="d-xl-none">
+        <article v-for="row in pageRows" :key="`m-${row.id}`" class="ef-mcard">
+          <div class="ef-mcard__head">
+            <div class="ef-mcard__id">
+              <button type="button" class="ef-mcard__code ef-linklike" @click="openDetail(row)">
+                {{ row.certNo }}
+              </button>
+              <span class="ef-mcard__sub">{{ greenhouseLabel(row.greenhouseId) }}</span>
+            </div>
+            <SoftBadge :variant="expiryBadge(row.validTo).variant" :label="expiryBadge(row.validTo).label" />
+          </div>
+
+          <dl class="ef-mcard__meta">
+            <div>
+              <dt>Loại</dt>
+              <dd>{{ CERT_TYPE_LABELS[row.certType] ?? row.certType }}</dd>
+            </div>
+            <div>
+              <dt>Hiệu lực</dt>
+              <dd>{{ formatDate(row.validFrom) }} → {{ formatDate(row.validTo) }}</dd>
+            </div>
+            <div>
+              <dt>Tệp</dt>
+              <dd>
+                <a
+                  v-if="row.downloadUrl"
+                  :href="row.downloadUrl"
+                  target="_blank"
+                  rel="noopener"
+                  class="ef-linklike"
+                >
+                  Tải PDF
+                </a>
+                <button
+                  v-else-if="row.fileKey"
+                  type="button"
+                  class="ef-linklike"
+                  @click="openDetail(row)"
+                >
+                  Xem tệp
+                </button>
+                <span v-else>—</span>
+              </dd>
+            </div>
+          </dl>
+
+          <div class="ef-mcard__actions">
+            <BButton size="sm" variant="outline-primary" @click="openEdit(row)">Sửa</BButton>
+          </div>
+        </article>
       </div>
+
+      <PagerBar
+        :page="pager.page.value"
+        :size="pager.size.value"
+        :total="pager.total.value"
+        :has-more="hasMore"
+        :loading="loading"
+        unit="chứng nhận"
+        @update:page="pager.goTo"
+        @update:size="(value: number) => (pager.size.value = value)"
+        @load-more="loadMore"
+      />
     </section>
 
-    <BModal v-model="showModal" :title="editing ? 'Sửa chứng nhận' : 'Thêm chứng nhận'">
+    <BModal v-model="showModal" :title="editing ? 'Sửa chứng nhận' : 'Thêm chứng nhận'" centered>
       <BAlert v-if="saveError" :model-value="true" variant="danger" dismissible>
         {{ saveError }}
       </BAlert>
       <form class="d-flex flex-column gap-3" novalidate @submit.prevent="submit">
         <div>
-          <label class="form-label small fw-semibold mb-1" for="cert-greenhouse">Nhà màng</label>
-          <BFormSelect id="cert-greenhouse" v-model="form.greenhouseId" required>
-            <option value="" disabled>Chọn nhà màng</option>
-            <option v-if="missingGreenhouseId != null" :value="String(missingGreenhouseId)">
-              #{{ missingGreenhouseId }} — Nhà màng hiện tại (không có trong danh sách đang sử dụng)
-            </option>
-            <option v-for="item in greenhouses" :key="item.id" :value="String(item.id)">
-              {{ item.code }} — {{ item.name }}
-            </option>
-          </BFormSelect>
+          <span class="form-label d-block">Nhà màng</span>
+          <EfSelect
+            id="cert-greenhouse"
+            v-model="form.greenhouseId"
+            label="nhà màng"
+            placeholder="Chọn nhà màng"
+            :options="certGreenhouseItems"
+          />
         </div>
         <div>
-          <label class="form-label small fw-semibold mb-1" for="cert-type">Loại chứng nhận</label>
-          <BFormSelect id="cert-type" v-model="form.certType">
-            <option v-for="[value, label] in certTypes" :key="value" :value="value">
-              {{ label }}
-            </option>
-          </BFormSelect>
+          <span class="form-label d-block">Loại chứng nhận</span>
+          <EfSelect
+            id="cert-type"
+            v-model="form.certType"
+            label="loại chứng nhận"
+            :searchable="false"
+            :options="certTypeItems"
+          />
         </div>
         <div>
-          <label class="form-label small fw-semibold mb-1" for="cert-no">Số chứng nhận</label>
+          <label class="form-label" for="cert-no">Số chứng nhận</label>
           <BFormInput id="cert-no" v-model="form.certNo" required maxlength="64" placeholder="VD: VG-DL-2026-001" />
         </div>
         <div class="row g-3">
           <div class="col-6">
-            <label class="form-label small fw-semibold mb-1" for="cert-from">Ngày hiệu lực</label>
-            <BFormInput id="cert-from" v-model="form.validFrom" type="date" required />
+            <span class="form-label d-block">Ngày hiệu lực</span>
+            <EfDatePicker id="cert-from" v-model="form.validFrom" label="ngày hiệu lực" />
           </div>
           <div class="col-6">
-            <label class="form-label small fw-semibold mb-1" for="cert-to">Ngày hết hạn</label>
-            <BFormInput id="cert-to" v-model="form.validTo" type="date" required />
+            <span class="form-label d-block">Ngày hết hạn</span>
+            <EfDatePicker id="cert-to" v-model="form.validTo" label="ngày hết hạn" :min="form.validFrom ?? ''" />
           </div>
         </div>
         <div>
-          <label class="form-label small fw-semibold mb-1" for="cert-file">Tệp PDF</label>
+          <label class="form-label" for="cert-file">Tệp PDF</label>
           <BFormInput
             id="cert-file"
             v-model="form.fileKey"
             maxlength="255"
             placeholder="Khóa tệp PDF đã tải lên MinIO (nếu có)"
           />
-          <p class="small text-body-secondary mt-2 mb-0">
-            Tải tệp lên MinIO trước, sau đó nhập khóa tệp (fileKey) vào đây.
-          </p>
+          <p class="ef-help">Tải tệp lên MinIO trước, sau đó nhập khoá tệp (fileKey) vào đây.</p>
         </div>
         <div v-if="editing">
-          <label class="form-label small fw-semibold mb-1" for="cert-active">
-            Trạng thái dữ liệu (is_active)
-          </label>
-          <BFormSelect id="cert-active" v-model="form.active" aria-describedby="cert-active-warning">
-            <option :value="true">Đang sử dụng (true)</option>
-            <option :value="false">Xóa mềm (false)</option>
-          </BFormSelect>
-          <p id="cert-active-warning" class="small text-warning mt-2 mb-0" role="note">
-            Cảnh báo: Chọn Xóa mềm (false) sẽ ẩn chứng nhận khỏi danh sách đang sử dụng,
-            nhưng vẫn giữ dữ liệu lịch sử đã liên kết.
-          </p>
+          <span class="form-label d-block">Trạng thái hiển thị</span>
+          <EfSelect
+            id="cert-active"
+            v-model="form.active"
+            label="trạng thái hiển thị"
+            :searchable="false"
+            :options="[{ value: true, label: 'Đang sử dụng' }, { value: false, label: 'Đã xóa' }]"
+          />
         </div>
       </form>
       <template #footer>
@@ -334,6 +535,58 @@ const resetFilter = () => {
           {{ isSaving ? 'Đang lưu...' : 'Lưu' }}
         </BButton>
       </template>
+    </BModal>
+    <BModal v-model="showDetail" title="Chi tiết chứng nhận" centered ok-only ok-title="Đóng">
+      <div v-if="detailRow" class="ef-kv-list mb-0">
+        <div class="ef-kv">
+          <dt>Số chứng nhận</dt>
+          <dd class="ef-mono fw-semibold">{{ detailRow.certNo }}</dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Loại</dt>
+          <dd>{{ CERT_TYPE_LABELS[detailRow.certType] ?? detailRow.certType }}</dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Nhà màng</dt>
+          <dd>{{ greenhouseLabel(detailRow.greenhouseId) }}</dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Hiệu lực</dt>
+          <dd>{{ formatDate(detailRow.validFrom) }} → {{ formatDate(detailRow.validTo) }}</dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Trạng thái</dt>
+          <dd class="d-flex align-items-center gap-2">
+            <SoftBadge
+              :variant="expiryBadge(detailRow.validTo).variant"
+              :label="expiryBadge(detailRow.validTo).label"
+            />
+            <SoftBadge
+              :variant="detailRow.active ? 'success' : 'muted'"
+              :label="detailRow.active ? 'Đang sử dụng' : 'Đã xóa'"
+            />
+          </dd>
+        </div>
+        <div class="ef-kv">
+          <dt>Tệp đính kèm</dt>
+          <dd>
+            <a
+              v-if="detailRow.downloadUrl"
+              :href="detailRow.downloadUrl"
+              target="_blank"
+              rel="noopener"
+              class="fw-semibold"
+            >
+              <FontAwesomeIcon icon="arrow-up-right-from-square" aria-hidden="true" />
+              Mở tệp chứng nhận
+            </a>
+            <span v-else class="text-body-secondary">
+              {{ detailRow.fileKey || '—' }}<br />
+              <span class="small">Tệp chưa có liên kết tải trên máy chủ.</span>
+            </span>
+          </dd>
+        </div>
+      </div>
     </BModal>
   </div>
 </template>

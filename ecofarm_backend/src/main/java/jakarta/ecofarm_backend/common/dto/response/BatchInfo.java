@@ -22,6 +22,7 @@ public class BatchInfo {
     Long activatedAt;
     Boolean active;
     Boolean recalled;
+    Boolean publishPublic;
 
     public BatchInfo(String batchCode, String status, String vName, String gCode, String gName, String sDate) {
         this.batchCode = batchCode;

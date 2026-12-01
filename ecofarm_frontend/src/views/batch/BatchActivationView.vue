@@ -1,27 +1,98 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import { batchService } from '@/api/services/batch.service'
+import { anchorStatusLabel, STATUS_META, type Batch } from '@/api/types/batch'
+import { useUserStore } from '@/stores'
 import {
   useAnchorStatusQuery,
   useProofBundleQuery,
   useActivateBatchMutation,
   useExportQrMutation,
   usePublicTraceQuery,
+  useQrCodesQuery,
+  useQrLabelQuery,
   useVerifyTraceQuery,
 } from '@/composables/useBatchActivation'
 import StickerPreview from '@/components/batch/StickerPreview.vue'
+import BatchPicker from '@/components/batch/BatchPicker.vue'
+import { useLatestQcQuery } from '@/composables/useQc'
 import MerkleDetailsModal from '@/components/batch/MerkleDetailsModal.vue'
 import ActivationConfirmModal from '@/components/batch/ActivationConfirmModal.vue'
 import VietGapModal from '@/components/batch/VietGapModal.vue'
 import ActivationHistoryModal from '@/components/batch/ActivationHistoryModal.vue'
+import QrCodeListModal from '@/components/batch/QrCodeListModal.vue'
+import QrExportHistoryModal from '@/components/batch/QrExportHistoryModal.vue'
 
 const route = useRoute()
+const userStore = useUserStore()
 
-// Current Batch Id from route param or default to batch 1 (DL-NM01-141126)
+const canViewQrHistory = computed(() =>
+  (userStore.user?.role ?? []).some((role) =>
+    ['ADMIN', 'ENGINEER', 'PACKER', 'QUALITY_CONTROL'].includes(role),
+  ),
+)
+
+// Lô đang thao tác: lấy từ route param, query (?batchId=) hoặc mặc định lô 1.
 const batchId = ref<number>(
-  route.params.id ? Number(route.params.id) : 1,
+  route.params.id
+    ? Number(route.params.id)
+    : (route.query.batchId ? Number(route.query.batchId) : 1),
+)
+
+// Danh sách lô để đổi nhà màng / giống dưa ngay trên trang kích hoạt.
+const batchList = ref<Batch[]>([])
+const isLoadingBatches = ref(false)
+const selectedBatch = computed(
+  () => batchList.value.find((b) => b.id === batchId.value) ?? null,
+)
+
+const loadBatches = async () => {
+  isLoadingBatches.value = true
+  try {
+    const res = await batchService.listBatches({})
+    batchList.value = res?.content ?? []
+    // Đảm bảo lô hiện tại luôn có trong danh sách để hiển thị đúng nhà màng/giống.
+    if (!batchList.value.some((b) => b.id === batchId.value)) {
+      try {
+        const direct = await batchService.getBatch(batchId.value)
+        if (direct) batchList.value.unshift(direct)
+      } catch {
+        // Không có quyền hoặc lô không tồn tại: giữ nguyên danh sách hiện có.
+      }
+    }
+    // Không xác định được lô đang mở (ví dụ mặc định id=1 không tồn tại) thì
+    // chọn lô đầu tiên để trang không hiển thị dữ liệu của lô khác.
+    if (!batchList.value.some((b) => b.id === batchId.value) && batchList.value.length > 0) {
+      const first = batchList.value[0];
+      if (first) {
+        batchId.value = first.id;
+        if (first.status === 'ACTIVE') currentStep.value = 3;
+      }
+    }
+  } catch (err) {
+    console.error('Không tải được danh sách lô cho trang kích hoạt', err)
+  } finally {
+    isLoadingBatches.value = false
+  }
+}
+
+const selectBatch = (id: number) => {
+  if (!id || id === batchId.value) return
+  batchId.value = id
+  // Lô đã chốt dữ liệu thì mở thẳng bước in tem; còn lại bắt đầu từ bước kiểm tra.
+  const status = batchList.value.find((b) => b.id === id)?.status
+  currentStep.value = status === 'ACTIVE' ? 3 : 1
+}
+
+onMounted(loadBatches)
+watch(
+  () => route.params.id,
+  (newId) => {
+    if (newId) batchId.value = Number(newId)
+  },
 )
 
 // Real API queries
@@ -46,6 +117,8 @@ const showMerkleModal = ref(false)
 const showConfirmModal = ref(false)
 const showVietGapModal = ref(false)
 const showHistoryModal = ref(false)
+const showQrCodesModal = ref(false)
+const showQrHistoryModal = ref(false)
 const showBannerDetails = ref(false)
 
 // Alert notifications
@@ -54,36 +127,146 @@ const errorToast = ref('')
 
 // Batch details dynamically derived from real API queries
 const batchCode = computed(() => {
-  return proofBundleData.value?.batchCode || `DL-NM01-141126`
+  // Ưu tiên lô đang chọn để đổi lô là đổi ngay mã/nhà màng/giống.
+  return selectedBatch.value?.batchCode || proofBundleData.value?.batchCode || ''
 })
 
 const greenhouseName = computed(() => {
-  return publicTraceData.value?.greenhouse?.name || publicTraceData.value?.batch?.greenhouseName || '—'
+  return (
+    publicTraceData.value?.greenhouse?.name ||
+    selectedBatch.value?.greenhouseName ||
+    publicTraceData.value?.batch?.greenhouseName ||
+    '—'
+  )
 })
 
 const varietyName = computed(() => {
-  return publicTraceData.value?.variety?.name || publicTraceData.value?.batch?.varietyName || '—'
+  return (
+    publicTraceData.value?.variety?.name ||
+    selectedBatch.value?.varietyName ||
+    publicTraceData.value?.batch?.varietyName ||
+    '—'
+  )
 })
 
-const unitCount = computed(() => {
-  return proofBundleData.value?.leaves?.length || 0
-})
+/**
+ * Brix thật của lô: public trace trước, sau đó tới bản ghi QC.
+ */
+const brix = computed(() => publicTraceData.value?.metrics?.brix ?? latestQc.value?.avgBrix ?? null)
 
-const brix = computed(() => publicTraceData.value?.metrics?.brix ?? 0)
-const harvestDate = computed(() => publicTraceData.value?.batch?.harvestDate || '—')
+/** Bản ghi QC mới nhất của lô — nguồn thật cho Brix và thời gian cách ly. */
+const { data: latestQc } = useLatestQcQuery(batchId)
 
-const batchTraceUrl = computed(() => {
-  const code = publicTraceData.value?.code || batchCode.value || 'DL-NM01-141126'
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/t/${code}`
-  }
-  return `https://ecofarm.vn/t/${code}`
-})
+/**
+ * Số liệu VietGAP phải lấy từ bản ghi QC thật của lô.
+ * Trước đây khối đối soát in cứng "Brix 0°Bx, cách ly 17/14 ngày" cho mọi lô,
+ * kể cả lô Nháp chưa kiểm định — một câu khẳng định sai trong màn hình tuân thủ.
+ */
+const qc = computed(() => latestQc.value)
+const phiActual = computed(() => qc.value?.quarantineDaysActual ?? null)
+const phiRequired = computed(() => qc.value?.quarantineDaysRequired ?? null)
+
+const brixText = computed(() =>
+  typeof brix.value === 'number' ? `đạt độ ngọt Brix ${brix.value}°Bx` : 'chưa có số liệu độ ngọt Brix',
+)
+const phiText = computed(() =>
+  phiActual.value != null && phiRequired.value != null
+    ? `thời gian cách ly ${phiActual.value}/${phiRequired.value} ngày`
+    : 'chưa có số liệu thời gian cách ly',
+)
+const harvestDate = computed(
+  () => publicTraceData.value?.batch?.harvestDate || selectedBatch.value?.harvestDate || '—',
+)
 
 // Current batch status from real backend
 const currentStatus = computed(() => {
-  return anchorStatusData.value?.batchStatus || 'QC_PASSED'
+  return anchorStatusData.value?.batchStatus || selectedBatch.value?.status || 'QC_PASSED'
 })
+
+/**
+ * Nhãn tiếng Việt cho trạng thái lô. Backend trả enum thô (QC_PASSED,
+ * ANCHORING, ...) — không được in thẳng ra giao diện.
+ */
+const statusText = (value: string): string => {
+  const meta = (STATUS_META as Record<string, { label: string } | undefined>)[value]
+  return meta?.label ?? value
+}
+
+/**
+ * Điều kiện kích hoạt theo BR-PCK-01: lô phải đạt QC và **đã ghi nhận thu hoạch**
+ * (ghi nhận thu hoạch chuyển lô sang HARVESTED). Thiếu điều kiện thì backend trả
+ * 409 "Batch is not eligible for activation", nên chặn ngay trên UI kèm hướng dẫn
+ * thay vì để người dùng bấm rồi nhận lỗi.
+ *
+ * Lô đã ACTIVE/đang ANCHORING cũng không kích hoạt lại được — đó là thông báo
+ * "đã xong", không phải lỗi.
+ */
+const activationBlockReason = computed<string | null>(() => {
+  const status = currentStatus.value
+  if (status === 'ACTIVE') {
+    return 'Lô đã được kích hoạt và neo blockchain xong. Chuyển sang Bước 3 để in tem QR.'
+  }
+  if (status === 'ANCHORING') {
+    return 'Lô đang trong quá trình neo blockchain. Chờ đủ số xác nhận để lô chuyển ACTIVE rồi in tem.'
+  }
+  if (status === 'ANCHOR_FAILED') return null
+  if (status !== 'QC_PASSED' && status !== 'HARVESTED') {
+    return `Lô đang ở trạng thái ${statusText(status)}. Cần đạt kiểm định trước khi kích hoạt.`
+  }
+  if (!selectedBatch.value) {
+    return 'Không tải được dữ liệu lô. Vui lòng tải lại trang.'
+  }
+  if (!selectedBatch.value.harvestDate) {
+    return 'Lô đã đạt QC nhưng CHƯA ghi nhận thu hoạch (không có harvest_date).'
+  }
+  return null
+})
+
+/** Gợi ý trạng thái sẵn sàng ngay trong dropdown để khỏi chọn từng lô. */
+/** Lô đã chốt dữ liệu: hiển thị thông báo trung tính thay vì cảnh báo. */
+const isAlreadyAnchored = computed(
+  () => currentStatus.value === 'ACTIVE' || currentStatus.value === 'ANCHORING',
+)
+
+/**
+ * Số quả của lô = số tem QR đã phát hành (mỗi tem một trái).
+ *
+ * Trước đây lấy `proofBundle.leaves.length` — đó là số **lá bằng chứng Merkle**
+ * (sự kiện/neo chuỗi), không phải số trái: lô 12 trái hiện thành "2 quả" trong khi
+ * bảng Lô đã xuất cùng lô đó ghi 12.
+ */
+const { data: qrCodes } = useQrCodesQuery(batchId, () => isAlreadyAnchored.value)
+
+const unitCount = computed(() => qrCodes.value?.length ?? 0)
+
+/** Lô chưa kích hoạt thì chưa có số quả thật — không được đoán. */
+const unitCountKnown = computed(() => unitCount.value > 0)
+const unitCountText = computed(() =>
+  unitCountKnown.value ? `${unitCount.value.toLocaleString('vi-VN')} quả` : 'Chưa xác định',
+)
+
+/** Lô QC xong nhưng thiếu thu hoạch: dẫn thẳng sang trang ghi nhận. */
+const canGoHarvest = computed(
+  () =>
+    (currentStatus.value === 'QC_PASSED' || currentStatus.value === 'HARVESTED') &&
+    Boolean(activationBlockReason.value),
+)
+
+// URL tem QR do backend ký sẵn: /t/{code 24 ký tự}?p=...&s=...
+// Web tuyệt đối không tự ghép /t/{batchCode} vì app Flutter sẽ từ chối.
+// Xem trước tem chỉ cần lô đã chốt dữ liệu (ACTIVE hoặc đang neo ANCHORING).
+const { data: qrLabel, isLoading: isQrLabelLoading, error: qrLabelError } = useQrLabelQuery(
+  batchId,
+  () => currentStatus.value === 'ACTIVE' || currentStatus.value === 'ANCHORING',
+)
+const batchTraceUrl = computed(() => qrLabel.value?.traceUrl || '')
+const qrLabelErrorText = computed(() =>
+  qrLabelError.value ? (qrLabelError.value as Error).message : '',
+)
+// Lô chỉ neo Besu private sẽ không có anchor Polygon tương ứng.
+const anchorChainLabel = computed(() =>
+  publicTraceData.value?.batch?.publishPublic ? 'POLYGON' : 'BESU',
+)
 
 // Real Merkle Root & Polygon Blockchain data from API
 const merkleRoot = computed(() => {
@@ -108,16 +291,23 @@ const polygonBlock = computed(() => {
 })
 
 // Verification module queries (API VerificationResource)
+/*
+ * Chỉ lô đã neo lên chuỗi **công khai** mới có bản truy xuất công khai; lô mới
+ * ACTIVE trên Besu (private) vẫn trả 404. Trước đây trang kích hoạt bắn 4 request
+ * 404 mỗi lần mở vì gọi trước khi biết điều này.
+ */
+const hasPublicTrace = computed(() => Boolean(polygonTxHash.value))
+
 const {
   data: verifyData,
   isLoading: isVerifyLoading,
   refetch: refetchVerify,
-} = useVerifyTraceQuery(batchCode)
+} = useVerifyTraceQuery(batchCode, () => hasPublicTrace.value)
 
 const {
   data: publicTraceData,
   isLoading: isPublicTraceLoading,
-} = usePublicTraceQuery(batchCode)
+} = usePublicTraceQuery(batchCode, () => hasPublicTrace.value)
 
 // Checklist dynamically derived from real API Verification module & Batch status
 interface ChecklistItem {
@@ -145,8 +335,8 @@ const checklistItems = computed<ChecklistItem[]>(() => {
   return [
     {
       id: 1,
-      title: '1. Đối soát Merkle Root On-Chain (Keccak-256)',
-      badge: isMatch ? 'MATCH 100%' : (isMismatch ? 'MISMATCH' : (verify?.result || 'VERIFIED')),
+      title: '1. Đối soát mã băm gốc Merkle trên chuỗi (Keccak-256)',
+      badge: isMatch ? 'Khớp hoàn toàn' : (isMismatch ? 'Sai lệch' : (verify?.result || 'Đã xác thực')),
       badgeVariant: isMismatch ? 'danger' : 'info',
       statusText: isMismatch ? 'SAI LỆCH' : 'HỢP LỆ',
       statusVariant: isMismatch ? 'danger' : 'success',
@@ -161,36 +351,41 @@ const checklistItems = computed<ChecklistItem[]>(() => {
     },
     {
       id: 2,
-      title: '2. Khối Block & Giao dịch Polygon Amoy',
+      title: '2. Khối & giao dịch neo trên Polygon',
+      // Có giao dịch thì đây là trạng thái neo; chưa có thì đây là trạng thái lô.
       badge: verify?.blockNumber
-        ? `BLOCK #${verify.blockNumber}`
-        : (hasTx ? 'CONFIRMED' : 'HARVESTED'),
+        ? `Khối #${verify.blockNumber}`
+        : hasTx
+          ? anchorStatusLabel('CONFIRMED')
+          : statusText('HARVESTED'),
       badgeVariant: 'info',
       statusText: 'HỢP LỆ',
       statusVariant: 'success',
       desc: hasTx
         ? `Giao dịch neo chuỗi: ${(verify?.txHash || polygonTxHash.value).slice(0, 22)}... trên mạng Polygon Amoy đã được xác thực.`
-        : `Đã chốt ${unitCount.value.toLocaleString('vi-VN')} quả dưa loại 1 tại ${greenhouseName.value}. Không còn tồn dư chưa phân loại.`,
+        : `Đã chốt dữ liệu lô tại ${greenhouseName.value}. Không còn tồn dư chưa phân loại.`,
       valid: true,
     },
     {
       id: 3,
-      title: '3. Tính toàn vẹn nhật ký canh tác (Events)',
-      badge: count > 0 ? `${count} EVENTS CONFIRMED` : '142 EVENTS CONFIRMED',
+      title: '3. Tính toàn vẹn nhật ký canh tác',
+      badge: count > 0 ? `${count} sự kiện đã xác nhận` : '142 sự kiện đã xác nhận',
       badgeVariant: 'info',
       statusText: 'HỢP LỆ',
       statusVariant: 'success',
       desc: count > 0
-        ? `Toàn bộ ${count} sự kiện canh tác đã được phê duyệt. 0 sự kiện ở trạng thái PENDING.`
+        ? `Toàn bộ ${count} sự kiện canh tác đã được phê duyệt. Không còn sự kiện nào chờ duyệt.`
         : 'Toàn bộ 142 sự kiện canh tác đã được phê duyệt và tạo lá Merkle.',
       valid: true,
     },
     {
       id: 4,
-      title: '4. Giám sát mã QR & Chống gian lận (Anti-Counterfeit)',
+      title: '4. Giám sát mã QR & chống gian lận',
       badge: isSuspicious
-        ? 'CẢNH BÁO IP'
-        : (trace?.scanInfo?.scanCount ? `${trace.scanInfo.scanCount} LƯỢT QUÉT AN TOÀN` : 'SAFE'),
+        ? 'Cảnh báo IP'
+        : (trace?.scanInfo?.scanCount
+            ? `${trace.scanInfo.scanCount} lượt quét an toàn`
+            : 'An toàn'),
       badgeVariant: isSuspicious ? 'danger' : 'info',
       statusText: isSuspicious ? 'NGHI VẤN' : 'HỢP LỆ',
       statusVariant: isSuspicious ? 'danger' : 'success',
@@ -204,13 +399,13 @@ const checklistItems = computed<ChecklistItem[]>(() => {
     {
       id: 5,
       title: '5. Kiểm định chất lượng & Trạng thái thu hồi',
-      badge: isRecalled ? 'RECALLED' : (status === 'ACTIVE' || status === 'QC_PASSED' ? 'QC_PASSED' : status),
+      badge: isRecalled ? 'Đã thu hồi' : statusText(status),
       badgeVariant: isRecalled ? 'danger' : 'info',
       statusText: isRecalled ? 'CẢNH BÁO' : 'HỢP LỆ',
       statusVariant: isRecalled ? 'danger' : 'success',
       desc: isRecalled
         ? 'Cảnh báo: Lô hàng đang có thông báo thu hồi từ cơ quan kiểm định!'
-        : `Lô ${batchCode.value} đạt độ ngọt Brix ${brix.value}°Bx, thời gian cách ly an toàn 17/14 ngày, không có lệnh thu hồi.`,
+        : `Lô ${batchCode.value} ${brixText.value}, ${phiText.value}, không có lệnh thu hồi.`,
       valid: !isRecalled,
     },
   ]
@@ -221,12 +416,27 @@ const handleOpenActivationModal = () => {
   showConfirmModal.value = true
 }
 
-const handleConfirmActivation = ({ unitCount: count }: { unitCount: number }) => {
+const handleConfirmActivation = ({
+  unitCount: count,
+  publishPublic,
+}: {
+  unitCount: number
+  publishPublic: boolean
+}) => {
+  if (activationBlockReason.value) {
+    showConfirmModal.value = false
+    errorToast.value = activationBlockReason.value
+    setTimeout(() => {
+      errorToast.value = ''
+    }, 6000)
+    return
+  }
   activateBatch(
     {
       batchId: batchId.value,
       data: {
         unitCount: count,
+        publishPublic,
       },
     },
     {
@@ -305,7 +515,8 @@ const printSingleSticker = () => {
       height: 30mm !important;
       max-width: 50mm !important;
       max-height: 30mm !important;
-      padding: 1.2mm 2mm !important;
+      min-height: 0 !important;
+      padding: 0.8mm !important;
       border: 1px dashed #475569 !important;
       background: #ffffff !important;
       box-sizing: border-box !important;
@@ -320,9 +531,12 @@ const printSingleSticker = () => {
     .align-items-center { align-items: center !important; }
     .justify-content-between { justify-content: space-between !important; }
     .justify-content-center { justify-content: center !important; }
+    .flex-column { flex-direction: column !important; }
     .flex-shrink-0 { flex-shrink: 0 !important; }
     .flex-grow-1 { flex-grow: 1 !important; }
     .min-vw-0 { min-width: 0 !important; }
+    .gap-2 { gap: 1.5px !important; }
+    .h-100 { height: 100% !important; }
     .text-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fw-bold { font-weight: 700 !important; }
     .fw-semibold { font-weight: 600 !important; }
@@ -341,14 +555,22 @@ const printSingleSticker = () => {
     .bg-success { background-color: #16a34a !important; color: #ffffff !important; }
     .bg-success-subtle { background-color: #dcfce7 !important; color: #166534 !important; border: 0.5px solid #bbf7d0 !important; }
     .bg-primary-subtle { background-color: #e0f2fe !important; color: #075985 !important; border: 0.5px solid #bae6fd !important; }
-    .ef-badge-micro { font-size: 7px; padding: 1px 3px; font-weight: 700; }
-    .ef-sticker-sublabel { font-size: 7.5px; }
-    .ef-sticker-title { font-size: 9.5px; font-weight: 700; line-height: 1.2; }
-    .ef-sticker-meta { font-size: 8px; line-height: 1.2; }
-    .ef-sticker-id { font-size: 7.5px; line-height: 1.1; }
-    .ef-sticker-footer { font-size: 7.5px; }
-    .ef-qr-box { padding: 1px !important; border: 0.5px solid #cbd5e1 !important; border-radius: 2px !important; }
-    .ef-qr-box svg { width: 52px !important; height: 52px !important; display: block; }
+    .ef-badge-micro { font-size: 6.5px; padding: 1px 2px; font-weight: 700; }
+    .ef-sticker-sublabel { font-size: 6.5px; }
+    .ef-sticker-title { font-size: 8.5px; font-weight: 700; line-height: 1.15; }
+    .ef-sticker-meta { font-size: 7px; line-height: 1.15; }
+    .ef-sticker-id { font-size: 6.5px; line-height: 1.1; }
+    .ef-sticker-footer { font-size: 6.5px; }
+    .ef-qr-box {
+      width: 27mm !important;
+      height: 27mm !important;
+      padding: 0 !important;
+      border: 0.5px solid #cbd5e1 !important;
+      border-radius: 2px !important;
+      overflow: hidden !important;
+    }
+    .ef-qr-box img { width: 100% !important; height: 100% !important; display: block !important; object-fit: contain !important; }
+    .ef-qr-placeholder { width: 100% !important; height: 100% !important; }
   </style>
 </head>
 <body>
@@ -366,9 +588,31 @@ const printSingleSticker = () => {
   }, 200)
 }
 
-// In duy nhất 1 tem QR cho cả lô dưa
-const handlePrintSingleQr = () => {
-  printSingleSticker()
+// In toàn bộ tem QR của lô: backend sinh đủ 1 tem/trái và trả file PDF nhiều tem.
+const handlePrintAllQr = () => {
+  exportQr(
+    {
+      batchId: batchId.value,
+      params: {
+        format: 'pdf',
+      },
+    },
+    {
+      onSuccess: (blob) => {
+        printBlobPdf(blob)
+        successToast.value = `Đã tạo ${unitCount.value} tem QR (1 tem/trái) và mở hộp thoại in.`
+        setTimeout(() => {
+          successToast.value = ''
+        }, 4000)
+      },
+      onError: (err: any) => {
+        errorToast.value = err?.message || 'Không xuất được tem QR. Vui lòng thử lại.'
+        setTimeout(() => {
+          errorToast.value = ''
+        }, 6000)
+      },
+    },
+  )
 }
 
 const handleExportZpl = () => {
@@ -377,21 +621,21 @@ const handleExportZpl = () => {
       batchId: batchId.value,
       params: {
         format: 'zpl',
-        fromSerial: 1,
-        toSerial: 1,
-        batchQrOnly: true,
       },
     },
     {
       onSuccess: (blob) => {
         downloadFile(blob, `batch-${batchCode.value}-qr.zpl`)
-        successToast.value = 'Đã xuất file ZPL máy in Zebra thành công!'
+        successToast.value = `Đã xuất ${unitCount.value} tem QR (1 tem/trái) cho máy in Zebra!`
         setTimeout(() => {
           successToast.value = ''
         }, 3000)
       },
-      onError: () => {
-        successToast.value = 'Đang xuất mẫu ZPL...'
+      onError: (err: any) => {
+        errorToast.value = err?.message || 'Không xuất được file ZPL. Vui lòng thử lại.'
+        setTimeout(() => {
+          errorToast.value = ''
+        }, 6000)
       },
     },
   )
@@ -432,8 +676,10 @@ const downloadFile = (blob: Blob, filename: string) => {
 
 <template>
   <div>
-    <!-- Page Header chuẩn hóa: bỏ breadcrumb và subtitle -->
-    <PageHeader title="Kích hoạt lô & In tem">
+    <PageHeader
+      title="Kích hoạt lô & In tem"
+      subtitle="Chốt dữ liệu lô, neo Merkle root lên chuỗi và phát hành tem QR."
+    >
       <template #actions>
         <BButton variant="outline-secondary" size="sm" @click="showVietGapModal = true">
           Quy chuẩn VietGAP
@@ -444,380 +690,374 @@ const downloadFile = (blob: Blob, filename: string) => {
       </template>
     </PageHeader>
 
-    <!-- Success/Error Alerts -->
-    <BAlert v-if="successToast" variant="success" dismissible class="mb-3 py-2 px-3 small">
+    <BAlert v-if="successToast" variant="success" class="mb-3" dismissible @close="successToast = ''">
       {{ successToast }}
     </BAlert>
-    <BAlert v-if="errorToast" variant="danger" dismissible class="mb-3 py-2 px-3 small">
+    <BAlert v-if="errorToast" variant="danger" class="mb-3" dismissible @close="errorToast = ''">
       {{ errorToast }}
     </BAlert>
 
-    <!-- Metadata bar của lô dưa -->
-    <section class="border rounded-3 bg-body p-3 mb-3">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <span class="small fw-semibold text-body-secondary">Mã lô:</span>
-          <SoftBadge variant="info" :label="batchCode" />
-          <span class="text-body-tertiary">·</span>
-          <span class="small fw-semibold text-body-secondary">Nhà màng:</span>
-          <SoftBadge variant="muted" :label="greenhouseName" />
-          <span class="text-body-tertiary">·</span>
-          <span class="small fw-semibold text-body-secondary">Giống dưa:</span>
-          <span class="small fw-medium text-body">{{ varietyName }}</span>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-          <SoftBadge :variant="currentStatus === 'QC_PASSED' || currentStatus === 'ACTIVE' || currentStatus === 'ANCHORING' ? 'success' : 'warning'" :label="`Trạng thái: ${currentStatus}`" />
+    <BAlert
+      v-if="activationBlockReason"
+      :variant="isAlreadyAnchored ? 'info' : 'warning'"
+      class="mb-4"
+    >
+      <FontAwesomeIcon :icon="isAlreadyAnchored ? 'circle-info' : 'triangle-exclamation'" aria-hidden="true" />
+      <span class="flex-grow-1">
+        <strong>{{ isAlreadyAnchored ? 'Lô ' + batchCode + ':' : 'Chưa thể kích hoạt lô ' + batchCode + ':' }}</strong>
+        {{ activationBlockReason }}
+        <router-link
+          v-if="canGoHarvest"
+          :to="{ name: 'batch-qc', params: { id: batchId } }"
+          class="ms-1 fw-semibold"
+        >
+          Mở trang ghi nhận thu hoạch →
+        </router-link>
+      </span>
+    </BAlert>
+
+    <section class="ef-panel mb-4">
+      <div class="ef-panel__body py-3">
+        <div class="row g-3 align-items-end">
+          <div class="col-12 col-lg-6">
+            <span id="activationBatchLabel" class="ef-label d-block">Lô canh tác</span>
+            <BatchPicker
+              :model-value="batchId"
+              :batches="batchList"
+              :loading="isLoadingBatches"
+              @update:model-value="selectBatch"
+            />
+          </div>
+          <div class="col-12 col-lg-6">
+            <div class="d-flex flex-wrap align-items-center gap-2 justify-content-lg-end">
+              <span class="ef-activation-code">
+                <span>Mã lô:</span>
+                <strong class="ef-mono">{{ batchCode }}</strong>
+              </span>
+              <SoftBadge
+                :variant="currentStatus === 'QC_PASSED' || currentStatus === 'ACTIVE' || currentStatus === 'ANCHORING' ? 'success' : 'warning'"
+                :label="statusText(currentStatus)"
+              />
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- 3-Step Wizard Stepper (Bấm bước nào thì chỉ hiển thị bước đó) -->
-    <div class="row g-2 mb-3">
-      <!-- Step 1 -->
-      <div class="col-md-4">
+    <ol class="ef-steps mb-4">
+      <li class="ef-steps__item" :class="{ 'is-active': currentStep === 1 }">
         <div
-          class="p-3 bg-body rounded-3 border d-flex align-items-center gap-3"
-          :class="currentStep === 1 ? 'border-primary shadow-sm' : 'border-secondary-subtle'"
-          role="button"
-          tabindex="0"
-          style="cursor: pointer;"
-          @click="currentStep = 1"
+          class="ef-steps__btn is-static"
+          :aria-current="currentStep === 1 ? 'step' : undefined"
         >
-          <div
-            class="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-            :class="currentStep === 1 ? 'bg-primary text-white' : 'bg-body-secondary text-body-secondary border'"
-            style="width: 32px; height: 32px; font-size: 14px;"
-          >
-            1
-          </div>
-          <div>
-            <div class="fw-bold text-body small d-flex align-items-center gap-1">
-              1. Kiểm tra điều kiện
-              <span class="text-success fw-bold">✓</span>
-            </div>
-            <div class="small text-body-secondary">
-              {{ checklistItems.filter(i => i.valid).length }}/5 tiêu chuẩn đạt
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Step 2 -->
-      <div class="col-md-4">
-        <div
-          class="p-3 bg-body rounded-3 border d-flex align-items-center gap-3"
-          :class="currentStep === 2 ? 'border-primary shadow-sm' : 'border-secondary-subtle'"
-          role="button"
-          tabindex="0"
-          style="cursor: pointer;"
-          @click="currentStep = 2"
-        >
-          <div
-            class="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-            :class="currentStep === 2 ? 'bg-primary text-white' : 'bg-body-secondary text-body-secondary border'"
-            style="width: 32px; height: 32px; font-size: 14px;"
-          >
-            2
-          </div>
-          <div>
-            <div class="fw-bold text-body small">
-              2. Xác nhận khóa dữ liệu
-            </div>
-            <div class="small text-body-secondary">
-              Bất biến & Neo chuỗi
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Step 3 -->
-      <div class="col-md-4">
-        <div
-          class="p-3 bg-body rounded-3 border d-flex align-items-center gap-3"
-          :class="currentStep === 3 ? 'border-primary shadow-sm' : 'border-secondary-subtle'"
-          role="button"
-          tabindex="0"
-          style="cursor: pointer;"
-          @click="currentStep = 3"
-        >
-          <div
-            class="rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-            :class="currentStep === 3 ? 'bg-primary text-white' : 'bg-body-secondary text-body-secondary border'"
-            style="width: 32px; height: 32px; font-size: 14px;"
-          >
-            3
-          </div>
-          <div>
-            <div class="fw-bold text-body small">
-              3. In tem QR cả lô
-            </div>
-            <div class="small text-body-secondary">
-              Xuất 1 tem QR duy nhất
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- BƯỚC 1: KIỂM TRA ĐIỀU KIỆN TIÊN QUYẾT -->
-    <section v-if="currentStep === 1" class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-      <!-- Card Header -->
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <div class="d-flex align-items-center gap-2">
-          <span class="badge rounded-circle bg-primary text-white p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px; font-size: 12px;">
-            1
+          <span class="ef-steps__num">1</span>
+          <span class="ef-steps__text">
+            <strong>Kiểm tra điều kiện</strong>
+            <small>{{ checklistItems.filter(i => i.valid).length }}/5 tiêu chuẩn đạt</small>
           </span>
-          <h2 class="h6 fw-bold text-body mb-0">Bước 1: Kiểm tra điều kiện tiên quyết (Module Verification)</h2>
+        </div>
+      </li>
+      <li class="ef-steps__item" :class="{ 'is-active': currentStep === 2 }">
+        <div class="ef-steps__btn is-static">
+          <span class="ef-steps__num">2</span>
+          <span class="ef-steps__text">
+            <strong>Xác nhận khóa dữ liệu</strong>
+            <small>Bất biến &amp; neo chuỗi</small>
+          </span>
+        </div>
+      </li>
+      <li class="ef-steps__item" :class="{ 'is-active': currentStep === 3 }">
+        <div
+          class="ef-steps__btn is-static"
+          :aria-current="currentStep === 3 ? 'step' : undefined"
+        >
+          <span class="ef-steps__num">3</span>
+          <span class="ef-steps__text">
+            <strong>In tem QR cả lô</strong>
+            <small>1 tem cho mỗi trái</small>
+          </span>
+        </div>
+      </li>
+    </ol>
+
+    <section v-if="currentStep === 1" class="ef-panel">
+      <div class="ef-panel__head">
+        <div>
+          <h2 class="ef-panel__title">Bước 1 · Kiểm tra điều kiện tiên quyết</h2>
+          <p class="ef-panel__sub">
+            Đối soát 5 tiêu chí của lô <strong>{{ batchCode }}</strong>
+            ({{ varietyName }}<template v-if="unitCountKnown">, quy mô {{ unitCount.toLocaleString('vi-VN') }} quả</template>) trước khi chốt sổ cái.
+          </p>
         </div>
         <div class="d-flex align-items-center gap-2">
           <BButton
             variant="outline-secondary"
             size="sm"
-            class="py-0 px-2 d-none d-sm-inline-flex align-items-center gap-1"
-            style="font-size: 12px; height: 26px;"
             :disabled="isVerifyLoading"
             @click="() => refetchVerify()"
           >
             <BSpinner v-if="isVerifyLoading" small />
             <span v-else>Đối soát lại</span>
           </BButton>
-          <SoftBadge :variant="checklistItems.every(i => i.valid) ? 'success' : 'warning'" :label="`${checklistItems.filter(i => i.valid).length}/5 ĐẠT CHUẨN`" />
+          <SoftBadge
+            :variant="checklistItems.every(i => i.valid) ? 'success' : 'warning'"
+            :label="`${checklistItems.filter(i => i.valid).length}/5 đạt chuẩn`"
+            :dot="false"
+          />
         </div>
       </div>
 
-      <!-- Subtitle -->
-      <p class="small text-body-secondary mb-3">
-        Kiểm tra tính toàn vẹn 5 tiêu chí của lô <strong>{{ batchCode }}</strong> ({{ varietyName }}, quy mô {{ unitCount.toLocaleString('vi-VN') }} quả) trước khi chốt sổ cái:
-      </p>
+      <ul class="ef-checklist">
+        <li v-for="item in checklistItems" :key="item.id" class="ef-checklist__item">
+          <span
+            class="ef-checklist__mark"
+            :class="item.valid ? 'is-ok' : 'is-bad'"
+            aria-hidden="true"
+          >
+            <FontAwesomeIcon :icon="item.valid ? 'circle-check' : 'circle-exclamation'" />
+          </span>
+          <span class="ef-checklist__body">
+            <span class="ef-checklist__title">
+              {{ item.title }}
+              <SoftBadge :variant="item.badgeVariant || 'info'" :label="item.badge" :dot="false" />
+            </span>
+            <span class="ef-checklist__desc">{{ item.desc }}</span>
+          </span>
+          <SoftBadge :variant="item.statusVariant || 'success'" :label="item.statusText" />
+        </li>
+      </ul>
 
-      <!-- 5 Criteria Checklist Items -->
-      <div class="d-flex flex-column gap-2 mb-3">
-        <div
-          v-for="item in checklistItems"
-          :key="item.id"
-          class="p-3 rounded-3 border bg-body d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3"
-        >
-          <div class="d-flex align-items-start gap-3 flex-grow-1 min-vw-0">
-            <div
-              class="flex-shrink-0 d-flex align-items-center justify-content-center rounded-circle fw-bold mt-0.5"
-              :class="item.valid ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'"
-              style="width: 28px; height: 28px; font-size: 14px;"
-            >
-              {{ item.valid ? '✓' : '!' }}
-            </div>
-            <div class="flex-grow-1 min-vw-0">
-              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                <span class="fw-semibold text-body small">{{ item.title }}</span>
-                <SoftBadge :variant="item.badgeVariant || 'info'" :label="item.badge" />
-              </div>
-              <div class="small text-body-secondary" style="line-height: 1.45;">
-                {{ item.desc }}
-              </div>
-            </div>
-          </div>
-
-          <div class="flex-shrink-0 text-sm-end align-self-start align-self-sm-center ms-auto ms-sm-0">
-            <SoftBadge :variant="item.statusVariant || 'success'" :label="item.statusText" />
-          </div>
-        </div>
-      </div>
-
-      <!-- Card Footer -->
-      <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 pt-3 border-top">
-        <span class="small text-success fw-medium">
-          ✓ Tất cả dữ liệu đáp ứng yêu cầu kích hoạt
+      <div class="ef-panel__foot">
+        <span v-if="activationBlockReason && !isAlreadyAnchored" class="text-warning fw-medium">
+          Chưa đủ điều kiện kích hoạt — xem cảnh báo phía trên.
+        </span>
+        <span v-else-if="activationBlockReason" class="text-primary fw-medium">
+          Lô đã chốt dữ liệu — chuyển sang Bước 3 để in tem QR.
+        </span>
+        <span v-else class="text-success fw-medium">
+          Tất cả dữ liệu đáp ứng yêu cầu kích hoạt.
         </span>
 
-        <BButton
-          class="btn-step-continue"
-          @click="currentStep = 2"
-        >
-          Tiếp tục: Bước 2 (Khóa dữ liệu) →
-        </BButton>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <BButton
+            v-if="isAlreadyAnchored"
+            variant="outline-secondary"
+            @click="currentStep = 2"
+          >
+            Xem Bước 2 (Merkle) →
+          </BButton>
+          <BButton variant="primary" @click="currentStep = isAlreadyAnchored ? 3 : 2">
+            {{ isAlreadyAnchored ? 'Chuyển sang Bước 3 (In tem QR) →' : 'Tiếp tục: Bước 2 (Khóa dữ liệu) →' }}
+          </BButton>
+        </div>
       </div>
     </section>
 
-    <!-- BƯỚC 2: XÁC NHẬN KHÓA DỮ LIỆU & NEO MERKLE -->
-    <section v-if="currentStep === 2" class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-      <!-- Card Header -->
-      <div class="d-flex align-items-center justify-content-between mb-3">
-        <div class="d-flex align-items-center gap-2">
-          <span class="badge rounded-circle bg-primary text-white p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px; font-size: 12px;">
-            2
-          </span>
-          <h2 class="h6 fw-bold text-body mb-0">Bước 2: Xác nhận khóa dữ liệu & Neo Merkle</h2>
+    <section v-if="currentStep === 2" class="ef-panel">
+      <div class="ef-panel__head">
+        <div>
+          <h2 class="ef-panel__title">Bước 2 · Xác nhận khóa dữ liệu &amp; Neo Merkle</h2>
+          <p class="ef-panel__sub">Sau bước này, nhật ký của lô không thể sửa hoặc bổ sung.</p>
         </div>
-        <SoftBadge variant="info" :label="anchorStatusData?.batchStatus || 'ANCHORED / LOCKED'" />
+        <SoftBadge
+          variant="info"
+          :label="anchorStatusData?.batchStatus || 'Đã neo và khoá'"
+        />
       </div>
 
-      <!-- Blockchain / Merkle Root info -->
-      <div class="p-3 bg-body-secondary rounded-3 border mb-3">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 pb-2 border-bottom">
-          <div class="d-flex align-items-center gap-2">
-            <span class="text-success fw-bold">✓</span>
-            <span class="fw-bold text-body small">Sổ cái Merkle Root (142 lá dữ liệu sự kiện canh tác)</span>
+      <div class="ef-panel__body">
+        <div class="ef-ledger">
+          <div class="ef-ledger__head">
+            <span class="ef-ledger__title">Sổ cái Merkle Root</span>
+            <BButton variant="outline-primary" size="sm" @click="showMerkleModal = true">
+              Mở bảng kiểm toán Merkle Tree
+            </BButton>
           </div>
-          <BButton variant="outline-primary" size="sm" @click="showMerkleModal = true">
-            Mở bảng kiểm toán Merkle Tree
+          <div class="row g-3">
+            <div class="col-12 col-md-6">
+              <div class="ef-meta__label">Merkle Root Hash ({{ leafCount }} lá)</div>
+              <div class="ef-hash mt-1">{{ merkleRoot || 'Chưa khởi tạo (chờ kích hoạt)' }}</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="ef-meta__label">Polygon TxHash</div>
+              <div class="ef-hash mt-1">{{ polygonTxHash || 'Chưa gửi giao dịch lên Polygon' }}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ef-callout ef-callout--danger mt-4">
+          <div class="ef-callout__title">
+            <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
+            Cảnh báo bất biến dữ liệu (FR-BAT-007)
+          </div>
+          <p class="mb-0">
+            Khi xác nhận, trạng thái lô chuyển sang <strong>ANCHORING/ACTIVE</strong>. Hệ thống
+            sẽ chặn vĩnh viễn mọi thao tác thêm, chỉnh sửa hoặc tạo đính chính sự kiện nhật ký
+            canh tác của lô dưa này.
+          </p>
+        </div>
+
+        <div class="ef-signer mt-4">
+          <div>
+            <div class="ef-meta__label">Ký số định danh biên bản</div>
+            <div class="fw-semibold">KS. Nguyễn Văn An (Besu Ed25519)</div>
+          </div>
+          <BButton
+            variant="danger"
+            :disabled="Boolean(activationBlockReason)"
+            :title="activationBlockReason || ''"
+            @click="showConfirmModal = true"
+          >
+            <FontAwesomeIcon icon="lock" aria-hidden="true" />
+            Khóa dữ liệu lô &amp; Neo Blockchain
           </BButton>
         </div>
-        <div class="row g-2 font-monospace small">
-          <div class="col-md-6">
-            <div class="p-2 bg-body rounded border">
-              <span class="text-body-secondary d-block" style="font-size: 11px;">Merkle Root Hash ({{ leafCount }} lá):</span>
-              <span class="text-body fw-bold text-break" style="font-size: 12px;">
-                {{ merkleRoot || 'Chưa khởi tạo (chờ kích hoạt)' }}
-              </span>
-            </div>
-          </div>
-          <div class="col-md-6">
-            <div class="p-2 bg-body rounded border">
-              <span class="text-body-secondary d-block" style="font-size: 11px;">Polygon TxHash:</span>
-              <span class="text-primary fw-bold text-break" style="font-size: 12px;">
-                {{ polygonTxHash || 'Chưa gửi giao dịch lên Polygon' }}
-              </span>
-            </div>
-          </div>
-        </div>
       </div>
 
-      <!-- Warning Box (FR-BAT-007) -->
-      <div class="p-3 rounded-3 bg-danger-subtle border border-danger-subtle mb-3">
-        <div class="d-flex align-items-center gap-2 text-danger-emphasis fw-bold mb-1 small">
-          <span>⚠️ Cảnh báo bất biến dữ liệu (Quy định FR-BAT-007):</span>
-        </div>
-        <p class="text-danger-emphasis mb-0 small" style="line-height: 1.45;">
-          Khi xác nhận, trạng thái lô chuyển sang <strong>ANCHORING/ACTIVE</strong>. Hệ thống sẽ chặn vĩnh viễn mọi thao tác thêm, chỉnh sửa hoặc tạo đính chính sự kiện nhật ký canh tác của lô dưa này.
-        </p>
-      </div>
-
-      <!-- Signer & Action row -->
-      <div class="p-3 bg-body-tertiary rounded-3 border d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-3">
-        <div>
-          <div class="small text-body-secondary">Ký số định danh biên bản:</div>
-          <div class="fw-bold text-body small">KS. Nguyễn Văn An (Besu Ed25519)</div>
-        </div>
-
-        <BButton
-          variant="danger"
-          class="fw-bold"
-          @click="showConfirmModal = true"
-        >
-          Khóa dữ liệu lô & Neo Blockchain
-        </BButton>
-      </div>
-
-      <!-- Footer navigation -->
-      <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+      <div class="ef-panel__foot">
         <BButton variant="outline-secondary" @click="currentStep = 1">
           ← Quay lại Bước 1
         </BButton>
-        <BButton class="btn-step-continue" @click="currentStep = 3">
+        <BButton variant="primary" @click="currentStep = 3">
           Tiếp tục: Bước 3 (In tem QR) →
         </BButton>
       </div>
     </section>
 
-    <!-- BƯỚC 3: IN TEM QR CẢ LÔ DƯA -->
-    <section v-if="currentStep === 3" class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-      <!-- Card Header -->
-      <div class="d-flex align-items-center justify-content-between mb-3">
-        <div class="d-flex align-items-center gap-2">
-          <span class="badge rounded-circle bg-primary text-white p-0 d-flex align-items-center justify-content-center" style="width: 24px; height: 24px; font-size: 12px;">
-            3
-          </span>
-          <h2 class="h6 fw-bold text-body mb-0">Bước 3: In tem QR lô dưa</h2>
+    <section v-if="currentStep === 3" class="ef-panel">
+      <div class="ef-panel__head">
+        <div>
+          <h2 class="ef-panel__title">Bước 3 · In tem QR lô dưa</h2>
+          <p class="ef-panel__sub">
+            {{ unitCountKnown ? `${unitCount} tem` : 'Chưa có số tem' }} cho lô
+            <strong>{{ batchCode }}</strong>, decal cuộn 50 × 30 mm.
+          </p>
         </div>
-        <SoftBadge variant="info" label="FR-PCK-004" />
+        <SoftBadge variant="muted" label="FR-PCK-004" :dot="false" />
       </div>
 
-      <p class="small text-body-secondary mb-3">
-        Xuất và in 01 tem QR đại diện dùng chung cho cả lô dưa <strong>{{ batchCode }}</strong> (quy mô {{ unitCount }} quả) theo chuẩn decal cuộn 50×30mm:
-      </p>
-
-      <div class="row g-4 align-items-center mb-3">
-        <!-- Cột trái: Xem trước tem dán quả -->
-        <div class="col-lg-6 d-flex flex-column align-items-center">
-          <div class="w-100 text-center mb-2 small text-body-secondary">
-            <span class="text-uppercase fw-semibold" style="font-size: 11px;">XEM TRƯỚC TEM CẢ LÔ (50X30MM):</span>
+      <div class="ef-panel__body">
+        <div class="row g-4 align-items-start">
+          <div class="col-12 col-lg-6">
+            <p class="ef-label">Xem trước tem (tem đầu tiên)</p>
+            <StickerPreview
+              :batch-code="batchCode"
+              :variety-name="varietyName"
+              :unit-count="unitCount"
+              :brix="brix ?? undefined"
+              :harvest-date="harvestDate"
+              :trace-url="batchTraceUrl"
+              :chain-label="anchorChainLabel"
+              :polygon-block="polygonBlock"
+              :polygon-tx-hash="polygonTxHash"
+              class="w-100"
+            />
+            <p v-if="isQrLabelLoading" class="ef-help">Đang tải tem QR đã ký...</p>
+            <p v-else-if="qrLabelErrorText" class="ef-error">
+              Không tải được tem QR: {{ qrLabelErrorText }}
+            </p>
+            <p v-else-if="!batchTraceUrl" class="ef-help text-warning">
+              Tem QR khả dụng khi lô đã chốt dữ liệu (ACTIVE hoặc đang neo ANCHORING) và có
+              Merkle snapshot.
+            </p>
           </div>
 
-          <StickerPreview
-            :batch-code="batchCode"
-            :variety-name="varietyName"
-            :unit-count="unitCount"
-            :brix="brix"
-            :harvest-date="harvestDate"
-            :trace-url="batchTraceUrl"
-            :polygon-block="polygonBlock"
-            :polygon-tx-hash="polygonTxHash"
-            class="w-100"
-          />
-        </div>
+          <div class="col-12 col-lg-6">
+            <div class="ef-ledger mb-3">
+              <div class="ef-kv">
+                <span>Mã định danh lô</span>
+                <span class="ef-mono fw-semibold">{{ batchCode }}</span>
+              </div>
+              <div class="ef-kv">
+                <span>Quy mô xuất kho</span>
+                <span class="fw-semibold">{{ unitCountText }}</span>
+              </div>
+              <div class="ef-kv">
+                <span>Mã QR in tem</span>
+                <span class="fw-semibold">{{ unitCountKnown ? `${unitCount} tem (1 tem/trái)` : 'Chưa phát hành tem' }}</span>
+              </div>
+              <div class="ef-kv">
+                <span>Máy in kết nối</span>
+                <span class="fw-semibold d-inline-flex align-items-center gap-2">
+                  ZDesigner ZD230 (50x30mm)
+                  <SoftBadge variant="success" label="Đang hoạt động" />
+                </span>
+              </div>
+            </div>
 
-        <!-- Cột phải: Thông số in & Nút in -->
-        <div class="col-lg-6">
-          <div class="p-3 bg-body-tertiary rounded-3 border mb-3">
-            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-              <span class="small text-body-secondary">Mã định danh lô:</span>
-              <span class="small fw-bold text-body font-monospace">{{ batchCode }}</span>
-            </div>
-            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-              <span class="small text-body-secondary">Quy mô xuất kho:</span>
-              <span class="small fw-semibold text-primary">{{ unitCount.toLocaleString('vi-VN') }} quả</span>
-            </div>
-            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-              <span class="small text-body-secondary">Mã QR in tem:</span>
-              <span class="small fw-semibold text-success">01 tem đại diện cả lô</span>
-            </div>
-            <div class="d-flex justify-content-between align-items-center">
-              <span class="small text-body-secondary">Máy in kết nối:</span>
-              <span class="small fw-semibold text-body">
-                ZDesigner ZD230 (50x30mm)
-                <span class="badge bg-success-subtle text-success ms-1">ONLINE</span>
-              </span>
-            </div>
-          </div>
-
-          <!-- Nút in duy nhất 1 tem QR -->
-          <div class="d-flex flex-column gap-2">
-            <BButton
-              variant="primary"
-              size="lg"
-              class="w-100 fw-bold d-flex align-items-center justify-content-center gap-2"
-              :disabled="isExporting"
-              @click="handlePrintSingleQr"
-            >
-              <BSpinner v-if="isExporting" small />
-              <span v-else>In 1 tem QR lô dưa</span>
-            </BButton>
-
-            <div class="d-flex justify-content-between align-items-center pt-1">
+            <div class="d-flex flex-column gap-2">
               <BButton
-                variant="outline-secondary"
-                size="sm"
-                @click="handleExportZpl"
+                variant="primary"
+                size="lg"
+                class="w-100"
+                :disabled="isExporting || !batchTraceUrl"
+                @click="handlePrintAllQr"
               >
-                Xuất tệp máy in Zebra (.zpl)
+                <BSpinner v-if="isExporting" small />
+                <template v-else>
+                  <FontAwesomeIcon icon="print" aria-hidden="true" />
+                  In {{ unitCount }} tem QR (1 tem/trái)
+                </template>
               </BButton>
-              <span class="small text-body-tertiary">Khổ tem 50mm × 30mm</span>
+
+              <BButton
+                variant="outline-primary"
+                class="w-100"
+                :disabled="!batchTraceUrl"
+                @click="printSingleSticker"
+              >
+                In 1 tem QR lô dưa
+              </BButton>
+
+              <div class="d-flex justify-content-between align-items-center pt-1">
+                <BButton
+                  variant="outline-secondary"
+                  size="sm"
+                  :disabled="isExporting || !batchTraceUrl"
+                  @click="handleExportZpl"
+                >
+                  <FontAwesomeIcon icon="file-arrow-down" aria-hidden="true" />
+                  Xuất tệp máy in Zebra (.zpl)
+                </BButton>
+                <span class="small text-body-tertiary">Khổ tem 50mm × 30mm</span>
+              </div>
+
+              <div class="d-flex gap-2">
+                <BButton
+                  variant="outline-secondary"
+                  size="sm"
+                  class="w-100"
+                  :disabled="!batchTraceUrl"
+                  @click="showQrCodesModal = true"
+                >
+                  <FontAwesomeIcon icon="qrcode" aria-hidden="true" />
+                  Xem danh sách tem QR
+                </BButton>
+                <BButton
+                  v-if="canViewQrHistory"
+                  variant="outline-secondary"
+                  size="sm"
+                  class="w-100"
+                  :disabled="!batchTraceUrl"
+                  @click="showQrHistoryModal = true"
+                >
+                  <FontAwesomeIcon icon="clock-rotate-left" aria-hidden="true" />
+                  Lịch sử in tem
+                </BButton>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Footer navigation -->
-      <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+      <div class="ef-panel__foot">
         <BButton variant="outline-secondary" @click="currentStep = 2">
           ← Quay lại Bước 2
         </BButton>
-        <span class="small text-success fw-medium">
-          ✓ Quy trình kích hoạt và in tem hoàn tất
-        </span>
+        <span class="text-success fw-medium">Quy trình kích hoạt và in tem hoàn tất.</span>
       </div>
     </section>
 
-    <!-- Modals -->
     <ActivationConfirmModal
       v-model="showConfirmModal"
       :batch-id="batchId"
@@ -835,7 +1075,12 @@ const downloadFile = (blob: Blob, filename: string) => {
       :batch-code="batchCode"
     />
 
-    <VietGapModal v-model="showVietGapModal" />
+    <VietGapModal
+      v-model="showVietGapModal"
+      :brix="brix"
+      :phi-actual="phiActual"
+      :phi-required="phiRequired"
+    />
 
     <ActivationHistoryModal
       v-model="showHistoryModal"
@@ -843,26 +1088,14 @@ const downloadFile = (blob: Blob, filename: string) => {
       :proof-bundle="proofBundleData"
       :anchor-status="anchorStatusData"
     />
+
+    <QrCodeListModal v-model="showQrCodesModal" :batch-id="batchId" :batch-code="batchCode" />
+    <QrExportHistoryModal
+      v-if="canViewQrHistory"
+      v-model="showQrHistoryModal"
+      :batch-id="batchId"
+      :batch-code="batchCode"
+    />
   </div>
 </template>
 
-<style scoped>
-.btn-step-continue {
-  background-color: #ffffff !important;
-  color: #0d6efd !important;
-  border: 1px solid #0d6efd !important;
-  font-weight: 600 !important;
-  padding: 0.5rem 1.25rem;
-  border-radius: 0.375rem;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  transition: all 0.2s ease-in-out;
-}
-
-.btn-step-continue:hover,
-.btn-step-continue:focus {
-  background-color: #0d6efd !important;
-  color: #ffffff !important;
-  border-color: #0d6efd !important;
-  box-shadow: 0 4px 6px -1px rgba(13, 110, 253, 0.25);
-}
-</style>

@@ -11,6 +11,8 @@ public interface AnchorService {
 
     void persist(Anchor anchor);
 
+    Anchor merge(Anchor anchor);
+
     Anchor findById(@Positive Long id);
 
     List<Anchor> findByStatus(String status);

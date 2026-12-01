@@ -12,14 +12,19 @@ import type {
   BatchUpdateInput,
   CursorPageResponse,
   ExportQrParams,
+  ExportedBatch,
+  ExportedBatchParams,
   ExtraQrRequest,
   ExtraQrResponse,
   ProofBundle,
   PublicTrace,
+  QrExportHistory,
+  QrLabelPreview,
   VerifyResult,
   WorkerSummary,
 } from '@/api/types/batch'
 import { catalogService } from '@/api/services/catalog.service'
+import type { BatchHistoryEntry, QrCodeListResponse } from '@/api/types/qr'
 
 export const batchService = {
   activateBatch: (batchId: number, data: ActivateBatchRequest) =>
@@ -31,8 +36,42 @@ export const batchService = {
       responseType: 'blob',
     }),
 
+  getQrLabel: (batchId: number, serial = 1) =>
+    axios
+      .get<ApiResponse<QrLabelPreview>>(`${API_V1}/batches/${batchId}/qr/label`, {
+        params: { serial },
+      })
+      .then((r) => r.data.data),
+
   generateExtraQrCodes: (batchId: number, data: ExtraQrRequest) =>
     axios.post<ApiResponse<ExtraQrResponse>>(`${API_V1}/batches/${batchId}/qr/extra`, data),
+
+  listQrLabels: (batchId: number) =>
+    axios
+      .get<ApiResponse<QrLabelPreview[]>>(`${API_V1}/batches/${batchId}/qr/codes`)
+      .then((r) => r.data.data),
+
+  listQrExportHistory: (batchId: number) =>
+    axios
+      .get<ApiResponse<QrExportHistory[]>>(`${API_V1}/batches/${batchId}/qr/export-history`)
+      .then((r) => r.data.data),
+
+  /** Danh sách tem QR đã tạo — có phân trang, KHÔNG tự sinh tem. */
+  listQrCodesPage: (batchId: number, params: { page?: number; size?: number; keyword?: string }) =>
+    axios
+      .get<ApiResponse<QrCodeListResponse>>(`${API_V1}/batches/${batchId}/qr/codes/page`, { params })
+      .then((r) => r.data.data),
+
+  /** Lịch sử thao tác trên lô (audit log): ai làm gì, khi nào. */
+  listBatchHistory: (batchId: number) =>
+    axios
+      .get<ApiResponse<BatchHistoryEntry[]>>(`${API_V1}/batches/${batchId}/history`)
+      .then((r) => r.data.data),
+
+  listExportedBatches: (params: ExportedBatchParams) =>
+    axios
+      .get<ApiResponse<CursorPageResponse<ExportedBatch>>>(`${API_V1}/batches/exported`, { params })
+      .then((r) => r.data.data),
 
   getAnchorStatus: (batchId: number) =>
     axios.get<AnchorStatus>(`${API_V1}/block-chain/batches/${batchId}/anchor-status`),
@@ -49,6 +88,12 @@ export const batchService = {
   listBatches: (params: BatchListParams) =>
     axios
       .get<ApiResponse<CursorPageResponse<Batch>>>(`${API_V1}/batches`, { params })
+      .then((r) => r.data.data),
+
+  /** Tổng số lô khớp bộ lọc (không phân trang) — cho dải số liệu tổng. */
+  countBatches: (params: BatchListParams = {}) =>
+    axios
+      .get<ApiResponse<number>>(`${API_V1}/batches/statistics`, { params })
       .then((r) => r.data.data),
 
   getBatch: (id: number) =>

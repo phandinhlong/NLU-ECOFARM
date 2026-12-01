@@ -13,7 +13,6 @@ public final class PasswordEncoderUtil {
     private static final int SALT_BYTES = 16;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-
     public static String encode(String rawPassword) {
         byte[] salt = new byte[SALT_BYTES];
         RANDOM.nextBytes(salt);
@@ -21,7 +20,6 @@ public final class PasswordEncoderUtil {
         return Base64.getEncoder().encodeToString(salt)
                 + "$" + Base64.getEncoder().encodeToString(hash);
     }
-
 
     public static boolean matches(String rawPassword, String encodedPassword) {
         if (rawPassword == null || encodedPassword == null) return false;

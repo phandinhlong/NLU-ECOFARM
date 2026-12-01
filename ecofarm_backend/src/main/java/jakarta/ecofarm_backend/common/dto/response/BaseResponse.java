@@ -18,7 +18,6 @@ public class BaseResponse<T> {
     private T data;
     private Boolean isSuccess;
 
-
     public static <T> BaseResponse<T> build(T data, boolean isSuccess) {
         return (BaseResponse<T>) BaseResponse.builder().isSuccess(isSuccess).data(data).build();
     }

@@ -69,6 +69,21 @@ public class User extends BaseEntity {
         super.isActive = true;
     }
 
+    public void changeActive(boolean active) {
+        super.isActive = active;
+    }
+
+    public void rename(String fullName) {
+        this.fullName = fullName;
+    }
+
+    public void replaceRoles(List<Role> newRoles) {
+        this.roles.clear();
+        if (newRoles != null) {
+            this.roles.addAll(newRoles);
+        }
+    }
+
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
     }

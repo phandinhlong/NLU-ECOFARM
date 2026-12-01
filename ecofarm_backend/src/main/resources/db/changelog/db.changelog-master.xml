@@ -4,20 +4,8 @@
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
-
-    <include file="db/changes/000-sync-legacy-columns.sql"/>
-    <changeSet id="001-init-schema" author="ecofarm">
-        <validCheckSum>ANY</validCheckSum>
-        <sqlFile path="db/init.sql" relativeToChangelogFile="false"/>
-    </changeSet>
-    <include file="db/changes/000-hello-liquibase.sql"/>
-    <include file="db/changes/002-seed-test-roles.sql"/>
-    <include file="db/changes/003-catalog-greenhouses.sql"/>
-    <include file="db/changes/004-catalog-varieties.sql"/>
-    <include file="db/changes/005-catalog-certificates.sql"/>
-    <include file="/db/changes/003-packaging-schema.sql"/>
-    <include file="db/changes/006-event-log-schema.sql"/>
-    <include file="db/changes/007-event-type-rename.sql"/>
-    <include file="db/changes/008-qc-records-schema.sql"/>
+    <include file="/db/changes/000-full-seed-data.sql"/>
+    <include file="/db/changes/009-normalize-event-enums.sql"/>
+    <include file="/db/changes/010-shipments-note.sql"/>
 
 </databaseChangeLog>

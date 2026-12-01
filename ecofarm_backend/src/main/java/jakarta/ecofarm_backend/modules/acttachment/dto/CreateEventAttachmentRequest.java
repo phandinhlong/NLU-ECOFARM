@@ -9,26 +9,21 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.jboss.resteasy.plugins.providers.multipart.InputPart;
 
 import java.math.BigDecimal;
 
-/**
- * Request body (multipart/form-data) to create an EventAttachment.
- * Injected using {@code @BeanParam} with individual {@code @FormParam} annotations.
- */
 @Getter
 @ToString
 @AllArgsConstructor
 @NoArgsConstructor
 public class CreateEventAttachmentRequest {
 
-    /** CultivationEvent ID to which this attachment belongs. */
     @FormParam("eventId")
     @NotNull(message = "eventId is required")
     @Positive(message = "eventId must be positive")
     private Long eventId;
 
-    /** Device capture epoch timestamp in millis (optional). */
     @FormParam("capturedAt")
     private Long capturedAt;
 
@@ -44,4 +39,7 @@ public class CreateEventAttachmentRequest {
 
     @FormParam("gpsAccuracyM")
     private Double gpsAccuracyM;
+
+    @FormParam("file")
+    private InputPart file;
 }

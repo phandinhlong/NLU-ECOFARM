@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import EfBadge from '@/components/common/EfBadge.vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import TaskList from '@/components/batch/TaskList.vue'
 import EventTimeline from '@/components/batch/EventTimeline.vue'
+import QrCodeListModal from '@/components/batch/QrCodeListModal.vue'
 import { useBatchQuery, useDeleteBatchMutation, useUpdateBatchMutation } from '@/composables/useBatches'
+import { useBatchShipmentsQuery } from '@/composables/useShipments'
 import { useAssignedWorkersStore, useUserStore, useWorkerLookupStore } from '@/stores'
 import {
   ALLOWED_NEXT,
@@ -14,6 +19,14 @@ import {
   type Problem,
   type WorkerSummary,
 } from '@/api/types/batch'
+import { describeProblem } from '@/api/problem'
+import { useQuery } from '@tanstack/vue-query'
+import { qcService } from '@/api/services/qc.service'
+import { batchService } from '@/api/services/batch.service'
+import { batchActionLabel, type BatchHistoryEntry } from '@/api/types/qr'
+import { formatShipmentTime, shipmentStatusMeta } from '@/api/types/shipment'
+import { catalogService } from '@/api/services/catalog.service'
+import { CERT_TYPE_LABELS, type Certificate } from '@/api/types/catalog'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,6 +44,84 @@ const isEngineer = computed(() => roles.value.includes('ENGINEER'))
 const isFarmer = computed(() => roles.value.includes('FARMER'))
 const isAdmin = computed(() => roles.value.includes('ADMIN'))
 const canManage = computed(() => isEngineer.value)
+const canViewShipments = computed(
+  () =>
+    isAdmin.value ||
+    isEngineer.value ||
+    roles.value.includes('PACKER') ||
+    roles.value.includes('QUALITY_CONTROL'),
+)
+const { data: batchShipments } = useBatchShipmentsQuery(id, () => canViewShipments.value)
+
+/*
+ * "Theo dõi dữ liệu của lô" gồm hai phần trước đây phải đi màn hình khác mới thấy:
+ * kết quả kiểm định chất lượng (API đã có) và lịch sử thao tác trên lô (audit log).
+ *
+ * Mỗi khối chỉ gọi API khi vai trò hiện tại thực sự có quyền đọc — trước đây gọi
+ * tràn cho mọi vai trò nên PACKER nhận 403 ngay khi mở lô.
+ */
+const canViewQc = computed(
+  () =>
+    isAdmin.value ||
+    isEngineer.value ||
+    roles.value.includes('QUALITY_CONTROL') ||
+    roles.value.includes('USER'),
+)
+const canViewHistory = computed(
+  () =>
+    isAdmin.value ||
+    isEngineer.value ||
+    roles.value.includes('PACKER') ||
+    roles.value.includes('QUALITY_CONTROL'),
+)
+
+const { data: latestQc, isLoading: qcLoading } = useQuery({
+  queryKey: ['batch-latest-qc', id],
+  queryFn: () => qcService.getLatestQc(id.value),
+  enabled: computed(() => id.value > 0 && canViewQc.value),
+  retry: false,
+})
+
+const { data: history, isLoading: historyLoading } = useQuery({
+  queryKey: ['batch-history', id],
+  queryFn: () => batchService.listBatchHistory(id.value),
+  enabled: computed(() => id.value > 0 && canViewHistory.value),
+  retry: false,
+})
+
+const formatHistoryMoment = (ms: number | null): string => {
+  if (!ms) return '—'
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const certificates = ref<Certificate[]>([])
+const certificatesLoading = ref(false)
+const certificatesError = ref('')
+const showQrCodes = ref(false)
+
+const loadCertificates = async () => {
+  if (!data.value) return
+  certificatesLoading.value = true
+  certificatesError.value = ''
+  try {
+    const response = await catalogService.listCertificates({ greenhouseId: data.value.greenhouseId })
+    certificates.value = response.content
+  } catch (error) {
+    certificatesError.value = (error as Problem)?.message || 'Không tải được chứng nhận.'
+  } finally {
+    certificatesLoading.value = false
+  }
+}
+
+watch(
+  () => data.value?.greenhouseId,
+  (greenhouseId) => {
+    if (greenhouseId) void loadCertificates()
+  },
+  { immediate: true },
+)
 
 const problem = computed(() => error.value as (Error & { status?: number } & Partial<Problem>) | null)
 const errorStatus = computed(() => problem.value?.status ?? 0)
@@ -48,10 +139,23 @@ const addError = ref('')
 const addPending = ref(false)
 const removePending = ref(false)
 const workerOptions = computed(() => workerStore.workers)
+const workerOptionItems = computed(() =>
+  workerOptions.value.map((w) => ({ value: w.id, label: w.fullName })),
+)
 
 onMounted(() => {
   if (id.value) assignedStore.load(id.value)
 })
+
+/* Đến từ nút "Sửa" trên thẻ lô ở điện thoại (`?edit=1`): mở thẳng hộp thoại sửa
+ * khi dữ liệu lô đã tải xong, để bấm "Sửa" là thấy ngay biểu mẫu. */
+watch(
+  () => [route.query.edit, data.value?.id] as const,
+  ([edit, loadedId]) => {
+    if (edit === '1' && loadedId) openEdit()
+  },
+  { immediate: true },
+)
 
 watch(id, (value) => {
   if (value) assignedStore.load(value)
@@ -73,7 +177,7 @@ const saveAdd = async () => {
     showAdd.value = false
     addSelected.value = []
   } catch (err) {
-    addError.value = (err as Problem)?.message || 'Không phân công được. Vui lòng thử lại.'
+    addError.value = describeProblem(err, 'Không phân công được. Vui lòng thử lại.')
   } finally {
     addPending.value = false
   }
@@ -126,248 +230,588 @@ const submitEdit = () => {
     { sowDate: editSowDate.value, version: data.value.version },
     {
       onSuccess: () => (showEdit.value = false),
-      onError: (err) => (editError.value = (err as Problem)?.message || 'Cập nhật thất bại.'),
+      onError: (err) => (editError.value = describeProblem(err, 'Cập nhật lô thất bại.')),
     },
   )
 }
+
+/**
+ * Backend chỉ xoá được lô DRAFT, chưa có nhật ký và chưa phân công công nhân
+ * (`BATCH_LOCKED` 2010 / `CATALOG_DELETE_LOCKED` 1015). Kiểm tra trước ở client
+ * để nút Xoá không dẫn người dùng vào ngõ cụt 409.
+ */
+const canDeleteBatch = computed(() => {
+  if (!data.value) return false
+  return data.value.status === 'DRAFT' && Number(data.value.eventCount ?? 0) === 0 && assigned.value.length === 0
+})
+
+const deleteBlockedReason = computed(() => {
+  if (!data.value) return ''
+  if (Number(data.value.eventCount ?? 0) > 0) return 'Lô đã có nhật ký canh tác nên không xoá được.'
+  if (assigned.value.length > 0) return 'Lô đã phân công công nhân nên không xoá được.'
+  return 'Chỉ xoá được lô ở trạng thái Nháp.'
+})
 
 const confirmDelete = () => {
   if (!data.value) return
   deleteError.value = ''
   deleteMutation.mutate(data.value.id, {
     onSuccess: () => router.push({ name: 'batches' }),
-    onError: (err) => (deleteError.value = (err as Problem)?.message || 'Xóa thất bại.'),
+    onError: (err) => (deleteError.value = describeProblem(err, 'Xóa lô thất bại.')),
   })
 }
+
+const stages: { key: BatchStatus; label: string }[] = [
+  { key: 'DRAFT', label: 'Nháp' },
+  { key: 'GROWING', label: 'Canh tác' },
+  { key: 'HARVESTED', label: 'Thu hoạch' },
+  { key: 'QC_PASSED', label: 'Kiểm định' },
+  { key: 'ANCHORING', label: 'Neo chuỗi' },
+  { key: 'ACTIVE', label: 'Kích hoạt' },
+]
+
+const stageIndex: Record<BatchStatus, number> = {
+  DRAFT: 0,
+  GROWING: 1,
+  HARVESTED: 2,
+  QC_PASSED: 3,
+  REJECTED: 3,
+  ANCHORING: 4,
+  ANCHOR_FAILED: 4,
+  ACTIVE: 5,
+  SHIPPED: 5,
+  RECALLED: 5,
+}
+
+const stageState = (index: number) => {
+  if (!data.value) return 'todo'
+  const current = stageIndex[data.value.status]
+  if (index < current) return 'done'
+  if (index === current) return 'current'
+  return 'todo'
+}
+
+/** Ngày gắn với mốc — chỉ trả về khi có dữ liệu thật, không bịa mốc trống. */
+const stageDate = (key: BatchStatus): string => {
+  if (!data.value) return ''
+  const b = data.value
+  switch (key) {
+    case 'DRAFT':
+      return toIsoDate(b.createdAt) ? fmt(b.createdAt) : ''
+    case 'GROWING':
+      return toIsoDate(b.sowDate) ? fmt(b.sowDate) : ''
+    case 'HARVESTED':
+      return toIsoDate(b.harvestDate) ? fmt(b.harvestDate) : ''
+    case 'ACTIVE':
+      return toIsoDate(b.activatedAt) ? fmt(b.activatedAt) : ''
+    default:
+      return ''
+  }
+}
+
+const DAY_MS = 86_400_000
+
+/** Backend trả LocalDateTime dạng mảng [y, m, d, h, mi, s, ns] (Jackson), không phải
+ *  chuỗi ISO — dùng formatDate trực tiếp sẽ nổ "iso.slice(...).split is not a function". */
+const toIsoDate = (value: unknown): string | null => {
+  if (typeof value === 'string' && value.length >= 10) return value.slice(0, 10)
+  if (Array.isArray(value) && value.length >= 3) {
+    const [y, m, d] = value as number[]
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+  }
+  return null
+}
+
+/** Ngày an toàn cho mọi kiểu dữ liệu thời gian từ API. */
+const fmt = (value: unknown): string => {
+  const iso = toIsoDate(value)
+  return iso ? formatDate(iso) : '—'
+}
+
+const startOfDay = (iso: string) => {
+  const [y = 1970, m = 1, d = 1] = iso.slice(0, 10).split('-').map(Number)
+  return new Date(y, m - 1, d).getTime()
+}
+const daysBetween = (from: string, to: string) =>
+  Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS)
+
+/** Số ngày đã canh tác: từ xuống giống tới thu hoạch thực tế (hoặc hôm nay). */
+const cultivationDays = computed(() => {
+  const b = data.value
+  const sow = toIsoDate(b?.sowDate)
+  if (!sow) return null
+  const endIso = toIsoDate(b?.harvestDate) ?? new Date().toISOString().slice(0, 10)
+  const days = daysBetween(sow, endIso)
+  return days >= 0 ? days : null
+})
+
+/** Còn bao nhiêu ngày tới thu hoạch dự kiến (chỉ khi chưa thu hoạch). */
+const harvestCountdown = computed(() => {
+  const b = data.value
+  const expected = toIsoDate(b?.expectedHarvestDate)
+  if (!expected || b?.harvestDate) return null
+  return daysBetween(new Date().toISOString().slice(0, 10), expected)
+})
+
+/** Trạng thái neo chuỗi — tách khỏi trạng thái canh tác để người dùng thấy ngay. */
+const anchorMeta = computed<{ label: string; variant: 'low' | 'med' | 'high' | 'teal' }>(() => {
+  switch (data.value?.status) {
+    case 'ANCHOR_FAILED':
+      return { label: 'Neo lỗi', variant: 'high' }
+    case 'ANCHORING':
+      return { label: 'Đang neo', variant: 'med' }
+    case 'ACTIVE':
+    case 'SHIPPED':
+    case 'RECALLED':
+      return { label: 'Đã neo chuỗi', variant: 'teal' }
+    default:
+      return { label: 'Chưa neo', variant: 'med' }
+  }
+})
+
+/** Mức khẩn của hạn thu hoạch: quá hạn / sắp tới (≤7 ngày) / còn xa. */
+const harvestUrgency = computed<'over' | 'soon' | 'normal'>(() => {
+  const c = harvestCountdown.value
+  if (c === null) return 'normal'
+  if (c < 0) return 'over'
+  return c <= 7 ? 'soon' : 'normal'
+})
+
+/** Chỉ lô đã kích hoạt mới có trang truy xuất công khai. */
+const traceable = computed(() =>
+  ['ACTIVE', 'SHIPPED', 'RECALLED'].includes(data.value?.status ?? ''),
+)
 </script>
 
 <template>
   <div>
-    <RouterLink :to="{ name: 'batches' }" class="small text-decoration-none d-inline-flex align-items-center gap-1">
-      <FontAwesomeIcon icon="arrow-left" aria-hidden="true" /> Danh sách lô
+    <RouterLink :to="{ name: 'batches' }" class="ef-breadcrumb text-decoration-none">
+      <FontAwesomeIcon icon="arrow-left" aria-hidden="true" />
+      <span>Danh sách lô</span>
     </RouterLink>
 
-    <div v-if="isLoading" class="d-flex flex-column gap-2 py-3">
-      <span class="placeholder placeholder-glow col-8 rounded" style="height: 20px"></span>
-      <span class="placeholder placeholder-glow col-12 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-10 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-6 rounded" style="height: 14px"></span>
+    <div v-if="isLoading" class="ef-stack">
+      <div class="ef-skeleton" style="height: 28px; width: 240px" />
+      <div class="ef-skeleton" style="height: 120px" />
+      <div class="ef-skeleton" style="height: 240px" />
     </div>
 
     <template v-else-if="isError">
-      <div v-if="errorStatus === 403" class="text-center py-5">
-        <p class="fw-semibold mb-3">Bạn không có quyền xem lô này</p>
-        <RouterLink :to="{ name: 'batches' }" class="small d-inline-flex align-items-center gap-1">
-          <FontAwesomeIcon icon="arrow-left" aria-hidden="true" /> Danh sách lô
-        </RouterLink>
+      <div v-if="errorStatus === 403" class="ef-empty">
+        <span class="ef-empty__icon"><FontAwesomeIcon icon="lock" aria-hidden="true" /></span>
+        <p class="ef-empty__title">Bạn không có quyền xem lô này</p>
+        <RouterLink :to="{ name: 'batches' }" class="small">Quay lại danh sách lô</RouterLink>
       </div>
-      <div v-else-if="errorStatus === 404" class="text-center py-5">
-        <p class="fw-semibold mb-3">Không tìm thấy lô</p>
-        <RouterLink :to="{ name: 'batches' }" class="small d-inline-flex align-items-center gap-1">
-          <FontAwesomeIcon icon="arrow-left" aria-hidden="true" /> Danh sách lô
-        </RouterLink>
+      <div v-else-if="errorStatus === 404" class="ef-empty">
+        <span class="ef-empty__icon"><FontAwesomeIcon icon="inbox" aria-hidden="true" /></span>
+        <p class="ef-empty__title">Không tìm thấy lô</p>
+        <RouterLink :to="{ name: 'batches' }" class="small">Quay lại danh sách lô</RouterLink>
       </div>
-      <BAlert v-else variant="danger" class="d-flex gap-2 align-items-center mt-3">
+      <BAlert v-else variant="danger">
         <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
-        <span>Không tải được lô: {{ problem?.message }}</span>
-        <BButton size="sm" variant="outline-danger" @click="refetch()">Thử lại</BButton>
+        <span class="flex-grow-1">Không tải được lô: {{ problem?.message }}</span>
+        <BButton size="sm" variant="outline-secondary" @click="refetch()">Thử lại</BButton>
       </BAlert>
     </template>
 
     <template v-else-if="data">
-      <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
-        <h1 class="h4 fw-bold mb-0">{{ data.batchCode }}</h1>
-        <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
-      </div>
+      <!-- HERO: gộp mã lô + trạng thái + hành động + tiến trình + mốc chính vào MỘT khối.
+           Trước đây là 3 khối rời: page-head, một panel stepper dọc cao 272px chỉ dùng
+           150px bên trái (80% trống), và panel "Thông tin lô" lặp lại giống/nhà màng. -->
+      <section class="bdt-hero" :data-tone="statusMeta?.tone ?? 'muted'">
+        <div class="bdt-hero__top">
+          <div class="bdt-hero__id">
+            <h1 class="bdt-hero__code">{{ data.batchCode }}</h1>
+            <div class="bdt-hero__tags">
+              <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
+              <span class="bdt-chip">
+                <FontAwesomeIcon icon="warehouse" aria-hidden="true" />
+                {{ data.greenhouseCode }} — {{ data.greenhouseName }}
+              </span>
+              <span class="bdt-chip bdt-chip--variety">
+                <FontAwesomeIcon icon="seedling" aria-hidden="true" />
+                {{ data.varietyName }}
+              </span>
+              <span v-if="locked" class="bdt-chip bdt-chip--lock">
+                <FontAwesomeIcon icon="lock" aria-hidden="true" /> Đã khóa
+              </span>
+            </div>
+          </div>
 
-      <BAlert v-if="data.status === 'ANCHOR_FAILED'" variant="danger" class="d-flex gap-2 align-items-center">
-        <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
-        <span class="fw-semibold">Neo blockchain lỗi</span>
-        <BButton v-if="isAdmin" size="sm" variant="outline-danger" disabled>Thử lại</BButton>
-      </BAlert>
-      <BAlert v-else-if="data.status === 'RECALLED'" variant="danger">
-        <FontAwesomeIcon icon="ban" aria-hidden="true" /> Lô đã bị thu hồi
-      </BAlert>
-      <BAlert v-else-if="locked" variant="warning">
-        <FontAwesomeIcon icon="lock" aria-hidden="true" /> Lô đã khóa dữ liệu. Không thể thêm hoặc sửa nhật ký canh tác.
-      </BAlert>
-
-      <section class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <p class="fw-semibold mb-0"><FontAwesomeIcon icon="seedling" aria-hidden="true" /> Thông tin lô</p>
-          <div v-if="isEngineer" class="d-flex gap-1">
-            <BButton v-if="!locked" size="sm" variant="outline-secondary" aria-label="Sửa lô" @click="openEdit">
-              <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" />
-            </BButton>
-            <BButton v-if="data.status === 'DRAFT'" size="sm" variant="outline-danger" aria-label="Xóa lô" @click="showDelete = true">
-              <FontAwesomeIcon icon="trash-can" aria-hidden="true" />
-            </BButton>
-          </div>
-        </div>
-        <div class="row g-3">
-          <div class="col-12 col-md-6">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="warehouse" aria-hidden="true" /> Nhà màng</div>
-            <div class="fw-semibold">{{ data.greenhouseCode }} · {{ data.greenhouseName }}</div>
-          </div>
-          <div class="col-12 col-md-6">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="seedling" aria-hidden="true" /> Giống</div>
-            <div class="fw-semibold">{{ data.varietyName }}</div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="calendar-days" aria-hidden="true" /> Ngày xuống giống</div>
-            <div>{{ formatDate(data.sowDate) }}</div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="calendar-days" aria-hidden="true" /> Ngày thụ phấn</div>
-            <div>{{ formatDate(data.pollinationDate) }}</div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="hourglass-half" aria-hidden="true" /> Thu hoạch dự kiến</div>
-            <div>{{ formatDate(data.expectedHarvestDate) }}</div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="box-open" aria-hidden="true" /> Ngày thu hoạch thực tế</div>
-            <div>{{ formatDate(data.harvestDate) }}</div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="list-check" aria-hidden="true" /> Số sự kiện</div>
-            <div>{{ data.eventCount }}</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
-          <p class="fw-semibold mb-0"><FontAwesomeIcon icon="users" aria-hidden="true" /> Công nhân phụ trách</p>
-          <BButton
-            v-if="canManage && !locked"
-            size="sm"
-            variant="outline-primary"
-            @click="openAdd"
-          >
-            <FontAwesomeIcon icon="plus" aria-hidden="true" /> Thêm công nhân
-          </BButton>
-        </div>
-        <div class="worker-scroll d-flex flex-wrap gap-2">
-          <span v-if="assigned.length === 0" class="small text-body-secondary">
-            <FontAwesomeIcon icon="user-group" aria-hidden="true" /> Chưa phân công công nhân
-          </span>
-          <span
-            v-for="u in assigned"
-            :key="u.id"
-            class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-semibold d-inline-flex align-items-center gap-1"
-          >
-            {{ u.fullName }}
+          <div class="bdt-hero__actions">
             <BButton
-              v-if="canManage && !locked"
+              v-if="(isEngineer || isFarmer) && !locked"
               size="sm"
-              variant="link"
-              class="p-0 text-secondary-emphasis text-decoration-none"
-              :disabled="removePending"
-              :aria-label="`Gỡ ${u.fullName}`"
-              @click="askRemove(u)"
+              variant="primary"
+              @click="router.push({ name: 'batch-log', params: { id } })"
             >
-              &times;
-            </BButton>
-          </span>
-        </div>
-        <BButton
-          v-if="assignedStore.hasMore"
-          size="sm"
-          variant="outline-secondary"
-          class="mt-2"
-          :disabled="assignedStore.loading"
-          @click="assignedStore.loadMore()"
-        >
-          {{ assignedStore.loading ? 'Đang tải...' : 'Tải thêm' }}
-        </BButton>
-      </section>
-
-      <section class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
-          <p class="fw-semibold mb-0">
-            <FontAwesomeIcon icon="clock-rotate-left" aria-hidden="true" /> Nhật ký canh tác
-            <BButton
-              size="sm"
-              variant="link"
-              class="p-0 ms-1 text-body-secondary"
-              :aria-label="logOpen ? 'Thu gọn nhật ký' : 'Mở rộng nhật ký'"
-              @click="logOpen = !logOpen"
-            >
-              <FontAwesomeIcon :icon="logOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
-            </BButton>
-          </p>
-          <BButton
-            v-if="(isEngineer || isFarmer) && !locked"
-            size="sm"
-            variant="outline-primary"
-            @click="router.push({ name: 'batch-log', params: { id } })"
-          >
-            <FontAwesomeIcon icon="plus" aria-hidden="true" /> Ghi nhật ký
-          </BButton>
-          <span v-else-if="locked" :title="'Lô đã khóa'">
-            <BButton size="sm" variant="outline-secondary" disabled>
               <FontAwesomeIcon icon="plus" aria-hidden="true" /> Ghi nhật ký
             </BButton>
-          </span>
-        </div>
-        <div v-show="logOpen" class="log-scroll">
-          <EventTimeline :batch-id="id" />
-        </div>
-      </section>
-
-      <section class="border rounded-3 bg-body p-3 p-lg-4 mb-3">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
-          <p class="fw-semibold mb-0">
-            <FontAwesomeIcon icon="list-check" aria-hidden="true" /> Công việc
+            <BButton v-if="isEngineer && !locked" size="sm" variant="outline-secondary" @click="openEdit">
+              <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Sửa lô
+            </BButton>
             <BButton
+              v-if="isEngineer && data.status === 'DRAFT'"
               size="sm"
-              variant="link"
-              class="p-0 ms-1 text-body-secondary"
-              :aria-label="tasksOpen ? 'Thu gọn công việc' : 'Mở rộng công việc'"
-              @click="tasksOpen = !tasksOpen"
+              variant="outline-danger"
+              :disabled="!canDeleteBatch"
+              :title="canDeleteBatch ? 'Xóa lô nháp này' : deleteBlockedReason"
+              @click="showDelete = true"
             >
-              <FontAwesomeIcon :icon="tasksOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
+              <FontAwesomeIcon icon="trash-can" aria-hidden="true" /> Xóa
             </BButton>
-          </p>
-          <BButton v-if="isEngineer && !locked" size="sm" variant="outline-primary" @click="taskListRef?.openCreate()">
-            <FontAwesomeIcon icon="plus" aria-hidden="true" /> Giao việc
-          </BButton>
+          </div>
         </div>
-        <div v-show="tasksOpen" class="log-scroll">
-          <TaskList
-            ref="taskListRef"
-            :batch-id="id"
-            :is-engineer="isEngineer"
-            :is-farmer="isFarmer"
-            :locked="locked"
-            :workers="assigned"
-          />
-        </div>
+
+        <ol class="bdt-steps" aria-label="Tiến trình lô dưa">
+          <li
+            v-for="(stage, index) in stages"
+            :key="stage.key"
+            class="bdt-steps__step"
+            :data-state="stageState(index)"
+            :aria-current="stageState(index) === 'current' ? 'step' : undefined"
+          >
+            <span class="bdt-steps__dot" aria-hidden="true">
+              <FontAwesomeIcon v-if="stageState(index) === 'done'" icon="check" />
+            </span>
+            <span class="bdt-steps__label">{{ stage.label }}</span>
+            <span class="bdt-steps__date">{{ stageDate(stage.key) }}</span>
+          </li>
+        </ol>
+
+        <dl class="bdt-facts">
+          <div class="bdt-facts__cell">
+            <dt>Xuống giống</dt>
+            <dd>{{ fmt(data.sowDate) }}</dd>
+          </div>
+          <div class="bdt-facts__cell">
+            <dt>Thụ phấn</dt>
+            <dd>{{ fmt(data.pollinationDate) }}</dd>
+          </div>
+          <div class="bdt-facts__cell bdt-facts__cell--metric">
+            <dt>Ngày canh tác</dt>
+            <dd>{{ cultivationDays !== null ? `${cultivationDays} ngày` : '—' }}</dd>
+          </div>
+          <div class="bdt-facts__cell">
+            <dt>Thu hoạch dự kiến</dt>
+            <dd>
+              {{ fmt(data.expectedHarvestDate) }}
+              <span
+                v-if="harvestCountdown !== null"
+                class="bdt-facts__hint"
+                :data-urgency="harvestUrgency"
+              >
+                {{ harvestCountdown >= 0 ? `còn ${harvestCountdown} ngày` : `trễ ${-harvestCountdown} ngày` }}
+              </span>
+            </dd>
+          </div>
+          <div class="bdt-facts__cell bdt-facts__cell--metric">
+            <dt>Nhật ký</dt>
+            <dd>{{ data.eventCount }} sự kiện</dd>
+          </div>
+        </dl>
       </section>
 
-      <section class="border rounded-3 bg-body p-3 p-lg-4">
-        <p class="fw-semibold mb-2"><FontAwesomeIcon icon="shield-halved" aria-hidden="true" /> Hành động</p>
-        <div class="d-flex flex-wrap gap-2">
-          <span v-for="status in nextStatuses" :key="status" :title="'Thuộc module khác'">
-            <BButton size="sm" variant="outline-secondary" disabled>
-              {{ STATUS_META[status].label }}
-            </BButton>
-          </span>
-          <span v-if="nextStatuses.length === 0" class="small text-body-secondary">
-            Không có hành động khả dụng
-          </span>
+      <BAlert v-if="data.status === 'ANCHOR_FAILED'" variant="danger" class="mb-3">
+        <FontAwesomeIcon icon="triangle-exclamation" aria-hidden="true" />
+        <span class="fw-semibold">Neo blockchain lỗi.</span>
+        <span class="flex-grow-1">Dữ liệu lô chưa được ghi nhận trên chuỗi.</span>
+        <BButton v-if="isAdmin" size="sm" variant="outline-secondary" disabled>Thử lại</BButton>
+      </BAlert>
+      <BAlert v-else-if="data.status === 'RECALLED'" variant="danger" class="mb-3">
+        <FontAwesomeIcon icon="ban" aria-hidden="true" />
+        <span class="fw-semibold">Lô đã bị thu hồi.</span>
+      </BAlert>
+      <BAlert v-else-if="locked" variant="warning" class="mb-3">
+        <FontAwesomeIcon icon="lock" aria-hidden="true" />
+        <span class="flex-grow-1">
+          Lô đã khóa dữ liệu. Không thể thêm hoặc sửa nhật ký canh tác.
+        </span>
+      </BAlert>
+
+      <div class="row g-4">
+        <div class="col-12 col-lg-8">
+          <section class="ef-panel mb-4">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Nhật ký canh tác</h2>
+                <p class="ef-panel__sub">Sự kiện đã ghi, kèm trạng thái duyệt và neo chuỗi.</p>
+              </div>
+              <BButton
+                size="sm"
+                variant="outline-secondary"
+                :aria-label="logOpen ? 'Thu gọn nhật ký' : 'Mở rộng nhật ký'"
+                @click="logOpen = !logOpen"
+              >
+                <FontAwesomeIcon :icon="logOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
+              </BButton>
+            </div>
+            <div v-show="logOpen" class="ef-panel__body log-scroll">
+              <EventTimeline :batch-id="id" />
+            </div>
+          </section>
+
+          <section class="ef-panel">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Công việc</h2>
+                <p class="ef-panel__sub">Việc được giao cho công nhân của lô.</p>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <BButton
+                  size="sm"
+                  variant="outline-secondary"
+                  :aria-label="tasksOpen ? 'Thu gọn công việc' : 'Mở rộng công việc'"
+                  @click="tasksOpen = !tasksOpen"
+                >
+                  <FontAwesomeIcon :icon="tasksOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
+                </BButton>
+                <BButton
+                  v-if="isEngineer && !locked"
+                  size="sm"
+                  variant="outline-primary"
+                  @click="taskListRef?.openCreate()"
+                >
+                  <FontAwesomeIcon icon="plus" aria-hidden="true" /> Giao việc
+                </BButton>
+              </div>
+            </div>
+            <div v-show="tasksOpen" class="ef-panel__body">
+              <TaskList
+                ref="taskListRef"
+                :batch-id="id"
+                :is-engineer="isEngineer"
+                :is-farmer="isFarmer"
+                :locked="locked"
+                :workers="assigned"
+              />
+            </div>
+          </section>
         </div>
-      </section>
+
+        <div class="col-12 col-lg-4">
+          <!-- Truy xuất & blockchain: gộp trạng thái neo, thời điểm kích hoạt, tem QR.
+               Panel "Hành động" cũ chỉ chứa nút disabled của module khác → đã bỏ. -->
+          <section class="ef-panel ef-panel--tech mb-4">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Truy xuất &amp; blockchain</h2>
+                <p class="ef-panel__sub">Tem QR in từ dữ liệu đã neo trên chuỗi.</p>
+              </div>
+              <EfBadge :label="anchorMeta.label" :variant="anchorMeta.variant" />
+            </div>
+            <div class="ef-panel__body">
+              <div class="ef-kv-list">
+                <div class="ef-kv">
+                  <dt>Thời điểm kích hoạt</dt>
+                  <dd>{{ fmt(data.activatedAt) }}</dd>
+                </div>
+                <div class="ef-kv">
+                  <dt>Mã lô trên tem</dt>
+                  <dd class="ef-mono">{{ data.batchCode }}</dd>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <BButton size="sm" variant="outline-secondary" @click="showQrCodes = true">
+                  <FontAwesomeIcon icon="qrcode" aria-hidden="true" /> Xem tem QR
+                </BButton>
+                <RouterLink
+                  v-if="traceable"
+                  :to="{ name: 'customer-trace', query: { code: data.batchCode } }"
+                  target="_blank"
+                  class="btn btn-sm btn-outline-secondary"
+                >
+                  <FontAwesomeIcon icon="up-right-from-square" aria-hidden="true" /> Trang công khai
+                </RouterLink>
+              </div>
+            </div>
+          </section>
+
+          <section class="ef-panel mb-4">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Chứng nhận nhà màng</h2>
+                <p class="ef-panel__sub">Chứng nhận đang hiệu lực của nhà màng.</p>
+              </div>
+            </div>
+            <div class="ef-panel__body">
+              <div v-if="certificatesLoading" class="ef-skeleton" style="height: 36px"></div>
+              <BAlert v-else-if="certificatesError" variant="danger" class="mb-0">
+                {{ certificatesError }}
+              </BAlert>
+              <p v-else-if="certificates.length === 0" class="ef-help mb-0">
+                Nhà màng chưa có chứng nhận.
+              </p>
+              <ul v-else class="ef-cert-list">
+                <li v-for="certificate in certificates" :key="certificate.id">
+                  <div>
+                    <EfBadge
+                      :label="CERT_TYPE_LABELS[certificate.certType] ?? certificate.certType"
+                      :variant="certificate.certType === 'ORGANIC_INTERNAL' ? 'teal' : 'info'"
+                    />
+                    <span class="ef-cert-list__number">{{ certificate.certNo }}</span>
+                  </div>
+                  <span class="ef-cert-list__expiry">
+                    Hết hạn {{ formatDate(certificate.validTo) }}
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="ef-panel mb-4">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Công nhân phụ trách</h2>
+                <p class="ef-panel__sub">
+                  {{ assigned.length > 0 ? `${assigned.length} người được phân công` : 'Chưa phân công' }}
+                </p>
+              </div>
+              <BButton v-if="canManage && !locked" size="sm" variant="outline-secondary" @click="openAdd">
+                <FontAwesomeIcon icon="plus" aria-hidden="true" /> Thêm
+              </BButton>
+            </div>
+            <div class="ef-panel__body worker-scroll">
+              <p v-if="assigned.length === 0" class="small text-body-secondary mb-0">
+                Chưa phân công công nhân.
+              </p>
+              <ul v-else class="ef-people">
+                <li v-for="u in assigned" :key="u.id" class="ef-people__item">
+                  <span class="ef-avatar" aria-hidden="true">
+                    {{ u.fullName.slice(0, 2).toUpperCase() }}
+                  </span>
+                  <span class="ef-people__name">{{ u.fullName }}</span>
+                  <BButton
+                    v-if="canManage && !locked"
+                    size="sm"
+                    variant="link"
+                    class="text-body-secondary"
+                    :disabled="removePending"
+                    :aria-label="`Gỡ ${u.fullName}`"
+                    @click="askRemove(u)"
+                  >
+                    <FontAwesomeIcon icon="xmark" aria-hidden="true" />
+                  </BButton>
+                </li>
+              </ul>
+              <BButton
+                v-if="assignedStore.hasMore"
+                size="sm"
+                variant="outline-secondary"
+                class="mt-3"
+                :disabled="assignedStore.loading"
+                @click="assignedStore.loadMore()"
+              >
+                {{ assignedStore.loading ? 'Đang tải...' : 'Tải thêm' }}
+              </BButton>
+            </div>
+          </section>
+
+          <section v-if="canViewShipments" class="ef-panel">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Phiếu xuất kho</h2>
+                <p class="ef-panel__sub">Các phiếu đã lập cho lô này.</p>
+              </div>
+            </div>
+            <div class="ef-panel__body">
+              <p v-if="!batchShipments?.length" class="ef-help mb-0">
+                Chưa có phiếu xuất kho nào cho lô này.
+              </p>
+              <ul v-else class="ef-people">
+                <li v-for="shipment in batchShipments" :key="shipment.id" class="ef-people__item">
+                  <span class="ef-people__name">#{{ shipment.id }} · {{ shipment.destination }}</span>
+                  <SoftBadge
+                    :variant="shipmentStatusMeta(shipment.status).tone"
+                    :label="shipmentStatusMeta(shipment.status).label"
+                  />
+                </li>
+              </ul>
+            </div>
+          </section>
+
+          <!-- Kiểm định chất lượng: trước đây chỉ xem được ở màn hình QC riêng. -->
+          <section v-if="canViewQc" class="ef-panel">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Kiểm định chất lượng</h2>
+                <p class="ef-panel__sub">Kết quả đo mẫu gần nhất của lô.</p>
+              </div>
+              <SoftBadge
+                v-if="latestQc"
+                :variant="latestQc.passed ? 'success' : 'danger'"
+                :label="latestQc.passed ? 'Đạt' : 'Không đạt'"
+              />
+            </div>
+            <div class="ef-panel__body">
+              <p v-if="qcLoading" class="ef-help mb-0">Đang tải kết quả kiểm định…</p>
+              <p v-else-if="!latestQc" class="ef-help mb-0">
+                Lô chưa được kiểm định chất lượng.
+              </p>
+              <div v-else class="ef-meta">
+                <div>
+                  <div class="ef-meta__label">Độ ngọt trung bình</div>
+                  <div class="ef-meta__value">{{ latestQc.avgBrix }} °Bx</div>
+                </div>
+                <div>
+                  <div class="ef-meta__label">Cân nặng trung bình</div>
+                  <div class="ef-meta__value">{{ latestQc.avgWeightKg }} kg</div>
+                </div>
+                <div>
+                  <div class="ef-meta__label">Lần kiểm định</div>
+                  <div class="ef-meta__value">Lần {{ latestQc.attemptNumber }}</div>
+                </div>
+                <div>
+                  <div class="ef-meta__label">Thời điểm</div>
+                  <div class="ef-meta__value">{{ formatHistoryMoment(latestQc.inspectedAt ?? null) }}</div>
+                </div>
+                <div v-if="latestQc.failureReason">
+                  <div class="ef-meta__label">Lý do không đạt</div>
+                  <div class="ef-meta__value">{{ latestQc.failureReason }}</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Lịch sử thao tác: audit_logs đã ghi nhưng trước đây không có màn hình nào đọc. -->
+          <section v-if="canViewHistory" class="ef-panel">
+            <div class="ef-panel__head">
+              <div>
+                <h2 class="ef-panel__title">Lịch sử thay đổi của lô</h2>
+                <p class="ef-panel__sub">Ai đã sửa dữ liệu gì, vào lúc nào.</p>
+              </div>
+            </div>
+            <div class="ef-panel__body">
+              <p v-if="historyLoading" class="ef-help mb-0">Đang tải lịch sử…</p>
+              <p v-else-if="!history?.length" class="ef-help mb-0">
+                Chưa ghi nhận thao tác nào trên lô này.
+              </p>
+              <ol v-else class="bdt-history">
+                <li v-for="entry in (history as BatchHistoryEntry[])" :key="entry.id" class="bdt-history__item">
+                  <span class="bdt-history__action">{{ batchActionLabel(entry.action) }}</span>
+                  <span class="bdt-history__meta">
+                    {{ entry.actorName || entry.actorEmail || 'Hệ thống' }} ·
+                    {{ formatHistoryMoment(entry.createdAt) }}
+                  </span>
+                </li>
+              </ol>
+            </div>
+          </section>
+        </div>
+      </div>
     </template>
 
-    <BModal v-model="showEdit" title="Sửa lô">
-      <template #title>
-        <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Sửa lô
-      </template>
+    <QrCodeListModal
+      v-if="data"
+      v-model="showQrCodes"
+      :batch-id="data.id"
+      :batch-code="data.batchCode"
+    />
+
+    <BModal v-model="showEdit" title="Sửa lô" centered>
       <BAlert v-if="editError" variant="danger">{{ editError }}</BAlert>
-      <label class="form-label small fw-semibold mb-1" for="edit-sow">Ngày xuống giống</label>
-      <BFormInput id="edit-sow" v-model="editSowDate" type="date" />
+      <span class="form-label d-block">Ngày xuống giống</span>
+      <EfDatePicker id="edit-sow" v-model="editSowDate" label="ngày xuống giống" />
       <template #footer>
         <BButton variant="outline-secondary" @click="showEdit = false">Hủy</BButton>
         <BButton variant="primary" :disabled="updateMutation.isPending.value" @click="submitEdit">
@@ -376,19 +820,18 @@ const confirmDelete = () => {
       </template>
     </BModal>
 
-    <BModal v-model="showDelete" title="Xóa lô">
-      <template #title>
-        <FontAwesomeIcon icon="trash-can" aria-hidden="true" /> Xóa lô
-      </template>
+    <BModal v-model="showDelete" title="Xóa lô" centered>
       <BAlert v-if="deleteError" variant="danger">{{ deleteError }}</BAlert>
-      <p class="mb-0">Xóa lô <span class="fw-semibold">{{ data?.batchCode }}</span>? Hành động này không thể hoàn tác.</p>
+      <p class="mb-0">
+        Xóa lô <strong>{{ data?.batchCode }}</strong>? Hành động này không thể hoàn tác.
+      </p>
       <template #footer>
         <BButton variant="outline-secondary" @click="showDelete = false">Hủy</BButton>
         <BButton variant="danger" :disabled="deleteMutation.isPending.value" @click="confirmDelete">Xóa</BButton>
       </template>
     </BModal>
 
-    <BModal v-model="showRemove" title="Gỡ công nhân">
+    <BModal v-model="showRemove" title="Gỡ công nhân" centered>
       <p class="mb-0">Gỡ {{ removeTarget?.fullName }} khỏi lô?</p>
       <template #footer>
         <BButton variant="outline-secondary" @click="showRemove = false">Hủy</BButton>
@@ -396,15 +839,19 @@ const confirmDelete = () => {
       </template>
     </BModal>
 
-    <BModal v-model="showAdd" title="Thêm công nhân">
-      <template #title>
-        <FontAwesomeIcon icon="user-plus" aria-hidden="true" /> Thêm công nhân
-      </template>
+    <BModal v-model="showAdd" title="Thêm công nhân" centered>
       <BAlert v-if="addError" variant="danger">{{ addError }}</BAlert>
-      <label class="form-label small fw-semibold mb-1" for="add-workers">Công nhân phụ trách</label>
-      <select id="add-workers" v-model="addSelected" class="form-select" multiple size="5">
-        <option v-for="w in workerOptions" :key="w.id" :value="w.id">{{ w.fullName }}</option>
-      </select>
+      <span class="form-label d-block">Công nhân phụ trách</span>
+      <EfSelect
+        id="add-workers"
+        v-model="addSelected"
+        multiple
+        clearable
+        label="công nhân"
+        placeholder="Chọn công nhân"
+        :options="workerOptionItems"
+      />
+      <p class="ef-help">Bấm từng người để chọn hoặc bỏ chọn.</p>
       <BButton
         v-if="workerStore.hasMore"
         size="sm"
@@ -420,7 +867,6 @@ const confirmDelete = () => {
           Hủy
         </BButton>
         <BButton variant="primary" :disabled="addPending" @click="saveAdd">
-          <FontAwesomeIcon icon="plus" aria-hidden="true" />
           {{ addPending ? 'Đang lưu...' : 'Thêm' }}
         </BButton>
       </template>
@@ -429,14 +875,425 @@ const confirmDelete = () => {
 </template>
 
 <style scoped>
+/* ===== HERO khối thông tin lô ===== */
+.bdt-hero {
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  margin-bottom: var(--space-5);
+  overflow: hidden;
+}
+
+.bdt-hero__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.bdt-hero__id {
+  min-width: 0;
+}
+
+.bdt-hero__code {
+  margin: 0;
+  font-size: var(--fs-2xl); /* 24px — mã lô là thứ phải nhận ra đầu tiên */
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.bdt-hero__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.bdt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.bdt-chip--variety {
+  background: var(--color-primary-teal-soft);
+  border-color: color-mix(in srgb, var(--color-primary-teal) 22%, transparent);
+  color: var(--color-primary-teal-hover);
+}
+
+.bdt-chip--lock {
+  background: var(--color-risk-med-bg);
+  border-color: var(--color-risk-med-border);
+  color: var(--color-risk-med-hover);
+}
+
+.bdt-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ===== Tiến trình ngang, dùng hết chiều rộng ===== */
+.bdt-steps {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0;
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-4);
+  list-style: none;
+  counter-reset: step;
+}
+
+.bdt-steps__step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-top: var(--space-4);
+  min-width: 0;
+}
+
+/* Đường nối giữa các mốc, nằm ngang trên hàng dot. */
+.bdt-steps__step::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--space-4) + 6px);
+  left: 16px;
+  right: 0;
+  height: 2px;
+  background: var(--color-border);
+}
+
+.bdt-steps__step:last-child::before {
+  display: none;
+}
+
+.bdt-steps__step[data-state='done']::before,
+.bdt-steps__step[data-state='current']::before {
+  background: color-mix(in srgb, var(--color-primary-teal) 45%, var(--color-border));
+}
+
+.bdt-steps__dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border-strong);
+  background: var(--color-surface-card);
+  color: #fff;
+  font-size: 8px;
+}
+
+.bdt-steps__step[data-state='done'] .bdt-steps__dot {
+  border-color: var(--color-primary-teal);
+  background: var(--color-primary-teal);
+}
+
+.bdt-steps__step[data-state='current'] .bdt-steps__dot {
+  border-color: var(--color-primary-teal);
+  background: var(--color-primary-teal);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary-teal) 16%, transparent);
+}
+
+.bdt-steps__label {
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bdt-steps__step[data-state='done'] .bdt-steps__label {
+  color: var(--color-text-secondary);
+}
+
+.bdt-steps__step[data-state='current'] .bdt-steps__label {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.bdt-steps__date {
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  min-height: 1em;
+}
+
+/* ===== Hàng mốc số liệu ===== */
+.bdt-facts {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1px;
+  margin: 0;
+  background: var(--color-border);
+  border-top: 1px solid var(--color-border);
+}
+
+.bdt-facts__cell {
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface-card);
+}
+
+.bdt-facts__cell dt {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bdt-facts__cell dd {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.bdt-facts__hint {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 991px) {
+  .bdt-steps {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: var(--space-3);
+  }
+
+  .bdt-steps__step:nth-child(3n)::before {
+    display: none;
+  }
+
+  .bdt-facts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .bdt-facts__cell:last-child {
+    grid-column: span 2;
+  }
+}
+
+.ef-cert-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ef-cert-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ef-cert-list li > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ef-cert-list__number {
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.ef-cert-list__expiry {
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+}
+
 @media (min-width: 992px) {
   .log-scroll {
-    max-height: 60vh;
+    max-height: 62vh;
     overflow-y: auto;
   }
+
   .worker-scroll {
-    max-height: 8rem;
+    max-height: 18rem;
     overflow-y: auto;
   }
+}
+
+.ef-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ef-people__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ef-people__item:last-child {
+  border-bottom: 0;
+}
+
+.ef-people__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ef-people__item .ef-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.625rem;
+}
+
+/* ===== Điểm nhấn màu của khối mở đầu =====
+   Viền trái + nền pha màu theo trạng thái lô, số liệu chính tô theo đúng màu đó:
+   trước đây cả khối trắng, số liệu xám nên không có chỗ nào bắt mắt. */
+.bdt-hero {
+  position: relative;
+  --bdt-accent: var(--color-border-strong);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bdt-accent) 8%, var(--color-surface-card)) 0%,
+    var(--color-surface-card) 52%
+  );
+  border-left: 4px solid var(--bdt-accent);
+}
+
+.bdt-hero[data-tone='success'] {
+  --bdt-accent: var(--color-primary-teal);
+}
+
+.bdt-hero[data-tone='info'] {
+  --bdt-accent: #2563eb;
+}
+
+.bdt-hero[data-tone='warning'] {
+  --bdt-accent: var(--color-risk-med-hover);
+}
+
+.bdt-hero[data-tone='danger'] {
+  --bdt-accent: var(--color-risk-high-hover);
+}
+
+.bdt-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+}
+
+.bdt-hero[data-tone='success'] .bdt-hero__code {
+  color: var(--color-primary-teal-hover);
+}
+
+/* Số liệu quyết định (ngày canh tác, số sự kiện): cỡ lớn hơn và tô màu nhấn. */
+.bdt-facts__cell--metric dd {
+  font-size: var(--fs-md);
+  color: var(--bdt-accent);
+}
+
+/* Mốc đang diễn ra: nhãn thành viên thuốc màu nhấn để mắt dừng lại. */
+.bdt-steps__step[data-state='current'] .bdt-steps__label {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bdt-accent) 14%, transparent);
+  color: var(--bdt-accent);
+}
+
+/* Hạn thu hoạch: vàng khi ≤ 7 ngày, đỏ khi trễ. */
+.bdt-facts__hint[data-urgency='soon'] {
+  color: var(--color-risk-med-hover);
+  font-weight: 600;
+}
+
+.bdt-facts__hint[data-urgency='over'] {
+  color: var(--color-risk-high-hover);
+  font-weight: 600;
+}
+
+/* Panel công nghệ (blockchain): viền teal để tách khỏi nhóm dữ liệu canh tác. */
+.ef-panel--tech {
+  border-left: 3px solid var(--tech-600, #0f766e);
+}
+
+.ef-panel--tech .ef-panel__title {
+  color: var(--tech-600, #0f766e);
+}
+
+/* Điện thoại nhỏ: nhãn bước dài hơn ô (đo ở 320px: "Kiểm định" cần 84px trong
+   81px) nên cắt mất chữ. Cho xuống 2 dòng thay vì ellipsis. */
+@media (max-width: 575.98px) {
+  .bdt-steps__label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.2;
+  }
+}
+
+/* Lịch sử thao tác trên lô */
+.bdt-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bdt-history__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2, var(--surface));
+}
+
+.bdt-history__action {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.bdt-history__meta {
+  font-size: var(--fs-xs);
+  color: var(--ink-600);
 }
 </style>

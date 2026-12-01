@@ -11,6 +11,8 @@ export type EventType =
   | 'TASK_ASSIGNED'
   | 'EVENT_APPROVED'
   | 'EVENT_REJECTED'
+  // Backend ghi sự kiện loại này khi lưu kết quả QC (`QcServiceImpl`).
+  | 'QC'
 
 export type EventReviewStatus = 'UNREVIEWED' | 'APPROVED' | 'REJECTED'
 
@@ -27,8 +29,9 @@ export interface CultivationEvent {
   eventHash: string | null
   recordedById: number | null
   recordedByName: string | null
-  occurredAt: string | null
-  recordedAt: string | null
+  // Backend trả epoch mili-giây (int64) theo đặc tả API.
+  occurredAt: string | number | null
+  recordedAt: string | number | null
   clientEventId: string | null
   amendsEventId: number | null
   batchCode?: string | null
@@ -99,6 +102,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   TASK_ASSIGNED: 'Giao việc',
   EVENT_APPROVED: 'Duyệt',
   EVENT_REJECTED: 'Từ chối',
+  QC: 'Kiểm định',
 }
 
 export const EVENT_TYPE_ICONS: Record<string, string> = {

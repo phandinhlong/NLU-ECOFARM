@@ -7,6 +7,8 @@ import jakarta.ecofarm_backend.infrastructure.service.RoleService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @ApplicationScoped
@@ -17,5 +19,10 @@ public class RoleServiceImpl implements RoleService {
     @Override
     public Optional<Role> findByRoleEnum(RoleEnum roleEnum) {
         return this.roleRepository.findByRoleEnum(roleEnum);
+    }
+
+    @Override
+    public List<Role> findByRoleEnums(Collection<RoleEnum> roleEnums) {
+        return this.roleRepository.findByRoleEnums(roleEnums);
     }
 }

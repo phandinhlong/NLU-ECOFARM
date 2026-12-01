@@ -17,7 +17,6 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 public class Shipment extends BaseEntity {
 
-    // JPA relation thay cho DB foreign key (batches.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "batch_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
@@ -37,6 +36,9 @@ public class Shipment extends BaseEntity {
 
     @Column(name = "status")
     private String status;
+
+    @Column(name = "note", columnDefinition = "TEXT")
+    private String note;
 
     @Override
     public String toString() {

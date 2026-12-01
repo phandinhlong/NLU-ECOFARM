@@ -22,7 +22,6 @@ public class EventData {
     private String eventHash;
     private String actorRef;
 
-    // JPQL constructor expression: tránh hydrate entity (cột có thể NULL)
     public EventData(Integer seq, String eventType, String status, Long recordedAt, String eventHash, Long recordedById) {
         this.seq = seq;
         this.eventType = eventType;

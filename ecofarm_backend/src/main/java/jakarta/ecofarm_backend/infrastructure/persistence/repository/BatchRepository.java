@@ -12,7 +12,13 @@ public interface BatchRepository {
 
     List<Batch> findPage(PageCriteria criteria);
 
+    Long countBatches(PageCriteria criteria);
+
+    List<Batch> findExportedPage(String batchCodeKeyword, Long lastIndex, int limit);
+
     Batch findById(Long id);
+
+    Batch findBySnapshotId(Long snapshotId);
 
     Batch findByBatchCode(String batchCode);
 

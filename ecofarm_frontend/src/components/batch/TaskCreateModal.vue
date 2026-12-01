@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import EfSelect from '@/components/common/EfSelect.vue'
 import { TASK_TYPE_LABELS, type TaskType } from '@/api/types/task'
 
 const props = defineProps<{
@@ -19,6 +20,10 @@ const taskType = ref<TaskType | ''>('')
 const note = ref('')
 
 const typeOptions = Object.entries(TASK_TYPE_LABELS) as [TaskType, string][]
+const workerOptionItems = computed(() =>
+  props.workers.map((w) => ({ value: w.id, label: w.fullName })),
+)
+const typeOptionItems = computed(() => typeOptions.map(([value, label]) => ({ value, label })))
 const canConfirm = computed(() => workerId.value !== null && taskType.value !== '')
 
 watch(
@@ -51,28 +56,35 @@ const onConfirm = () => {
     :ok-loading="isPending"
     :ok-disabled="!canConfirm"
     @ok.prevent="onConfirm"
+    centered
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3">
+    <div class="ef-stack">
       <div>
-        <label for="task-worker" class="form-label small fw-semibold mb-1">Công nhân</label>
-        <select id="task-worker" v-model="workerId" class="form-select">
-          <option :value="null" disabled>Chọn công nhân</option>
-          <option v-for="w in workers" :key="w.id" :value="w.id">{{ w.fullName }}</option>
-        </select>
+        <span class="ef-label d-block">Công nhân</span>
+        <EfSelect
+          id="task-worker"
+          v-model="workerId"
+          label="công nhân"
+          placeholder="Chọn công nhân"
+          :options="workerOptionItems"
+        />
       </div>
       <div>
-        <label for="task-type" class="form-label small fw-semibold mb-1">Loại công việc</label>
-        <select id="task-type" v-model="taskType" class="form-select">
-          <option value="" disabled>Chọn loại công việc</option>
-          <option v-for="[value, label] in typeOptions" :key="value" :value="value">{{ label }}</option>
-        </select>
+        <span class="ef-label d-block">Loại công việc</span>
+        <EfSelect
+          id="task-type"
+          v-model="taskType"
+          label="loại công việc"
+          placeholder="Chọn loại công việc"
+          :options="typeOptionItems"
+        />
       </div>
       <div>
-        <label for="task-note" class="form-label small fw-semibold mb-1">Ghi chú</label>
+        <label for="task-note" class="ef-label">Ghi chú</label>
         <textarea id="task-note" v-model="note" class="form-control" rows="2" />
       </div>
-      <div v-if="error" class="alert alert-danger p-2 small mb-0">{{ error.message }}</div>
+      <div v-if="error" class="alert alert-danger mb-0">{{ error.message }}</div>
     </div>
   </BModal>
 </template>

@@ -7,25 +7,35 @@ import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
+import java.util.Objects;
 
 import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
 import jakarta.ecofarm_backend.common.dto.response.AuditError;
 import jakarta.ecofarm_backend.common.enums.AnchorEvent;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
+import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
+import jakarta.ecofarm_backend.modules.blockchain.client.BlockchainClient;
 import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
 
 @Singleton
 public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringService {
@@ -51,6 +61,13 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
     @Inject
     private CultivationEventService cultivationEventService;
 
+    @Inject
+    private MerkleSnapshotService merkleSnapshotService;
+
+    @Inject
+    private BatchRepository batchRepository;
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     private final Semaphore rateLimiter = new Semaphore(2);
 
     @Override
@@ -86,52 +103,39 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                 return;
             }
 
-            OutboxTarget target = event.getTargetChain() == null ? OutboxTarget.BOTH : event.getTargetChain();
-            String txHash = null;
-            if (target == OutboxTarget.PRIVATE || target == OutboxTarget.BOTH) {
-                txHash = besuClient.sendTransaction(event.getEventData());
-                Anchor anchor = Anchor.builder()
-                        .txHash(txHash)
-                        .status("SUBMITTED")
-                        .blockNumber(besuClient.getCurrentBlockNumber())
-                        .confirmations(0)
-                        .explorerUrl("http://localhost:8545/tx/" + txHash)
-                        .build();
-                anchorService.persist(anchor);
-            }
-            if (target == OutboxTarget.PUBLIC || target == OutboxTarget.BOTH) {
-                try {
-                    if (config.getPublicRpcEndpoint() != null && !config.getPublicRpcEndpoint().isBlank()) {
-                        String polygonTxHash = polygonClient.sendTransaction(event.getEventData());
-                        Anchor polygonAnchor = Anchor.builder()
-                                .txHash(polygonTxHash)
-                                .status("SUBMITTED")
-                                .chainId(config.getPublicChainId())
-                                .blockNumber(polygonClient.getCurrentBlockNumber())
-                                .confirmations(0)
-                                .explorerUrl("https://amoy.polygonscan.com/tx/" + polygonTxHash)
-                                .build();
-                        anchorService.persist(polygonAnchor);
-                    }
-                } catch (Exception polyEx) {
-                    System.err.println("Polygon anchoring warning (non-fatal): " + polyEx.getMessage());
+            JsonNode payload = parsePayload(event.getEventData());
+            MerkleSnapshot snapshot = resolveSnapshot(payload);
+
+            Integer privateChainId = privateChainId();
+
+            String txHash = besuClient.sendTransaction(event.getEventData());
+            upsertAnchor(snapshot, privateChainId, txHash,
+                    besuClient.getCurrentBlockNumber(),
+                    config.privateTxUrl(txHash));
+
+            try {
+                if (shouldAnchorPublic(payload)
+                        && config.getPublicRpcEndpoint() != null
+                        && !config.getPublicRpcEndpoint().isBlank()) {
+                    String polygonTxHash = polygonClient.sendTransaction(event.getEventData());
+                    upsertAnchor(snapshot, config.getPublicChainId(), polygonTxHash,
+                            polygonClient.getCurrentBlockNumber(),
+                            config.publicTxUrl(polygonTxHash));
                 }
+            } catch (Exception polyEx) {
+                System.err.println("Polygon anchoring warning (non-fatal): " + polyEx.getMessage());
             }
+
             outboxEventService.complete(event);
-            if (event.getEventId() != null) {
-                Optional<CultivationEvent> source = cultivationEventService.findById(event.getEventId());
-                if (source.isPresent()) {
-                    CultivationEvent ce = source.get();
-                    ce.setStatus(EventChainStatus.CONFIRMED);
-                    cultivationEventService.save(ce);
-                }
-            }
-            auditLogService.persist(buildAuditLog(AuditLogParam.builder()
-                .action("OUTBOX_PROCESS_SUCCESS")
-                .entity("outboxEvents")
-                .entityId(event.getId())
-                .detail("{\"txHash\":\"" + txHash + "\",\"batchIdHash\":\"" + event.getBatchIdHash() + "\"}")
-                .build()));
+
+            auditLogService.persist(buildAuditLog(
+                null,
+                "OUTBOX_PROCESS_SUCCESS",
+                "outboxEvents",
+                event.getId(),
+                "{\"txHash\":\"" + txHash + "\",\"batchIdHash\":\"" + event.getBatchIdHash() + "\"}",
+                null
+            ));
 
         } catch (Exception e) {
             handleFailure(event, e);
@@ -161,15 +165,82 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                     .batchIdHash(event.getBatchIdHash())
                     .seq(event.getSeq())
                     .build();
-            auditLogService.persist(buildAuditLog(AuditLogParam.builder()
-                .action("OUTBOX_PROCESS_ERROR")
-                .entity("outboxEvents")
-                .entityId(event.getId())
-                .detail(auditError.toString())
-                .build()));
+            auditLogService.persist(buildAuditLog(
+                null,
+                "OUTBOX_PROCESS_ERROR",
+                "outboxEvents",
+                event.getId(),
+                auditError.toString(),
+                null));
         } catch (Exception ex) {
 
         }
+    }
+
+    private JsonNode parsePayload(String eventData) {
+        if (eventData == null || eventData.isBlank()) {
+            return null;
+        }
+        try {
+            return MAPPER.readTree(eventData);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private MerkleSnapshot resolveSnapshot(JsonNode payload) {
+        if (payload == null || !payload.hasNonNull("snapshotId")) {
+            return null;
+        }
+        try {
+            return merkleSnapshotService.findById(payload.get("snapshotId").asLong());
+        } catch (Exception e) {
+            System.err.println("Không tìm thấy Merkle snapshot cho anchor: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private boolean shouldAnchorPublic(JsonNode payload) {
+        if (payload == null || !payload.hasNonNull("batchId")) {
+            return false;
+        }
+        Batch batch = batchRepository.findById(payload.get("batchId").asLong());
+        return batch != null && batch.isPublishPublic();
+    }
+
+    private Integer privateChainId() {
+        try {
+            return Integer.valueOf(config.getPrivateNetworkId());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void upsertAnchor(MerkleSnapshot snapshot, Integer chainId, String txHash,
+                              long blockNumber, String explorerUrl) {
+        Anchor anchor = null;
+        if (snapshot != null && snapshot.getId() != null) {
+            anchor = anchorService.findBySnapshotId(snapshot.getId()).stream()
+                    .filter(a -> Objects.equals(a.getChainId(), chainId))
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (anchor == null) {
+            anchor = new Anchor();
+        }
+        anchor.setSnapshot(snapshot);
+        anchor.setChainId(chainId);
+        anchor.setTxHash(txHash);
+        anchor.setStatus("SUBMITTED");
+        anchor.setBlockNumber(blockNumber);
+        anchor.setConfirmations(0);
+        anchor.setExplorerUrl(explorerUrl);
+        anchorService.merge(anchor);
+    }
+
+    private BlockchainClient selectClient(Integer chainId) {
+
+        return BlockchainChainUtil.isPublicChain(chainId, config) ? polygonClient : besuClient;
     }
 
     @Override
@@ -180,25 +251,22 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             for (Anchor anchor : anchorService.findByStatus(AnchorStatus.SUBMITTED.name())) {
                 if (anchor.getTxHash() == null) continue;
                 try {
-                    int confirmations = besuClient.getConfirmations(anchor.getTxHash());
+                    BlockchainClient client = selectClient(anchor.getChainId());
+                    int confirmations = client.getConfirmations(anchor.getTxHash());
                     anchor.setConfirmations(confirmations);
                     if (anchor.getBlockNumber() == null) {
-                        anchor.setBlockNumber(besuClient.getCurrentBlockNumber());
+                        anchor.setBlockNumber(client.getCurrentBlockNumber());
                     }
                     if (confirmations >= required) {
-                        AnchorStatus current = AnchorStatus.fromString(anchor.getStatus());
-                        anchor.setStatus(current.canFire(AnchorEvent.CONFIRM)
-                                ? current.fire(AnchorEvent.CONFIRM).name()
-                                : AnchorStatus.CONFIRMED.name());
+
+                        markBatchActive(anchor);
+                        anchor.setStatus("CONFIRMED");
                         anchor.setAnchoredAt(System.currentTimeMillis());
-                        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
-                            .action("ANCHOR_CONFIRMED")
-                            .entity("anchors")
-                            .entityId(anchor.getId())
-                            .detail(anchor.toString())
-                            .build()));
+                        auditLogService.persist(buildAuditLog(
+                            null, "ANCHOR_CONFIRMED", "anchors", anchor.getId(), anchor.toString(), null
+                        ));
                     }
-                    anchorService.persist(anchor);
+                    anchorService.merge(anchor);
                 } catch (Exception inner) {
                     System.err.println("checkConfirmations: anchor " + anchor.getId() + " failed: " + inner);
                 }
@@ -208,14 +276,27 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         }
     }
 
-    private AuditLog buildAuditLog(AuditLogParam param) {
-        if (param == null) return null;
+    private void markBatchActive(Anchor anchor) {
+
+        if (anchor.getSnapshot() == null || anchor.getSnapshot().getId() == null) {
+            return;
+        }
+        Batch batch = batchRepository.findBySnapshotId(anchor.getSnapshot().getId());
+        if (batch == null || !BatchStatus.ANCHORING.name().equalsIgnoreCase(batch.getStatus())) {
+            return;
+        }
+        batch.setStatus(BatchStatus.ACTIVE.name());
+        batchRepository.save(batch);
+    }
+
+    private AuditLog buildAuditLog(Long actorId, String action, String entity, Long entityId, String detail, String ipAddr) {
         return AuditLog.builder()
-                .action(param.getAction())
-                .entity(param.getEntity())
-                .entityId(param.getEntityId())
-                .detail(param.getDetail())
-                .ipAddr(param.getIpAddr())
+                .actor(null)
+                .action(action)
+                .entity(entity)
+                .entityId(entityId)
+                .detail(detail)
+                .ipAddr(ipAddr)
                 .build();
     }
 }

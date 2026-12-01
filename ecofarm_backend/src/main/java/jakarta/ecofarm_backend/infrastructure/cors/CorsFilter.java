@@ -57,7 +57,7 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
                     if (props.getProperty("cors.max.age") != null) maxAge = props.getProperty("cors.max.age");
                 }
             } catch (Throwable e) {
-                // ignore
+
             }
         }
 

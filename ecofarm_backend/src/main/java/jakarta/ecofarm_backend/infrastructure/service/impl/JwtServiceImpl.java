@@ -30,7 +30,10 @@ public class JwtServiceImpl implements JwtService {
     public static final String TYPE_ACCOUNT_ACTIVATION_TOKEN ="account-activation";
     public static final String TYPE_FORGOT_PASSWORD_TOKEN ="forgot-password";
 
-    private String secret = "change-me-to-a-long-random-string-at-least-32-chars";
+    private static final String DEFAULT_SECRET = "change-me-to-a-long-random-string-at-least-32-chars";
+
+    private String secret = DEFAULT_SECRET;
+    private boolean prodProfile;
     private String issuer = "my-backend";
     private long accessMinutes = 15;
     private long forgotPasswordTokenExpirationMinutes = 5;
@@ -61,8 +64,18 @@ public class JwtServiceImpl implements JwtService {
                     }
                 }
             } catch (Throwable e) {
-                // ignore
+
             }
+        }
+
+        String profile = System.getProperty("mp.config.profile");
+        if (profile == null) {
+            profile = System.getenv("MP_CONFIG_PROFILE");
+        }
+        prodProfile = profile != null && profile.toLowerCase().contains("prod");
+
+        if (prodProfile && DEFAULT_SECRET.equals(secret)) {
+            throw new IllegalStateException("jwt.secret must be overridden when the prod profile is active");
         }
 
         byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
@@ -112,7 +125,6 @@ public class JwtServiceImpl implements JwtService {
     public String generateForgotPasswordToken(String email) {
         return buildToken(email,TYPE_FORGOT_PASSWORD_TOKEN , Duration.ofMinutes(this.forgotPasswordTokenExpirationMinutes));
     }
-
 
     private String buildToken(String email, String type, Duration ttl) {
         Date now = new Date();

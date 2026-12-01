@@ -637,11 +637,14 @@ public class QcServiceImpl implements QcService {
         boolean isAdmin = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN);
         boolean isEngineer = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ENGINEER);
 
-        if (!isAdmin && !isEngineer) {
+        boolean isQualityControl = actor.getRoles().stream()
+                .anyMatch(r -> r.getRoleName() == RoleEnum.QUALITY_CONTROL);
+
+        if (!isAdmin && !isEngineer && !isQualityControl) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
 
-        if (isAdmin) {
+        if (isAdmin || isQualityControl) {
             return;
         }
 

@@ -21,6 +21,11 @@ public class AnchorServiceImpl implements AnchorService {
     }
 
     @Override
+    public Anchor merge(Anchor anchor) {
+        return this.anchorRepository.merge(anchor);
+    }
+
+    @Override
     public Anchor findById(Long id) {
         return this.anchorRepository.findById(id);
     }

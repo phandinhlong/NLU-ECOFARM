@@ -56,9 +56,56 @@ public class BatchRepositoryImpl implements BatchRepository {
     }
 
     @Override
+    public Long countBatches(PageCriteria criteria) {
+        StringBuilder jpql = new StringBuilder("""
+                SELECT COUNT(b) FROM Batch b
+                WHERE (b.isActive IS NULL OR b.isActive = true)
+                """);
+        appendFilters(jpql, criteria);
+
+        TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
+        bindFilters(query, criteria);
+        Long total = query.getSingleResult();
+        return total != null ? total : 0L;
+    }
+
+    @Override
     public Batch findById(Long id) {
         return em.createQuery("SELECT b FROM Batch b LEFT JOIN FETCH b.greenhouse LEFT JOIN FETCH b.variety LEFT JOIN FETCH b.createdBy WHERE b.id = :id", Batch.class)
                 .setParameter("id", id)
+                .getResultStream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Override
+    public List<Batch> findExportedPage(String batchCodeKeyword, Long lastIndex, int limit) {
+        StringBuilder jpql = new StringBuilder("""
+                SELECT b FROM Batch b
+                LEFT JOIN FETCH b.greenhouse
+                LEFT JOIN FETCH b.variety
+                WHERE (b.isActive IS NULL OR b.isActive = true)
+                  AND b.status IN ('ACTIVE', 'SHIPPED')
+                """);
+        boolean hasKeyword = batchCodeKeyword != null && !batchCodeKeyword.isBlank();
+        if (hasKeyword) {
+            jpql.append(" AND LOWER(b.batchCode) LIKE :batchCodeKeyword");
+        }
+        jpql.append(" AND (:lastIndex IS NULL OR b.id < :lastIndex) ORDER BY b.id DESC");
+
+        TypedQuery<Batch> query = em.createQuery(jpql.toString(), Batch.class)
+                .setParameter("lastIndex", lastIndex)
+                .setMaxResults(limit + 1);
+        if (hasKeyword) {
+            query.setParameter("batchCodeKeyword", "%" + batchCodeKeyword.trim().toLowerCase() + "%");
+        }
+        return query.getResultList();
+    }
+
+    @Override
+    public Batch findBySnapshotId(Long snapshotId) {
+        return em.createQuery("SELECT s.batch FROM MerkleSnapshot s WHERE s.id = :snapshotId", Batch.class)
+                .setParameter("snapshotId", snapshotId)
                 .getResultStream()
                 .findFirst()
                 .orElse(null);

@@ -25,7 +25,6 @@ public class MerkleSnapshot extends BaseEntity {
     @Positive
     private int leafCount;
 
-    // JPA relation thay cho DB foreign key (batches.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "batch_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore

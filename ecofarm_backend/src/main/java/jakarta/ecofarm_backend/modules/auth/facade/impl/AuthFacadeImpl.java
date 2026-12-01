@@ -71,7 +71,6 @@ public class AuthFacadeImpl implements AuthFacade {
     @ConfigProperty(name = "nlu.eco.farm.backend.activate.user.api.url", defaultValue = "http://localhost:8080")
     private String backendActivateUserUrl;
 
-
     @Inject
     @ConfigProperty(name = "nlu.eco.farm.backend.forgot-password-verify.api.url", defaultValue = "http://localhost:8080")
     private String backendForgotPasswordVerify;
@@ -103,7 +102,6 @@ public class AuthFacadeImpl implements AuthFacade {
     @Inject
     @ConfigProperty(name = "nlu.eco.farm.cookie.forgot-password", defaultValue = "900")
     private Integer forgotPasswordMaxAge;
-
 
     private static final int DELETED_COOKIE_AGE = 0;
     private static final String DELETED_COOKIE_CONTENT = "";
@@ -346,7 +344,6 @@ public class AuthFacadeImpl implements AuthFacade {
 
         return BaseResponse.build(true);
     }
-
 
     private String buildForgotPasswordUrl(String email) {
         String activateAccountToken = this.jwtService.generateForgotPasswordToken(email);

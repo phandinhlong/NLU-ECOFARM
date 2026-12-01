@@ -3,6 +3,7 @@ package jakarta.ecofarm_backend.modules.ver.filter;
 import jakarta.annotation.Priority;
 import jakarta.ecofarm_backend.common.constant.FilterOrder;
 import jakarta.ecofarm_backend.common.dto.response.ExceptionResponse;
+import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -17,8 +18,6 @@ import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// Khong danh dau @Provider de chi duoc dang ky trong VerPublicApplication,
-// tranh bi ApplicationConfig quet tu dong ap dung cho toan bo /api
 @PreMatching
 @Priority(FilterOrder.CORS)
 public class RateLimitFilter implements ContainerRequestFilter {
@@ -67,7 +66,7 @@ public class RateLimitFilter implements ContainerRequestFilter {
                     .header("Retry-After", String.valueOf(retryAfter))
                     .entity(ExceptionResponse.builder()
                             .code(Response.Status.TOO_MANY_REQUESTS.getStatusCode())
-                            .errorCode("RATE_LIMITED")
+                            .errorCode(ErrorCode.RATE_LIMITED.name())
                             .message("Quá nhiều yêu cầu từ địa chỉ này, vui lòng thử lại sau")
                             .isSuccess(false)
                             .build())

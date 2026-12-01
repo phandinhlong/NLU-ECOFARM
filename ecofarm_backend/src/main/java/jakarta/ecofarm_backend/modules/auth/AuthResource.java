@@ -32,7 +32,6 @@ public class AuthResource {
     @Inject
     private AuthFacade authFacade;
 
-
     @GET
     @Path("/profile")
     public BaseResponse<ProfileResponse> findProfile(){
@@ -73,7 +72,6 @@ public class AuthResource {
     public BaseResponse<Boolean> forgotPassword(@Valid ForgotPasswordRequest request){
         return this.authFacade.forgotPassword(request);
     }
-
 
     @GET
     @Path("/forgot-password/verify-token")

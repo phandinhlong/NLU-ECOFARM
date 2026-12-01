@@ -3,7 +3,6 @@ package jakarta.ecofarm_backend.common.enums;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-
 @Getter
 @RequiredArgsConstructor
 public enum AllowedMimeType {
@@ -51,7 +50,7 @@ public enum AllowedMimeType {
     PDF("application/pdf") {
         @Override
         public boolean matchesMagic(byte[] data) {
-            // %PDF-
+
             return data.length >= 4
                     && (data[0] & 0xFF) == '%'
                     && (data[1] & 0xFF) == 'P'

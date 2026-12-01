@@ -6,7 +6,6 @@ import java.math.BigInteger;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-
 import org.web3j.crypto.Credentials;
 import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.TransactionEncoder;
@@ -65,18 +64,11 @@ public class BesuClient implements BlockchainClient {
     public String sendTransaction(String data) throws Exception {
         ensureConnected();
         byte[] payload = hexOrUtf8(data);
-        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(
-                credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
         long nonce = nonceResp.getTransactionCount().longValueExact();
         BigInteger gasPrice = BigInteger.valueOf(config.getPrivateGasPrice());
         BigInteger gasLimit = BigInteger.valueOf(100_000L);
-        RawTransaction raw = RawTransaction.createTransaction(
-                BigInteger.valueOf(nonce),
-                gasPrice,
-                gasLimit,
-                credentials.getAddress(),
-                BigInteger.ZERO,
-                Numeric.toHexString(payload));
+        RawTransaction raw = RawTransaction.createTransaction(BigInteger.valueOf(nonce), gasPrice, gasLimit, credentials.getAddress(), BigInteger.ZERO, Numeric.toHexString(payload));
 
         long chainId = Long.parseLong(config.getPrivateNetworkId());
         byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
@@ -123,10 +115,7 @@ public class BesuClient implements BlockchainClient {
     @Override
     public String callContract(String contractAddress, String data) throws Exception {
         ensureConnected();
-        org.web3j.protocol.core.methods.response.EthCall resp = web3j.ethCall(
-                org.web3j.protocol.core.methods.request.Transaction.createEthCallTransaction(
-                        null, contractAddress, data),
-                DefaultBlockParameterName.LATEST).send();
+        org.web3j.protocol.core.methods.response.EthCall resp = web3j.ethCall(org.web3j.protocol.core.methods.request.Transaction.createEthCallTransaction(null, contractAddress, data), DefaultBlockParameterName.LATEST).send();
         if (resp.hasError()) {
             throw new RuntimeException("Besu eth_call error: " + resp.getError().getMessage());
         }
@@ -135,6 +124,19 @@ public class BesuClient implements BlockchainClient {
             throw new RuntimeException("Besu eth_call returned no value");
         }
         return value;
+    }
+
+    @Override
+    public String getTransactionInput(String txHash) throws Exception {
+        ensureConnected();
+        org.web3j.protocol.core.methods.response.EthTransaction resp = web3j.ethGetTransactionByHash(txHash).send();
+        if (resp.hasError()) {
+            throw new RuntimeException("Besu eth_getTransactionByHash error: " + resp.getError().getMessage());
+        }
+        if (resp.getTransaction().isEmpty()) {
+            throw new RuntimeException("Besu transaction not found: " + txHash);
+        }
+        return resp.getTransaction().get().getInput();
     }
 
     private synchronized void ensureConnected() throws IOException {

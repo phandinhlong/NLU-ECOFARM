@@ -19,7 +19,6 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 public class Anchor extends BaseEntity {
 
-    // JPA relation thay cho DB foreign key (merkle_snapshots.id)
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "snapshot_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
@@ -47,7 +46,7 @@ public class Anchor extends BaseEntity {
     private String status;
 
     @Column(name = "anchored_at")
-    private Long anchoredAt; // epoch seconds (BIGINT)
+    private Long anchoredAt;
 
     @Column(name = "explorer_url")
     private String explorerUrl;

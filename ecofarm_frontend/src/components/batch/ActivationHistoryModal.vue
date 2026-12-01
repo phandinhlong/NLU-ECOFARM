@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import type { AnchorStatus, ProofBundle } from '@/api/types/batch'
+import { anchorStatusLabel } from '@/api/types/batch'
+import type { ProofEvent } from '@/api/types/batch'
+import { EVENT_TYPE_LABELS } from '@/api/types/event'
+
+/** Loại sự kiện từ payload nếu có, không thì lấy chính `eventType` của bản ghi. */
+const eventTypeLabel = (ev: ProofEvent): string => {
+  const type = ev.payload?.eventType || ev.eventType
+  return EVENT_TYPE_LABELS[type as keyof typeof EVENT_TYPE_LABELS] ?? type
+}
 
 const props = defineProps<{
   modelValue: boolean
@@ -22,69 +31,93 @@ const formatTime = (ts?: number) => {
   <BModal
     :model-value="modelValue"
     size="lg"
-    title="Lịch sử Kích hoạt & Nhật ký Kiểm toán (Audit Logs)"
+    title="Lịch sử kích hoạt & nhật ký kiểm toán"
     ok-only
     ok-title="Đóng"
+    centered
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="d-flex flex-column gap-3 small">
-      <div class="text-body-secondary">
-        Lịch sử sự kiện kích hoạt và neo chuỗi của lô <strong>{{ batchCode || 'Chưa chọn lô' }}</strong>:
-      </div>
+    <div class="ef-stack">
+      <p class="ef-help mb-0">
+        Lịch sử sự kiện kích hoạt và neo chuỗi của lô
+        <strong>{{ batchCode || 'Chưa chọn lô' }}</strong>:
+      </p>
 
-      <div class="list-group list-group-flush border rounded-3">
-        <!-- Sự kiện neo chuỗi Polygon từ API -->
-        <div class="list-group-item p-3 d-flex flex-column gap-1 bg-body">
-          <div class="d-flex align-items-center justify-content-between">
-            <span class="fw-bold text-body font-monospace">POLYGON_ANCHOR</span>
-            <span class="badge" :class="anchorStatus?.publicChain?.status === 'CONFIRMED' || anchorStatus?.publicChain?.status === 'SUCCESS' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis'">
-              {{ anchorStatus?.publicChain?.status || proofBundle?.anchor?.status || 'PENDING' }}
+      <ul class="ef-anchor-list">
+        <li class="ef-anchor-list__item">
+          <div class="ef-anchor-list__head">
+            <span class="ef-anchor-list__name">Neo lên Polygon — chuỗi công khai</span>
+            <SoftBadge
+              :label="
+                anchorStatusLabel(anchorStatus?.publicChain?.status || proofBundle?.anchor?.status)
+              "
+              :variant="
+                anchorStatus?.publicChain?.status === 'CONFIRMED' ||
+                anchorStatus?.publicChain?.status === 'SUCCESS'
+                  ? 'success'
+                  : 'warning'
+              "
+            />
+          </div>
+          <div class="ef-anchor-list__line">
+            TxHash:
+            <span class="ef-mono">{{
+              anchorStatus?.publicChain?.txHash ||
+              proofBundle?.anchor?.txHash ||
+              'Chưa gửi giao dịch lên Polygon'
+            }}</span>
+          </div>
+          <div class="ef-anchor-list__meta">
+            <span>
+              Khối:
+              {{
+                anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber
+                  ? '#' + (anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber)
+                  : '—'
+              }}
             </span>
-          </div>
-          <div class="text-body-secondary">
-            TxHash: <span class="font-monospace text-primary text-break">{{ anchorStatus?.publicChain?.txHash || proofBundle?.anchor?.txHash || 'Chưa gửi giao dịch lên Polygon' }}</span>
-          </div>
-          <div class="d-flex align-items-center gap-3 text-body-tertiary" style="font-size: 11px;">
-            <span>Khối: {{ anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber ? '#' + (anchorStatus?.publicChain?.blockNumber || proofBundle?.anchor?.blockNumber) : '—' }}</span>
             <span>Mạng: Polygon Amoy (Chain ID 80002)</span>
           </div>
-        </div>
+        </li>
 
-        <!-- Sự kiện neo chuỗi Besu QBFT từ API -->
-        <div class="list-group-item p-3 d-flex flex-column gap-1 bg-body">
-          <div class="d-flex align-items-center justify-content-between">
-            <span class="fw-bold text-body font-monospace">BESU_LEDGER_ANCHOR</span>
-            <span class="badge" :class="anchorStatus?.privateChain?.finalized ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary-emphasis'">
-              {{ anchorStatus?.privateChain?.finalized ? 'FINALIZED' : 'PENDING' }}
-            </span>
+        <li class="ef-anchor-list__item">
+          <div class="ef-anchor-list__head">
+            <span class="ef-anchor-list__name">Neo lên Besu — sổ cái nội bộ</span>
+            <SoftBadge
+              :label="anchorStatusLabel(anchorStatus?.privateChain?.finalized ? 'FINALIZED' : 'PENDING')"
+              :variant="anchorStatus?.privateChain?.finalized ? 'success' : 'muted'"
+            />
           </div>
-          <div class="text-body-secondary">
-            TxHash: <span class="font-monospace text-primary text-break">{{ anchorStatus?.privateChain?.txHash || 'Chưa gửi giao dịch lên Besu' }}</span>
+          <div class="ef-anchor-list__line">
+            TxHash:
+            <span class="ef-mono">{{
+              anchorStatus?.privateChain?.txHash || 'Chưa gửi giao dịch lên Besu'
+            }}</span>
           </div>
-          <div class="d-flex align-items-center gap-3 text-body-tertiary" style="font-size: 11px;">
+          <div class="ef-anchor-list__meta">
             <span>Sổ cái nội bộ: QBFT Consensus</span>
           </div>
-        </div>
+        </li>
 
-        <!-- Các sự kiện canh tác thực tế từ ProofBundle -->
         <template v-if="proofBundle?.events?.length">
-          <div
-            v-for="ev in proofBundle.events"
-            :key="ev.seq"
-            class="list-group-item p-3 d-flex flex-column gap-1 bg-body"
-          >
-            <div class="d-flex align-items-center justify-content-between">
-              <span class="fw-bold text-body font-monospace">EVENT #{{ ev.seq }} · {{ ev.eventType }}</span>
-              <span class="badge bg-success-subtle text-success">CONFIRMED</span>
+          <li v-for="ev in proofBundle.events" :key="ev.seq" class="ef-anchor-list__item">
+            <div class="ef-anchor-list__head">
+              <span class="ef-anchor-list__name">
+                Sự kiện #{{ ev.seq }} · {{ eventTypeLabel(ev) }}
+              </span>
+              <SoftBadge
+                :label="anchorStatusLabel(ev.payload?.status || 'CONFIRMED')"
+                variant="success"
+              />
             </div>
-            <div class="text-body-secondary">{{ ev.actionName || ev.eventType }}</div>
-            <div class="d-flex align-items-center gap-3 text-body-tertiary" style="font-size: 11px;">
-              <span>Thời gian: {{ formatTime(ev.timestamp) }}</span>
-              <span>Thực hiện: {{ ev.performedBy || 'Hệ thống' }}</span>
+            <div class="ef-anchor-list__line ef-mono">{{ ev.payload?.eventHash || '—' }}</div>
+            <div class="ef-anchor-list__meta">
+              <span>Thời gian: {{ formatTime(ev.payload?.recordedAt) }}</span>
+              <span>Thực hiện: {{ ev.payload?.actorRef || 'Hệ thống' }}</span>
             </div>
-          </div>
+          </li>
         </template>
-      </div>
+      </ul>
     </div>
   </BModal>
 </template>

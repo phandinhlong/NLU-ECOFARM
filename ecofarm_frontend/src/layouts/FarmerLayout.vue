@@ -23,120 +23,128 @@ const detailTarget = computed(() =>
 </script>
 
 <template>
-  <div class="ef-farmer min-vh-100 bg-body-tertiary d-flex flex-column">
-    <header class="d-lg-none ef-farmer-header sticky-top bg-body border-bottom px-3 py-2">
-      <div class="d-flex align-items-center gap-2 mx-auto" style="max-width: 640px">
-        <span class="ef-brand-icon d-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary">
-          <FontAwesomeIcon icon="leaf" aria-hidden="true" />
-        </span>
-        <span class="fw-bold">EcoFarm</span>
-        <span
-          class="ef-avatar ms-auto d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary fw-bold"
-          :title="displayName"
-        >
-          {{ initials }}
-        </span>
-        <BButton
-          size="sm"
-          variant="outline-secondary"
-          :disabled="isLoggingOut"
-          title="Đăng xuất"
-          aria-label="Đăng xuất"
-          @click="logout()"
-        >
-          <FontAwesomeIcon icon="right-from-bracket" aria-hidden="true" />
-        </BButton>
-      </div>
-    </header>
-
-    <header class="d-none d-lg-flex ef-farmer-topbar sticky-top bg-body border-bottom px-4 py-2 align-items-center gap-3">
-      <div class="d-flex align-items-center gap-2">
-        <span class="ef-brand-icon d-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary">
-          <FontAwesomeIcon icon="leaf" aria-hidden="true" />
-        </span>
-        <span class="fw-bold">EcoFarm</span>
-      </div>
-      <nav class="d-flex align-items-center gap-3 ms-4">
-        <RouterLink :to="{ name: 'farmer-home' }" class="small fw-semibold text-decoration-none">
-          Lô của tôi
+  <div class="ef-farmer">
+    <header class="ef-farmer__top">
+      <div class="ef-farmer__bar">
+        <RouterLink :to="{ name: 'farmer-home' }" class="ef-brand">
+          <span class="ef-brand-icon" aria-hidden="true">
+            <FontAwesomeIcon icon="leaf" />
+          </span>
+          <span class="lh-1">
+            EcoFarm
+            <span class="ef-brand-sub">Lô của tôi</span>
+          </span>
         </RouterLink>
+
         <RouterLink
           v-if="detailTarget"
           :to="detailTarget"
-          class="small fw-semibold text-decoration-none text-body-secondary"
+          class="d-none d-md-inline small text-decoration-none ms-3"
         >
           Chi tiết lô
         </RouterLink>
-      </nav>
-      <div class="ms-auto d-flex align-items-center gap-2">
-        <span class="small fw-semibold text-truncate">{{ displayName }}</span>
-        <span
-          class="ef-avatar d-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary fw-bold"
-          :title="displayName"
-        >
-          {{ initials }}
-        </span>
-        <BButton size="sm" variant="outline-secondary" :disabled="isLoggingOut" @click="logout()">
-          Đăng xuất
-        </BButton>
+
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <span class="ef-avatar" :title="displayName" aria-hidden="true">{{ initials }}</span>
+          <span class="ef-user d-none d-sm-flex">
+            <span class="ef-user-name">{{ displayName }}</span>
+            <span class="ef-user-role">Công nhân</span>
+          </span>
+          <BButton
+            size="sm"
+            variant="danger"
+            :disabled="isLoggingOut"
+            title="Đăng xuất"
+            aria-label="Đăng xuất"
+            @click="logout()"
+          >
+            <FontAwesomeIcon icon="right-from-bracket" aria-hidden="true" />
+          </BButton>
+        </div>
       </div>
     </header>
 
-    <main class="flex-grow-1 px-3 py-3 px-lg-4 py-lg-4 mx-auto w-100 ef-farmer-main">
+    <main class="ef-farmer__main">
       <RouterView />
     </main>
 
-    <nav class="d-lg-none ef-farmer-nav bg-body border-top">
-      <div class="d-flex mx-auto" style="max-width: 640px">
-        <RouterLink
-          :to="{ name: 'farmer-home' }"
-          class="ef-farmer-nav-item flex-fill text-center text-primary fw-semibold text-decoration-none py-2"
-        >
-          <FontAwesomeIcon icon="seedling" aria-hidden="true" />
-          <span class="d-block small">Lô của tôi</span>
-        </RouterLink>
-      </div>
-    </nav>
   </div>
 </template>
 
 <style scoped>
-.ef-farmer-main {
-  max-width: 640px;
+.ef-farmer {
+  /* Toàn app đặt `html, body { overflow: hidden }` cho app shell, nên khu vực
+     công nhân phải tự làm vùng cuộn (giống LogLayout). Trước đây thiếu chỗ
+     này: danh sách 20 lô cao 6204px trên màn 844px nhưng KHÔNG cuộn được —
+     người dùng chỉ thấy 2 thẻ đầu, 18 thẻ còn lại không bao giờ tới được. */
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
 }
 
-.ef-brand-icon {
-  width: 36px;
-  height: 36px;
+.ef-farmer__top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
-.ef-avatar {
-  width: 32px;
-  height: 32px;
-  font-size: 0.72rem;
+.ef-farmer__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 10px 16px;
 }
 
-.ef-farmer-nav-item {
-  min-height: 48px;
+.ef-farmer__main {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  /* 96px trước đây để chừa chỗ cho thanh điều hướng đáy; thanh này đã bỏ vì chỉ
+     có một mục duy nhất, nên đệm đáy trở lại bình thường. */
+  padding: 20px 16px 32px;
 }
 
-@media (max-width: 991.98px) {
-  .ef-farmer-main {
-    padding-bottom: 5rem;
-  }
-
-  .ef-farmer-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 1030;
+/* Trên thiết bị cảm ứng, liên kết trong thanh trên (thương hiệu, "Chi tiết lô")
+   chỉ cao 20–33px — nhỏ hơn ngưỡng chạm 40px. Nới vùng chạm mà không đổi
+   giao diện. */
+@media (pointer: coarse) {
+  .ef-farmer__bar a,
+  .ef-farmer__bar button {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
   }
 }
 
 @media (min-width: 992px) {
-  .ef-farmer-main {
+  .ef-farmer__bar,
+  .ef-farmer__main {
+    /* Rộng bằng khung ghi nhật ký (1100px) để hai khu vực không nhảy bề ngang
+       khi công nhân chuyển qua lại. 960px trước đây để trống ~240px mỗi bên
+       trên màn 1440px. */
     max-width: 1100px;
+  }
+
+  .ef-farmer__main {
+    padding-bottom: 24px;
+  }
+}
+
+/* Màn rộng: nới thêm để lưới 3 cột thẻ lô dùng hết chỗ thay vì bỏ trống
+   ~185px mỗi bên. */
+@media (min-width: 1400px) {
+  .ef-farmer__bar,
+  .ef-farmer__main {
+    max-width: 1240px;
   }
 }
 </style>

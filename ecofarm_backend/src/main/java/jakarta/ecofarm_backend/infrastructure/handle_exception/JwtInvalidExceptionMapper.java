@@ -14,7 +14,7 @@ public class JwtInvalidExceptionMapper implements ExceptionMapper<JwtInvalidExce
     public Response toResponse(JwtInvalidException e) {
         ExceptionResponse exceptionResponse = ExceptionResponse.builder().code(e.getCode()).isSuccess(false).message(e.getMessage()).build();
 
-        return Response.status(Response.Status.BAD_REQUEST)
+        return Response.status(Response.Status.UNAUTHORIZED)
                 .type(MediaType.APPLICATION_JSON)
                 .entity(exceptionResponse)
                 .build();

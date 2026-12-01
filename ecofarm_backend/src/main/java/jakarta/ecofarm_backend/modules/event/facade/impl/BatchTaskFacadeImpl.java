@@ -133,7 +133,13 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
-        if (principal.hasRole(RoleEnum.FARMER.name())
+
+        boolean farmerOnly = principal.hasRole(RoleEnum.FARMER.name())
+                && !principal.hasRole(RoleEnum.ENGINEER.name())
+                && !principal.hasRole(RoleEnum.ADMIN.name())
+                && !principal.hasRole(RoleEnum.PACKER.name())
+                && !principal.hasRole(RoleEnum.QUALITY_CONTROL.name());
+        if (farmerOnly
                 && !Boolean.TRUE.equals(batchService.isAssigned(batchId, principal.getId()))) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }

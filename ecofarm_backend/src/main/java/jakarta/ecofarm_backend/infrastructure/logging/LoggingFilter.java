@@ -23,6 +23,11 @@ public class LoggingFilter implements ContainerRequestFilter, ContainerResponseF
     private static final Logger log = LogManager.getLogger(LoggingFilter.class);
     private static final String START_TIME_PROP = "logging.startTime";
 
+    private static final long SLOW_MS = 1_500L;
+
+    private static final boolean LOG_EVERY_REQUEST =
+            "full".equalsIgnoreCase(System.getProperty("ecofarm.http.access-log", ""));
+
     @Override
     public void filter(ContainerRequestContext requestContext) throws IOException {
         long startTime = System.currentTimeMillis();
@@ -40,6 +45,10 @@ public class LoggingFilter implements ContainerRequestFilter, ContainerResponseF
             if (principal != null) {
                 ThreadContext.put("email", principal.getName());
             }
+        }
+
+        if (!LOG_EVERY_REQUEST) {
+            return;
         }
 
         String method = requestContext.getMethod();
@@ -62,16 +71,28 @@ public class LoggingFilter implements ContainerRequestFilter, ContainerResponseF
             Long startTime = (Long) requestContext.getProperty(START_TIME_PROP);
             long duration = startTime != null ? System.currentTimeMillis() - startTime : 0;
 
-            String method = requestContext.getMethod();
-            String path = requestContext.getUriInfo().getRequestUri().getRawPath();
-            int status = responseContext.getStatus();
             String requestId = ThreadContext.get("requestId");
-
             if (requestId != null) {
                 responseContext.getHeaders().putSingle("X-Request-Id", requestId);
             }
 
-            log.info("[Outgoing] {} {} [Status: {}] (took {} ms)", method, path, status, duration);
+            int status = responseContext.getStatus();
+            boolean clientDenied = status == 401 || status == 403;
+            boolean clientError = status >= 400 && status < 500 && !clientDenied;
+            boolean serverError = status >= 500;
+            boolean slow = duration >= SLOW_MS;
+
+            if (!LOG_EVERY_REQUEST && !clientError && !serverError && !slow) {
+                return;
+            }
+
+            String method = requestContext.getMethod();
+            String path = requestContext.getUriInfo().getRequestUri().getRawPath();
+            if (serverError) {
+                log.error("[ServerError] {} {} [Status: {}] (took {} ms)", method, path, status, duration);
+            } else {
+                log.info("[Request] {} {} [Status: {}] (took {} ms)", method, path, status, duration);
+            }
         } finally {
             ThreadContext.clearMap();
         }

@@ -11,10 +11,6 @@ import java.io.InputStream;
 import java.util.Collection;
 import java.util.Collections;
 
-/**
- * Adapts an {@link EntityPart} and in-memory byte array into a Servlet {@link Part}
- * for compatibility with StorageService.
- */
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor

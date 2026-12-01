@@ -22,6 +22,7 @@ public class PublicTrace {
     QcMetricInfo metrics;
     List<EventData> timeline;
     BlockchainStatus blockchain;
+    AuthenticityInfo authenticity;
     RecallInfo recall;
     ScanInfo scanInfo;
 }

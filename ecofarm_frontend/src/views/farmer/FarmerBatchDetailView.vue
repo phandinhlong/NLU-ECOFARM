@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SoftBadge from '@/components/common/SoftBadge.vue'
+import StageRail from '@/components/common/StageRail.vue'
 import TaskList from '@/components/batch/TaskList.vue'
 import EventTimeline from '@/components/batch/EventTimeline.vue'
 import { useBatchQuery } from '@/composables/useBatches'
@@ -28,126 +29,170 @@ const tasksOpen = ref(true)
 </script>
 
 <template>
-  <div>
-    <RouterLink :to="{ name: 'farmer-home' }" class="small text-decoration-none d-inline-flex align-items-center gap-1">
+  <div class="ef-page">
+    <RouterLink :to="{ name: 'farmer-home' }" class="ef-back">
       <FontAwesomeIcon icon="arrow-left" aria-hidden="true" /> Lô của tôi
     </RouterLink>
 
-    <div v-if="isLoading" class="d-flex flex-column gap-2 py-3">
-      <span class="placeholder placeholder-glow col-8 rounded" style="height: 20px"></span>
-      <span class="placeholder placeholder-glow col-12 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-10 rounded" style="height: 14px"></span>
-      <span class="placeholder placeholder-glow col-6 rounded" style="height: 14px"></span>
+    <div v-if="isLoading" class="ef-skeleton-stack" aria-hidden="true">
+      <div class="ef-skeleton" style="width: 40%; height: 26px"></div>
+      <div class="ef-skeleton" style="height: 120px"></div>
+      <div class="ef-skeleton" style="height: 220px"></div>
     </div>
 
     <template v-else-if="isError">
-      <div v-if="errorStatus === 403" class="text-center py-5">
-        <p class="fw-semibold mb-3">Bạn không có quyền xem lô này</p>
-        <RouterLink :to="{ name: 'farmer-home' }" class="small d-inline-flex align-items-center gap-1">
+      <div v-if="errorStatus === 403 || errorStatus === 404" class="ef-empty">
+        <div class="ef-empty__icon">
+          <FontAwesomeIcon :icon="errorStatus === 404 ? 'inbox' : 'lock'" aria-hidden="true" />
+        </div>
+        <p class="ef-empty__title">
+          {{ errorStatus === 404 ? 'Không tìm thấy lô' : 'Bạn không có quyền xem lô này' }}
+        </p>
+        <RouterLink :to="{ name: 'farmer-home' }" class="btn btn-outline-secondary btn-sm">
           <FontAwesomeIcon icon="arrow-left" aria-hidden="true" /> Lô của tôi
         </RouterLink>
       </div>
-      <div v-else-if="errorStatus === 404" class="text-center py-5">
-        <p class="fw-semibold mb-3">Không tìm thấy lô</p>
-        <RouterLink :to="{ name: 'farmer-home' }" class="small d-inline-flex align-items-center gap-1">
-          <FontAwesomeIcon icon="arrow-left" aria-hidden="true" /> Lô của tôi
-        </RouterLink>
-      </div>
-      <BAlert v-else variant="danger" class="d-flex gap-2 align-items-center mt-3">
-        <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
-        <span>Không tải được lô: {{ problem?.message }}</span>
-        <BButton size="sm" variant="outline-danger" @click="refetch()">Thử lại</BButton>
+      <BAlert v-else variant="danger" class="d-flex flex-wrap gap-2 align-items-center">
+        <span class="flex-grow-1">Không tải được lô: {{ problem?.message }}</span>
+        <BButton size="sm" variant="outline-secondary" @click="refetch()">Thử lại</BButton>
       </BAlert>
     </template>
 
     <template v-else-if="data">
-      <div class="d-flex flex-wrap gap-3 align-items-center mb-3 mt-2">
-        <h1 class="h4 fw-bold mb-0">{{ data.batchCode }}</h1>
-        <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
-      </div>
+      <header class="ef-page-head">
+        <div>
+          <div class="ef-detail-head__row">
+            <h1 class="ef-page-title">{{ data.batchCode }}</h1>
+            <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
+          </div>
+          <p class="ef-page-sub">
+            {{ data.varietyName }} · <span class="ef-nowrap">{{ data.greenhouseCode }}</span>
+          </p>
+        </div>
+
+        <!-- Việc chính của công nhân là ghi nhật ký: để nút ở đầu trang thay vì
+             nằm cuối một khối dài phải cuộn mới thấy. -->
+        <div v-if="isFarmer" class="ef-page-actions">
+          <button
+            type="button"
+            class="btn btn-primary bdt-cta"
+            :disabled="locked"
+            :title="locked ? 'Lô đã khoá dữ liệu' : 'Ghi nhật ký canh tác'"
+            @click="router.push({ name: 'batch-log', params: { id } })"
+          >
+            <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Ghi nhật ký
+          </button>
+        </div>
+      </header>
 
       <BAlert v-if="locked" variant="warning">
-        <FontAwesomeIcon icon="lock" aria-hidden="true" /> Lô đã khóa dữ liệu. Không thể thêm hoặc sửa nhật ký canh tác.
+        <FontAwesomeIcon icon="lock" aria-hidden="true" />
+        Lô đã khóa dữ liệu. Không thể thêm hoặc sửa nhật ký canh tác.
       </BAlert>
 
-      <section class="border rounded-3 bg-body p-3 mb-3">
-        <div class="row g-3">
-          <div class="col-12">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="warehouse" aria-hidden="true" /> Nhà màng</div>
-            <div class="fw-semibold">{{ data.greenhouseCode }} · {{ data.greenhouseName }}</div>
-          </div>
-          <div class="col-12">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="seedling" aria-hidden="true" /> Giống</div>
-            <div class="fw-semibold">{{ data.varietyName }}</div>
-          </div>
-          <div class="col-6">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="calendar-days" aria-hidden="true" /> Ngày xuống giống</div>
-            <div>{{ formatDate(data.sowDate) }}</div>
-          </div>
-          <div class="col-6">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="calendar-days" aria-hidden="true" /> Ngày thụ phấn</div>
-            <div>{{ formatDate(data.pollinationDate) }}</div>
-          </div>
-          <div class="col-6">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="hourglass-half" aria-hidden="true" /> Thu hoạch dự kiến</div>
-            <div>{{ formatDate(data.expectedHarvestDate) }}</div>
-          </div>
-          <div class="col-6">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="box-open" aria-hidden="true" /> Ngày thu hoạch thực tế</div>
-            <div>{{ formatDate(data.harvestDate) }}</div>
-          </div>
-          <div class="col-6">
-            <div class="small text-body-secondary"><FontAwesomeIcon icon="list-check" aria-hidden="true" /> Số sự kiện</div>
-            <div>{{ data.eventCount }}</div>
+      <section class="ef-panel">
+        <div class="ef-panel__body">
+          <StageRail :status="data.status" size="lg" labels />
+        </div>
+      </section>
+
+      <section class="ef-panel">
+        <div class="ef-panel__head">
+          <h2 class="ef-panel__title">Thông tin lô</h2>
+        </div>
+        <div class="ef-panel__body">
+          <div class="ef-meta">
+            <div>
+              <div class="ef-meta__label">Nhà màng</div>
+              <div class="ef-meta__value">
+                <span class="ef-nowrap">{{ data.greenhouseCode }}</span> · {{ data.greenhouseName }}
+              </div>
+            </div>
+            <div>
+              <div class="ef-meta__label">Giống</div>
+              <div class="ef-meta__value">{{ data.varietyName }}</div>
+            </div>
+            <div>
+              <div class="ef-meta__label">Ngày xuống giống</div>
+              <div class="ef-meta__value">{{ formatDate(data.sowDate) }}</div>
+            </div>
+            <div>
+              <div class="ef-meta__label">Ngày thụ phấn</div>
+              <div class="ef-meta__value">{{ formatDate(data.pollinationDate) }}</div>
+            </div>
+            <div>
+              <div class="ef-meta__label">Thu hoạch dự kiến</div>
+              <div class="ef-meta__value">{{ formatDate(data.expectedHarvestDate) }}</div>
+            </div>
+            <div>
+              <div class="ef-meta__label">Ngày thu hoạch thực tế</div>
+              <div class="ef-meta__value">{{ formatDate(data.harvestDate) }}</div>
+            </div>
+            <div>
+              <div class="ef-meta__label">Số sự kiện</div>
+              <div class="ef-meta__value">{{ data.eventCount }}</div>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="border rounded-3 bg-body p-3">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
-          <p class="fw-semibold mb-0">
-            <FontAwesomeIcon icon="clock-rotate-left" aria-hidden="true" /> Nhật ký canh tác
+      <section class="ef-panel">
+        <div class="ef-panel__head">
+          <h2 class="ef-panel__title">Nhật ký canh tác</h2>
+          <div class="d-flex align-items-center gap-2">
+            <BButton
+              v-if="isFarmer && !locked"
+              size="sm"
+              variant="primary"
+              @click="router.push({ name: 'batch-log', params: { id } })"
+            >
+              <FontAwesomeIcon icon="plus" aria-hidden="true" /> Ghi nhật ký
+            </BButton>
             <BButton
               size="sm"
-              variant="link"
-              class="p-0 ms-1 text-body-secondary"
+              variant="outline-secondary"
               :aria-label="logOpen ? 'Thu gọn nhật ký' : 'Mở rộng nhật ký'"
+              :aria-expanded="logOpen"
               @click="logOpen = !logOpen"
             >
               <FontAwesomeIcon :icon="logOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
             </BButton>
-          </p>
-          <BButton
-            v-if="isFarmer && !locked"
-            size="sm"
-            variant="outline-primary"
-            @click="router.push({ name: 'batch-log', params: { id } })"
-          >
-            <FontAwesomeIcon icon="plus" aria-hidden="true" /> Ghi nhật ký
-          </BButton>
+          </div>
         </div>
-        <div v-show="logOpen" class="log-scroll">
-          <EventTimeline :batch-id="id" />
+        <div v-show="logOpen" class="ef-panel__body log-scroll">
+          <!-- Màn hình nhỏ chỉ cần vài dòng gần nhất; xem đầy đủ ở trang ghi nhật ký. -->
+          <EventTimeline :batch-id="id" :limit="5" />
+          <RouterLink
+            :to="{ name: 'batch-log', params: { id } }"
+            class="bdt-seeall"
+          >
+            Xem toàn bộ nhật ký
+            <FontAwesomeIcon icon="arrow-right" aria-hidden="true" />
+          </RouterLink>
         </div>
       </section>
 
-      <section class="border rounded-3 bg-body p-3 mb-3">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
-          <p class="fw-semibold mb-0">
-            <FontAwesomeIcon icon="list-check" aria-hidden="true" /> Công việc
-            <BButton
-              size="sm"
-              variant="link"
-              class="p-0 ms-1 text-body-secondary"
-              :aria-label="tasksOpen ? 'Thu gọn công việc' : 'Mở rộng công việc'"
-              @click="tasksOpen = !tasksOpen"
-            >
-              <FontAwesomeIcon :icon="tasksOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
-            </BButton>
-          </p>
+      <section class="ef-panel">
+        <div class="ef-panel__head">
+          <h2 class="ef-panel__title">Công việc</h2>
+          <BButton
+            size="sm"
+            variant="outline-secondary"
+            :aria-label="tasksOpen ? 'Thu gọn công việc' : 'Mở rộng công việc'"
+            :aria-expanded="tasksOpen"
+            @click="tasksOpen = !tasksOpen"
+          >
+            <FontAwesomeIcon :icon="tasksOpen ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
+          </BButton>
         </div>
-        <div v-show="tasksOpen" class="log-scroll">
-          <TaskList :batch-id="id" :is-engineer="false" :is-farmer="isFarmer" :locked="locked" :workers="[]" />
+        <div v-show="tasksOpen" class="ef-panel__body log-scroll">
+          <TaskList
+            :batch-id="id"
+            :is-engineer="false"
+            :is-farmer="isFarmer"
+            :locked="locked"
+            :workers="[]"
+          />
         </div>
       </section>
     </template>
@@ -155,6 +200,38 @@ const tasksOpen = ref(true)
 </template>
 
 <style scoped>
+/* Nút ghi nhật ký ở đầu trang: trên điện thoại chiếm trọn bề ngang vì đó là
+   việc chính của công nhân; từ máy tính bảng trở lên thu lại vừa phải. */
+.bdt-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.bdt-seeall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  min-height: 40px;
+  color: var(--brand-700);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bdt-seeall:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 575.98px) {
+  .ef-page-actions .bdt-cta {
+    width: 100%;
+  }
+}
+
 @media (min-width: 992px) {
   .log-scroll {
     max-height: 60vh;

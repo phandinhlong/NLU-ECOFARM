@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BrandHeader from '@/components/common/BrandHeader.vue'
 import { useChangePasswordMutation } from '@/composables/useAuth'
+import { authErrorMessage } from '@/utils/authError'
 import type { ChangePasswordRequest } from '@/api/types/auth'
 
 const route = useRoute()
@@ -13,7 +14,10 @@ const errors = reactive({ password: '', confirmPassword: '' })
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
 
-const { mutate: changePassword, isPending, isError, reset } = useChangePasswordMutation()
+const { mutate: changePassword, isPending, isError, error, reset } = useChangePasswordMutation()
+const serverError = computed(() =>
+  isError.value ? authErrorMessage(error.value, 'change-password') : '',
+)
 
 const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/
 
@@ -46,105 +50,91 @@ watch(form, () => {
 </script>
 
 <template>
-  <BContainer class="d-flex align-items-center justify-content-center min-vh-100 p-4">
-    <BCard class="w-100 p-4 p-sm-5 border-0 shadow" style="max-width: 420px">
+  <main class="ef-gate">
+    <div class="ef-gate__card">
       <template v-if="!isValid">
-        <BrandHeader title="Đặt lại mật khẩu thất bại" subtitle="Hệ thống truy xuất nguồn gốc dưa lưới" />
+        <BrandHeader
+          title="Đặt lại mật khẩu thất bại"
+          subtitle="Hệ thống truy xuất nguồn gốc dưa lưới"
+        />
 
-        <div class="d-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger mx-auto my-4" style="width: 3.5rem; height: 3.5rem">
-          <svg width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-            <path d="M18 6 6 18"></path>
-            <path d="m6 6 12 12"></path>
-          </svg>
+        <div class="ef-gate__icon ef-gate__icon--bad">
+          <FontAwesomeIcon icon="xmark" aria-hidden="true" />
         </div>
 
-        <p class="text-center small text-body-secondary mb-4">
+        <p class="ef-help text-center mb-4">
           Liên kết không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu lại liên kết đặt lại mật khẩu.
         </p>
 
-        <BButton to="/login" variant="primary" class="w-100 small shadow-sm">Về trang đăng nhập</BButton>
-        <p class="text-center fs-xs text-body-secondary mt-3 mb-0">
-          <RouterLink to="/forgot-password" class="fw-medium link-primary link-underline-opacity-0 link-underline-opacity-100-hover">
-            Yêu cầu liên kết mới
-          </RouterLink>
+        <BButton to="/login" variant="primary" class="w-100">Về trang đăng nhập</BButton>
+        <p class="ef-gate__note">
+          <RouterLink to="/forgot-password">Yêu cầu liên kết mới</RouterLink>
         </p>
       </template>
 
       <template v-else>
         <BrandHeader title="Đặt mật khẩu mới" subtitle="Nhập mật khẩu mới cho tài khoản của bạn" />
 
-        <form class="d-flex flex-column gap-3 mt-4" novalidate @submit.prevent="submit">
+        <form class="ef-stack mt-4" novalidate @submit.prevent="submit">
+          <p v-if="serverError" class="ef-error ef-server-error text-danger" role="alert">
+            <FontAwesomeIcon icon="circle-exclamation" aria-hidden="true" />
+            <span>{{ serverError }}</span>
+          </p>
+
           <div>
-            <label class="form-label small fw-medium mb-1" for="newPassword">Mật khẩu</label>
-            <div class="position-relative">
+            <label class="ef-label" for="newPassword">Mật khẩu</label>
+            <div class="ef-input-eye">
               <BFormInput
-                  id="newPassword"
-                  v-model="form.password"
-                  class="border-0 shadow-sm small pe-5"
-                  name="password"
-                  placeholder="Nhập mật khẩu"
-                  :type="showPassword ? 'text' : 'password'"
-                  required
+                id="newPassword"
+                v-model="form.password"
+                name="password"
+                placeholder="Nhập mật khẩu"
+                :type="showPassword ? 'text' : 'password'"
+                required
               />
               <button
-                  class="btn border-0 position-absolute top-0 end-0 h-100 d-flex align-items-center pe-3 text-body-secondary"
-                  type="button"
-                  aria-label="Hiện hoặc ẩn mật khẩu"
-                  @click="showPassword = !showPassword"
+                class="ef-eye"
+                type="button"
+                aria-label="Hiện hoặc ẩn mật khẩu"
+                @click="showPassword = !showPassword"
               >
-                <svg v-if="showPassword" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-                  <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
-                  <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
-                  <path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
-                  <line x1="2" x2="22" y1="2" y2="22"></line>
-                </svg>
-                <svg v-else width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
+                <FontAwesomeIcon :icon="showPassword ? 'eye-slash' : 'eye'" aria-hidden="true" />
               </button>
             </div>
-            <p v-if="errors.password" class="small text-danger mt-2 mb-0">{{ errors.password }}</p>
+            <p v-if="errors.password" class="ef-error">{{ errors.password }}</p>
           </div>
 
           <div>
-            <label class="form-label small fw-medium mb-1" for="newConfirmPassword">Xác nhận mật khẩu</label>
-            <div class="position-relative">
+            <label class="ef-label" for="newConfirmPassword">Xác nhận mật khẩu</label>
+            <div class="ef-input-eye">
               <BFormInput
-                  id="newConfirmPassword"
-                  v-model="form.confirmPassword"
-                  class="border-0 shadow-sm small pe-5"
-                  name="confirmPassword"
-                  placeholder="Nhập lại mật khẩu"
-                  :type="showConfirmPassword ? 'text' : 'password'"
-                  required
+                id="newConfirmPassword"
+                v-model="form.confirmPassword"
+                name="confirmPassword"
+                placeholder="Nhập lại mật khẩu"
+                :type="showConfirmPassword ? 'text' : 'password'"
+                required
               />
               <button
-                  class="btn border-0 position-absolute top-0 end-0 h-100 d-flex align-items-center pe-3 text-body-secondary"
-                  type="button"
-                  aria-label="Hiện hoặc ẩn mật khẩu"
-                  @click="showConfirmPassword = !showConfirmPassword"
+                class="ef-eye"
+                type="button"
+                aria-label="Hiện hoặc ẩn mật khẩu"
+                @click="showConfirmPassword = !showConfirmPassword"
               >
-                <svg v-if="showConfirmPassword" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-                  <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
-                  <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
-                  <path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
-                  <line x1="2" x2="22" y1="2" y2="22"></line>
-                </svg>
-                <svg v-else width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
+                <FontAwesomeIcon
+                  :icon="showConfirmPassword ? 'eye-slash' : 'eye'"
+                  aria-hidden="true"
+                />
               </button>
             </div>
-            <p v-if="errors.confirmPassword" class="small text-danger mt-2 mb-0">{{ errors.confirmPassword }}</p>
+            <p v-if="errors.confirmPassword" class="ef-error">{{ errors.confirmPassword }}</p>
           </div>
 
-          <BButton variant="primary" class="w-100 mt-2 small shadow-sm" type="submit" :disabled="isPending">
+          <BButton variant="primary" class="w-100" type="submit" :disabled="isPending">
             {{ isPending ? 'Đang lưu...' : 'Đặt lại mật khẩu' }}
           </BButton>
         </form>
       </template>
-    </BCard>
-  </BContainer>
+    </div>
+  </main>
 </template>

@@ -1,72 +1,40 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import EfPagination from './EfPagination.vue'
 
 const props = withDefaults(
   defineProps<{
     page: number
-    totalPages: number
-    totalElements: number
     size: number
-    unit: string
+    total: number
+    unit?: string
+    sizes?: number[]
+    hasMore?: boolean
+    loading?: boolean
   }>(),
-  { unit: 'bản ghi' },
+  { unit: 'bản ghi', sizes: () => [10, 20, 50], hasMore: false, loading: false },
 )
 
-const emit = defineEmits<{ (event: 'update:page', value: number): void }>()
-
-const start = computed(() => (props.totalElements === 0 ? 0 : props.page * props.size + 1))
-const end = computed(() => Math.min((props.page + 1) * props.size, props.totalElements))
-const lastPage = computed(() => Math.max(props.totalPages, 1))
-
-const pageNumbers = computed<number[]>(() => {
-  const total = lastPage.value
-  const current = props.page
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index)
-  const from = Math.max(0, Math.min(current - 2, total - 5))
-  return Array.from({ length: 5 }, (_, index) => from + index)
-})
-
-const goTo = (value: number) => {
-  if (value < 0 || value >= lastPage.value || value === props.page) return
-  emit('update:page', value)
-}
+const emit = defineEmits<{
+  (e: 'update:page', value: number): void
+  (e: 'update:size', value: number): void
+  (e: 'load-more'): void
+}>()
 </script>
 
 <template>
-  <footer
-    class="d-flex flex-wrap gap-2 justify-content-between align-items-center px-3 py-2 border-top small text-body-secondary"
-  >
-    <span>
-      Hiển thị <strong class="text-body">{{ start }} – {{ end }}</strong> trong tổng số
-      <strong class="text-body">{{ totalElements }}</strong> {{ unit }}
-    </span>
-
-    <nav aria-label="Phân trang">
-      <ul class="pagination pagination-sm mb-0">
-        <li class="page-item" :class="{ disabled: page === 0 }">
-          <button class="page-link" type="button" :disabled="page === 0" @click="goTo(page - 1)">
-            &lt;
-          </button>
-        </li>
-        <li
-          v-for="item in pageNumbers"
-          :key="item"
-          class="page-item"
-          :class="{ active: item === page }"
-        >
-          <button class="page-link" type="button" @click="goTo(item)">{{ item + 1 }}</button>
-        </li>
-        <li class="page-item" :class="{ disabled: page + 1 >= lastPage }">
-          <button
-            class="page-link"
-            type="button"
-            :disabled="page + 1 >= lastPage"
-            @click="goTo(page + 1)"
-          >
-            &gt;
-          </button>
-        </li>
-      </ul>
-    </nav>
-  </footer>
+  <EfPagination
+    :page="page"
+    :size="size"
+    :total="total"
+    :unit="unit"
+    :sizes="sizes"
+    :hasMore="hasMore"
+    :loading="loading"
+    :showSizeSelector="true"
+    :showQuickJumper="false"
+    @update:page="emit('update:page', $event)"
+    @update:size="emit('update:size', $event)"
+    @load-more="emit('load-more')"
+  />
 </template>

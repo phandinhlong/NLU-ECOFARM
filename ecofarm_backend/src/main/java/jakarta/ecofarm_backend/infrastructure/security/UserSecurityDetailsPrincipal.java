@@ -18,7 +18,6 @@ public class UserSecurityDetailsPrincipal implements Principal {
     private String email;
     private Set<String> roles;
 
-
     @Override
     public String getName() {
         return this.email;

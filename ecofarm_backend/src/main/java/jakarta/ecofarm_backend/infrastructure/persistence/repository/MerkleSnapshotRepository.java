@@ -7,12 +7,12 @@ import java.util.List;
 public interface MerkleSnapshotRepository {
     void persist(MerkleSnapshot snapshot);
 
-    void updateLeavesJson(Long snapshotId, String leavesJson);
-
     MerkleSnapshot findById(Long id);
 
     List<MerkleSnapshot> findAll();
 
     MerkleSnapshot findByBatchId(Long batchId);
+
+    MerkleSnapshot findByBatchIdAndMerkleRoot(Long batchId, String merkleRoot);
 
 }

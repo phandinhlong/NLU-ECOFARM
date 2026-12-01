@@ -20,7 +20,6 @@ public class CreateBatchRequest {
     @Positive(message = "Invalid variety id")
     private Long varietyId;
 
-
     @NotBlank(message = "Sow date must not be blank")
     @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "Ngày gieo phải có dạng yyyy-MM-dd")
     private String sowDate;

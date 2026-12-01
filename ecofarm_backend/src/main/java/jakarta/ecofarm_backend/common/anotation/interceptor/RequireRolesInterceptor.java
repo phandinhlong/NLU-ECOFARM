@@ -42,7 +42,7 @@ public class RequireRolesInterceptor {
 
     private void checkAuthenticated() {
         if (securityContext.getUserPrincipal() == null) {
-            throw new NotAuthorizedException("Cookie");   // 401
+            throw new NotAuthorizedException("Cookie");
         }
     }
 
