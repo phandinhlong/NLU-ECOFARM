@@ -17,6 +17,7 @@ export const useCreateEventMutation = (batchId: Ref<number>) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['events', batchId] })
       queryClient.invalidateQueries({ queryKey: ['batch', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['batches'] })
     },
   })
 }

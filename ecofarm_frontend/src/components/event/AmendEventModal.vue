@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import EfDatePicker from '@/components/common/EfDatePicker.vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import EfSelect from '@/components/common/EfSelect.vue'
 import { useAmendEventMutation, useEventQuery } from '@/composables/useEventReview'
 import { AMEND_REASON_LABELS, EVENT_FIELDS, type AmendReason } from '@/api/types/event'
@@ -14,20 +13,53 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
 
-// occurredAt có thể là epoch ms (number) hoặc chuỗi ISO tuỳ nguồn dữ liệu.
-const toLocalInput = (iso: string | number | null | undefined) => {
-  const d = iso ? new Date(iso) : new Date()
+const toLocalInput = (value: unknown): string => {
+  if (value === null || value === undefined || value === '') return ''
+  const text = String(value)
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)) return text
+  const d = new Date(text)
+  if (Number.isNaN(d.getTime())) return text
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+const formatRealtime = (d: Date) =>
+  d.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  })
+
 const eventIdRef = computed(() => (props.modelValue ? props.eventId : null))
-const { data: event } = useEventQuery(eventIdRef)
+const { data: event, isLoading } = useEventQuery(eventIdRef)
 const mutation = useAmendEventMutation()
 
-const occurredAt = ref('')
+const realtimeClock = ref(formatRealtime(new Date()))
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+const stopClock = () => {
+  if (clockTimer !== null) {
+    clearInterval(clockTimer)
+    clockTimer = null
+  }
+}
+
+const startClock = () => {
+  stopClock()
+  realtimeClock.value = formatRealtime(new Date())
+  clockTimer = setInterval(() => {
+    realtimeClock.value = formatRealtime(new Date())
+  }, 1000)
+}
+
+onUnmounted(stopClock)
+
 const data = ref<Record<string, unknown>>({})
-const reasonCode = ref<AmendReason>('WRONG_QUANTITY')
+const reasonCode = ref<AmendReason>('TASK_COMPLETED_WELL')
 const note = ref('')
 
 const fields = computed(() => (event.value ? EVENT_FIELDS[event.value.eventType] ?? [] : []))
@@ -45,37 +77,69 @@ const reasonOptionItems = reasonOptions.map(([value, label]) => ({ value, label 
 /** Danh sách chuỗi trong EVENT_FIELDS → options của EfSelect. */
 const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
 const noteRequired = computed(() => reasonCode.value === 'OTHER')
+const missingFields = computed(() =>
+  fields.value
+    .filter((f) => {
+      const value = data.value[f.key]
+      return value === '' || value === undefined || value === null
+    })
+    .map((f) => f.label),
+)
 const canSubmit = computed(
   () =>
-    !!occurredAt.value &&
+    !!event.value &&
+    missingFields.value.length === 0 &&
     (!noteRequired.value || note.value.trim().length > 0) &&
     !mutation.isPending.value,
 )
 
+const hydrateFromEvent = () => {
+  const ev = event.value
+  if (!ev) return
+  const next: Record<string, unknown> = { ...(ev.data ?? {}) }
+  for (const f of EVENT_FIELDS[ev.eventType] ?? []) {
+    if (f.type === 'datetime-local' && next[f.key] != null) {
+      next[f.key] = toLocalInput(next[f.key])
+    }
+  }
+  data.value = next
+}
+
 watch(
   () => props.modelValue,
   (open) => {
-    if (!open) return
+    if (!open) {
+      stopClock()
+      return
+    }
     mutation.reset()
-    occurredAt.value = ''
-    data.value = {}
-    reasonCode.value = 'WRONG_QUANTITY'
+    reasonCode.value = 'TASK_COMPLETED_WELL'
     note.value = ''
+    data.value = {}
+    startClock()
+    hydrateFromEvent()
   },
+  { immediate: true },
 )
 
-watch(event, (value) => {
-  if (!value || !props.modelValue) return
-  occurredAt.value = toLocalInput(value.occurredAt)
-  data.value = { ...(value.data ?? {}) }
-})
+watch(
+  event,
+  (value) => {
+    if (!value || !props.modelValue) return
+    hydrateFromEvent()
+  },
+  { immediate: true },
+)
 
 const onSubmit = () => {
-  if (!canSubmit.value) return
-  const cleaned: Record<string, unknown> = {}
+  if (!canSubmit.value || !event.value) return
+  const cleaned: Record<string, unknown> = { ...(event.value.data ?? {}) }
   for (const f of fields.value) {
     const value = data.value[f.key]
-    if (value === '' || value === undefined || value === null) continue
+    if (value === '' || value === undefined || value === null) {
+      delete cleaned[f.key]
+      continue
+    }
     cleaned[f.key] = f.type === 'number' ? Number(value) : value
   }
   mutation.mutate(
@@ -83,7 +147,6 @@ const onSubmit = () => {
       id: props.eventId,
       input: {
         clientEventId: crypto.randomUUID(),
-        occurredAt: new Date(occurredAt.value).toISOString(),
         data: cleaned,
         reasonCode: reasonCode.value,
         note: note.value.trim() || undefined,
@@ -107,7 +170,8 @@ const onSubmit = () => {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="ef-stack">
-      <div v-if="event" class="ef-ledger">
+      <div v-if="isLoading && !event" class="ef-skeleton" style="height: 72px" />
+      <div v-else-if="event" class="ef-ledger">
         <div class="ef-ledger__title mb-2">Giá trị hiện tại</div>
         <dl class="ef-data-list">
           <div v-for="entry in currentEntries" :key="entry.key" class="ef-data-list__row">
@@ -122,14 +186,11 @@ const onSubmit = () => {
       </div>
 
       <div>
-        <span class="ef-label d-block">Thời điểm</span>
-        <EfDatePicker
-          id="amend-occurred-at"
-          v-model="occurredAt"
-          mode="datetime"
-          label="Thời điểm"
-          placeholder="dd/mm/yyyy hh:mm"
-        />
+        <span class="ef-label d-block">Thời điểm đính chính</span>
+        <div class="form-control bg-body-tertiary text-body-secondary ef-mono" aria-live="off">
+          {{ realtimeClock }}
+        </div>
+        <p class="ef-help mb-0">Ghi nhận tự động theo thời gian thực của hệ thống.</p>
       </div>
 
       <div v-for="f in fields" :key="f.key">
@@ -173,6 +234,9 @@ const onSubmit = () => {
       <div v-if="mutation.isError.value" class="alert alert-danger mb-0">
         {{ mutation.error.value?.message }}
       </div>
+      <p v-else-if="missingFields.length" class="ef-help mb-0">
+        Còn thiếu: {{ missingFields.join(', ') }}.
+      </p>
     </div>
   </BModal>
 </template>

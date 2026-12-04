@@ -17,6 +17,7 @@ export const useCreateTaskMutation = (batchId: Ref<number>) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks', batchId] })
       queryClient.invalidateQueries({ queryKey: ['batch', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['batches'] })
     },
   })
 }
@@ -29,6 +30,7 @@ export const useCompleteTaskMutation = (batchId: Ref<number>) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks', batchId] })
       queryClient.invalidateQueries({ queryKey: ['batch', batchId] })
+      queryClient.invalidateQueries({ queryKey: ['batches'] })
     },
   })
 }

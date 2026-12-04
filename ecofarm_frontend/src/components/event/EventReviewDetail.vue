@@ -7,6 +7,7 @@ import ReassignApproverModal from '@/components/event/ReassignApproverModal.vue'
 import { useApproveEventMutation, useEventQuery } from '@/composables/useEventReview'
 import { useEventReviewStore, useUserStore } from '@/stores'
 import {
+  AMENDABLE_EVENT_TYPES,
   AMEND_REASON_LABELS,
   CHAIN_STATUS_LABELS,
   CHAIN_STATUS_TONES,
@@ -197,14 +198,18 @@ const reassigned = ref(false)
         Đính chính: {{ amendLabel }}<span v-if="event.amendNote"> — {{ event.amendNote }}</span>
       </BAlert>
 
-      <div v-if="event.reviewStatus === 'UNREVIEWED'" class="ef-action-row">
+      <div v-if="event.reviewStatus === 'UNREVIEWED' && event.status !== 'SUPERSEDED'" class="ef-action-row">
         <BButton variant="primary" @click="showApproveConfirm = true">
           <FontAwesomeIcon icon="check" aria-hidden="true" /> Duyệt
         </BButton>
         <BButton variant="outline-danger" @click="rejectOpen = true">
           <FontAwesomeIcon icon="xmark" aria-hidden="true" /> Từ chối
         </BButton>
-        <BButton variant="outline-secondary" @click="amendOpen = true">
+        <BButton
+          v-if="AMENDABLE_EVENT_TYPES.has(event.eventType)"
+          variant="outline-secondary"
+          @click="amendOpen = true"
+        >
           <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Đính chính
         </BButton>
         <BButton

@@ -103,9 +103,15 @@ const harvestMutation = useHarvestMutation()
 const loadBatches = async () => {
   isLoadingBatches.value = true
   try {
-    const growingRes = await batchService.listBatches({ status: 'GROWING' })
-    const passedRes = await batchService.listBatches({ status: 'QC_PASSED' })
-    const combined = [...(growingRes?.content ?? []), ...(passedRes?.content ?? [])]
+    const responses = await Promise.all([
+      batchService.listBatches({ status: 'ISOLATING' }),
+      batchService.listBatches({ status: 'POLLINATED' }),
+      batchService.listBatches({ status: 'SOWN' }),
+      batchService.listBatches({ status: 'GROWING' }),
+      batchService.listBatches({ status: 'QC_PASSED' }),
+      batchService.listBatches({ status: 'HARVESTED' }),
+    ])
+    const combined = responses.flatMap((res) => res?.content ?? [])
     const map = new Map<number, Batch>()
     combined.forEach((b) => map.set(b.id, b))
     batchList.value = Array.from(map.values())

@@ -5,6 +5,7 @@ import AmendEventModal from '@/components/event/AmendEventModal.vue'
 import { useEventsQuery } from '@/composables/useEvents'
 import { useUserStore } from '@/stores'
 import {
+  AMENDABLE_EVENT_TYPES,
   CHAIN_STATUS_LABELS,
   CHAIN_STATUS_TONES,
   EVENT_FIELDS,
@@ -149,7 +150,7 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
             :variant="CHAIN_STATUS_TONES[event.status]"
           />
           <BButton
-            v-if="isEngineer && !compact"
+            v-if="isEngineer && !compact && event.status !== 'SUPERSEDED' && AMENDABLE_EVENT_TYPES.has(event.eventType)"
             size="sm"
             variant="link"
             class="ms-auto text-body-secondary"

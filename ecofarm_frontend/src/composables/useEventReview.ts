@@ -42,6 +42,7 @@ const invalidate = (queryClient: ReturnType<typeof useQueryClient>) => {
   queryClient.invalidateQueries({ queryKey: ['events'] })
   queryClient.invalidateQueries({ queryKey: ['event-review'] })
   queryClient.invalidateQueries({ queryKey: ['batch'] })
+  queryClient.invalidateQueries({ queryKey: ['batches'] })
 }
 
 export const useApproveEventMutation = () => {

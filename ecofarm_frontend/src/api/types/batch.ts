@@ -284,6 +284,9 @@ export interface VerifyResult {
 
 export type BatchStatus =
   | 'DRAFT'
+  | 'SOWN'
+  | 'POLLINATED'
+  | 'ISOLATING'
   | 'GROWING'
   | 'HARVESTED'
   | 'QC_PASSED'
@@ -366,6 +369,9 @@ type Tone = 'success' | 'warning' | 'danger' | 'info' | 'muted'
 
 export const STATUS_META: Record<BatchStatus, { label: string; tone: Tone; locked: boolean }> = {
   DRAFT: { label: 'Nháp', tone: 'muted', locked: false },
+  SOWN: { label: 'Đã gieo hạt', tone: 'info', locked: false },
+  POLLINATED: { label: 'Đã thụ phấn', tone: 'info', locked: false },
+  ISOLATING: { label: 'Đang cách ly', tone: 'warning', locked: false },
   GROWING: { label: 'Đang canh tác', tone: 'info', locked: false },
   HARVESTED: { label: 'Đã thu hoạch', tone: 'info', locked: false },
   QC_PASSED: { label: 'Đạt kiểm định', tone: 'success', locked: false },
@@ -407,10 +413,13 @@ export const anchorStatusLabel = (status?: string | null, fallback = 'Chưa neo'
 }
 
 export const ALLOWED_NEXT: Record<BatchStatus, BatchStatus[]> = {
-  DRAFT: ['GROWING'],
-  GROWING: ['HARVESTED'],
-  HARVESTED: ['QC_PASSED', 'REJECTED'],
-  QC_PASSED: ['ANCHORING'],
+  DRAFT: ['SOWN'],
+  SOWN: ['POLLINATED'],
+  POLLINATED: ['ISOLATING'],
+  ISOLATING: ['QC_PASSED', 'HARVESTED', 'REJECTED'],
+  GROWING: ['SOWN', 'POLLINATED', 'ISOLATING', 'QC_PASSED', 'HARVESTED'],
+  QC_PASSED: ['HARVESTED', 'ANCHORING'],
+  HARVESTED: ['ANCHORING'],
   REJECTED: [],
   ANCHORING: ['ACTIVE', 'ANCHOR_FAILED'],
   ANCHOR_FAILED: ['ANCHORING'],

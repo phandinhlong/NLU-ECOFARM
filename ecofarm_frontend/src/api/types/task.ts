@@ -1,6 +1,7 @@
 export type TaskStatus = 'ASSIGNED' | 'COMPLETED' | 'CANCELLED'
 
 export type TaskType =
+  | 'SOWING'
   | 'POLLINATION'
   | 'IRRIGATE'
   | 'FERTILIZE_IRRIGATE'
@@ -36,6 +37,7 @@ export interface CompleteTaskInput {
 }
 
 export const TASK_TYPE_LABELS: Record<string, string> = {
+  SOWING: 'Gieo hạt',
   POLLINATION: 'Thụ phấn',
   IRRIGATE: 'Tưới nước',
   FERTILIZE_IRRIGATE: 'Bón phân',
@@ -60,6 +62,12 @@ export const TASK_FIELDS: Record<
   string,
   { key: string; label: string; type: 'number' | 'text' | 'datetime-local' | 'select'; options?: string[] }[]
 > = {
+  SOWING: [
+    { key: 'varietyId', label: 'Mã giống', type: 'number' },
+    { key: 'sowDate', label: 'Ngày gieo hạt', type: 'datetime-local' },
+    { key: 'seedLot', label: 'Mã lô hạt giống', type: 'text' },
+    { key: 'quantity', label: 'Số lượng hạt', type: 'number' },
+  ],
   POLLINATION: [
     { key: 'pollinationDate', label: 'Ngày thụ phấn', type: 'datetime-local' },
     { key: 'method', label: 'Phương pháp', type: 'select', options: ['manual', 'bee'] },

@@ -170,7 +170,7 @@ const focus = computed(() => {
   const count = (status: Batch['status']) => list.filter((r) => r.status === status).length
   return {
     total: list.length,
-    growing: count('GROWING'),
+    growing: count('GROWING') + count('SOWN') + count('POLLINATED') + count('ISOLATING'),
     draft: count('DRAFT'),
     harvested: count('HARVESTED') + count('QC_PASSED'),
     active: count('ACTIVE') + count('SHIPPED'),
@@ -436,6 +436,7 @@ onMounted(reload)
       :tone="focus.open > 0 ? 'agri' : 'tech'"
       :items="[
         { label: 'Bản nháp', value: focus.draft, tone: 'muted' },
+        { label: 'Đang canh tác', value: focus.growing, tone: focus.growing > 0 ? 'ok' : 'muted' },
         { label: 'Sẵn sàng thu hoạch', value: focus.harvested, tone: focus.harvested > 0 ? 'warn' : 'muted' },
         { label: 'Đã kích hoạt tem', value: focus.active, tone: 'ok' },
       ]"

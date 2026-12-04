@@ -263,24 +263,28 @@ const confirmDelete = () => {
 
 const stages: { key: BatchStatus; label: string }[] = [
   { key: 'DRAFT', label: 'Nháp' },
-  { key: 'GROWING', label: 'Canh tác' },
-  { key: 'HARVESTED', label: 'Thu hoạch' },
+  { key: 'SOWN', label: 'Gieo hạt' },
+  { key: 'POLLINATED', label: 'Thụ phấn' },
+  { key: 'ISOLATING', label: 'Cách ly' },
   { key: 'QC_PASSED', label: 'Kiểm định' },
-  { key: 'ANCHORING', label: 'Neo chuỗi' },
+  { key: 'HARVESTED', label: 'Thu hoạch' },
   { key: 'ACTIVE', label: 'Kích hoạt' },
 ]
 
 const stageIndex: Record<BatchStatus, number> = {
   DRAFT: 0,
+  SOWN: 1,
   GROWING: 1,
-  HARVESTED: 2,
-  QC_PASSED: 3,
-  REJECTED: 3,
-  ANCHORING: 4,
-  ANCHOR_FAILED: 4,
-  ACTIVE: 5,
-  SHIPPED: 5,
-  RECALLED: 5,
+  POLLINATED: 2,
+  ISOLATING: 3,
+  QC_PASSED: 4,
+  REJECTED: 4,
+  HARVESTED: 5,
+  ANCHORING: 6,
+  ANCHOR_FAILED: 6,
+  ACTIVE: 6,
+  SHIPPED: 6,
+  RECALLED: 6,
 }
 
 const stageState = (index: number) => {
@@ -298,8 +302,10 @@ const stageDate = (key: BatchStatus): string => {
   switch (key) {
     case 'DRAFT':
       return toIsoDate(b.createdAt) ? fmt(b.createdAt) : ''
-    case 'GROWING':
+    case 'SOWN':
       return toIsoDate(b.sowDate) ? fmt(b.sowDate) : ''
+    case 'POLLINATED':
+      return toIsoDate(b.pollinationDate) ? fmt(b.pollinationDate) : ''
     case 'HARVESTED':
       return toIsoDate(b.harvestDate) ? fmt(b.harvestDate) : ''
     case 'ACTIVE':

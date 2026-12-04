@@ -18,24 +18,28 @@ const props = withDefaults(
 
 const STAGES: { key: BatchStatus; label: string }[] = [
   { key: 'DRAFT', label: 'Nháp' },
-  { key: 'GROWING', label: 'Canh tác' },
-  { key: 'HARVESTED', label: 'Thu hoạch' },
+  { key: 'SOWN', label: 'Gieo hạt' },
+  { key: 'POLLINATED', label: 'Thụ phấn' },
+  { key: 'ISOLATING', label: 'Cách ly' },
   { key: 'QC_PASSED', label: 'Kiểm định' },
-  { key: 'ANCHORING', label: 'Neo chuỗi' },
+  { key: 'HARVESTED', label: 'Thu hoạch' },
   { key: 'ACTIVE', label: 'Kích hoạt' },
 ]
 
 const INDEX: Record<string, number> = {
   DRAFT: 0,
+  SOWN: 1,
   GROWING: 1,
-  HARVESTED: 2,
-  QC_PASSED: 3,
-  ANCHORING: 4,
-  ACTIVE: 5,
-  SHIPPED: 5,
-  REJECTED: 3,
-  ANCHOR_FAILED: 4,
-  RECALLED: 5,
+  POLLINATED: 2,
+  ISOLATING: 3,
+  QC_PASSED: 4,
+  REJECTED: 4,
+  HARVESTED: 5,
+  ANCHORING: 6,
+  ANCHOR_FAILED: 6,
+  ACTIVE: 6,
+  SHIPPED: 6,
+  RECALLED: 6,
 }
 
 const FAILED = new Set(['REJECTED', 'ANCHOR_FAILED', 'RECALLED'])
@@ -118,7 +122,7 @@ const ariaLabel = computed(
      Trước đây `justify-content: space-between` chia theo bề rộng chữ nên nhãn
      "Kiểm định" lệch hẳn sang phải so với đoạn của nó. */
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   font-size: var(--fs-xs); /* 12px */
   color: var(--ink-400);

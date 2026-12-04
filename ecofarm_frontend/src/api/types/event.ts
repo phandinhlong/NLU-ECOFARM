@@ -45,14 +45,32 @@ export interface CultivationEvent {
   amendNote?: string | null
 }
 
-export type AmendReason = 'WRONG_QUANTITY' | 'WRONG_BED' | 'WRONG_TIME' | 'OTHER'
+export type AmendReason =
+  | 'TASK_COMPLETED_WELL'
+  | 'WRONG_QUANTITY'
+  | 'WRONG_BED'
+  | 'WRONG_TIME'
+  | 'OTHER'
 
 export const AMEND_REASON_LABELS: Record<AmendReason, string> = {
+  TASK_COMPLETED_WELL: 'Công việc hoàn thành tốt',
   WRONG_QUANTITY: 'Sai số lượng',
   WRONG_BED: 'Sai luống',
   WRONG_TIME: 'Sai thời điểm',
   OTHER: 'Khác',
 }
+
+export const AMENDABLE_EVENT_TYPES = new Set<EventType>([
+  'SOWING',
+  'POLLINATION',
+  'IRRIGATE',
+  'FERTILIZE_IRRIGATE',
+  'PRUNE_SHOOTS',
+  'POLLINATION_ISOLATION',
+  'BRIX_MEASUREMENT',
+  'HARVEST',
+  'NOTE',
+])
 
 export interface RejectEventInput {
   reason: string
@@ -64,7 +82,7 @@ export interface ReassignApproverInput {
 
 export interface AmendEventInput {
   clientEventId: string
-  occurredAt: string
+  occurredAt?: string
   data: Record<string, unknown>
   reasonCode: AmendReason
   note?: string
@@ -142,6 +160,12 @@ export const EVENT_FIELDS: Record<
   string,
   { key: string; label: string; type: 'number' | 'text' | 'datetime-local' | 'select'; options?: string[] }[]
 > = {
+  SOWING: [
+    { key: 'varietyId', label: 'Mã giống', type: 'number' },
+    { key: 'sowDate', label: 'Ngày gieo hạt', type: 'datetime-local' },
+    { key: 'seedLot', label: 'Mã lô hạt giống', type: 'text' },
+    { key: 'quantity', label: 'Số lượng hạt', type: 'number' },
+  ],
   POLLINATION: [
     { key: 'pollinationDate', label: 'Ngày thụ phấn', type: 'datetime-local' },
     { key: 'method', label: 'Phương pháp', type: 'select', options: ['manual', 'bee'] },
@@ -165,6 +189,16 @@ export const EVENT_FIELDS: Record<
     { key: 'stoppedAt', label: 'Thời điểm ngừng', type: 'datetime-local' },
     { key: 'isolationDays', label: 'Số ngày cách li', type: 'number' },
     { key: 'reason', label: 'Lý do', type: 'text' },
+  ],
+  BRIX_MEASUREMENT: [
+    { key: 'brix', label: 'Độ Brix (°Bx)', type: 'number' },
+    { key: 'sampleCount', label: 'Số mẫu đo', type: 'number' },
+    { key: 'measuredAt', label: 'Thời điểm đo', type: 'datetime-local' },
+  ],
+  HARVEST: [
+    { key: 'harvestDate', label: 'Ngày thu hoạch', type: 'datetime-local' },
+    { key: 'totalWeightKg', label: 'Tổng khối lượng (kg)', type: 'number' },
+    { key: 'grade', label: 'Phân loại', type: 'text' },
   ],
   NOTE: [{ key: 'text', label: 'Nội dung ghi chú', type: 'text' }],
 }
