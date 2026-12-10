@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.service;
 
+import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 
 import java.util.List;
@@ -19,6 +20,8 @@ public interface OutboxEventService {
     void markFailed(OutboxEvent event, String errorMsg);
 
     boolean existsProcessedByBatchIdHashAndSeq(String batchIdHash, int seq);
+
+    boolean existsPendingByBatchIdHashAndRange(String batchIdHash, int fromSeq, int toSeq, OutboxTarget targetChain);
 
     int findNextSeqByBatchIdHash(String batchIdHash);
 

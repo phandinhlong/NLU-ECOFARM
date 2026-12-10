@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.OutboxEventRepository;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
@@ -47,6 +48,11 @@ public class OutboxEventServiceImpl implements OutboxEventService {
     @Override
     public boolean existsProcessedByBatchIdHashAndSeq(String batchIdHash, int seq) {
         return this.outboxEventRepository.existsProcessedByBatchIdHashAndSeq(batchIdHash, seq);
+    }
+
+    @Override
+    public boolean existsPendingByBatchIdHashAndRange(String batchIdHash, int fromSeq, int toSeq, OutboxTarget targetChain) {
+        return this.outboxEventRepository.existsPendingByBatchIdHashAndRange(batchIdHash, fromSeq, toSeq, targetChain);
     }
 
     @Override

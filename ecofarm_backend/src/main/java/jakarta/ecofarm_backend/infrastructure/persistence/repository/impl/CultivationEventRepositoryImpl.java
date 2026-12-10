@@ -155,4 +155,48 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                 CultivationEvent.class).setParameter("clientEventId", clientEventId).getResultList();
         return rows.stream().findFirst();
     }
+
+    @Override
+    public List<CultivationEvent> findUnanchoredByBatchIdOrderBySeqAsc(Long batchId) {
+        return em.createQuery(
+                        "select e from CultivationEvent e where e.batch.id = :batchId and (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) order by e.seq asc, e.id asc",
+                        CultivationEvent.class)
+                .setParameter("batchId", batchId)
+                .setParameter("status", EventChainStatus.CONFIRMED)
+                .getResultList();
+    }
+
+    @Override
+    public List<CultivationEvent> findByBatchIdAndAnchoredFalseOrderBySeqAsc(Long batchId) {
+        return findUnanchoredByBatchIdOrderBySeqAsc(batchId);
+    }
+
+    @Override
+    public List<CultivationEvent> findUnanchoredConfirmedEvents() {
+        return em.createQuery(
+                        "select e from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) order by e.batch.id asc, e.seq asc, e.id asc",
+                        CultivationEvent.class)
+                .setParameter("status", EventChainStatus.CONFIRMED)
+                .getResultList();
+    }
+
+    @Override
+    public List<Long> findBatchIdsWithUnanchoredEvents() {
+        return em.createQuery(
+                        "select distinct e.batch.id from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) and e.batch.publishPublic = true and e.batch.id is not null",
+                        Long.class)
+                .setParameter("status", EventChainStatus.CONFIRMED)
+                .getResultList();
+    }
+
+    @Override
+    public Optional<CultivationEvent> findTopByBatchIdOrderBySeqDesc(Long batchId) {
+        List<CultivationEvent> rows = em.createQuery(
+                        "select e from CultivationEvent e where e.batch.id = :batchId and (e.isActive is null or e.isActive = true) order by e.seq desc, e.id desc",
+                        CultivationEvent.class)
+                .setParameter("batchId", batchId)
+                .setMaxResults(1)
+                .getResultList();
+        return rows.stream().findFirst();
+    }
 }

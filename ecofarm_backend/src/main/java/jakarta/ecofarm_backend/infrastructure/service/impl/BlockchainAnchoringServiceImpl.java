@@ -108,7 +108,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
 
             Integer privateChainId = privateChainId();
 
-            String txHash = besuClient.sendTransaction(event.getEventData());
+            String txHash = besuClient.sendTransaction(prepareBesuEventData(event.getEventData(), payload));
             upsertAnchor(snapshot, privateChainId, txHash,
                     besuClient.getCurrentBlockNumber(),
                     config.privateTxUrl(txHash));
@@ -185,6 +185,31 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             return MAPPER.readTree(eventData);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /**
+     * Chuẩn bị dữ liệu gửi lên Besu: đảm bảo JSON chứa eventHash + prevHash
+     * để BesuClient encode được appendHash(bytes32,bytes32) cho contract.
+     */
+    private String prepareBesuEventData(String eventData, JsonNode payload) {
+        try {
+            if (payload != null && payload.hasNonNull("eventHash") && payload.hasNonNull("prevHash")) {
+                return eventData;
+            }
+            com.fasterxml.jackson.databind.node.ObjectNode node = MAPPER.createObjectNode();
+            String eventHash = (payload != null && payload.hasNonNull("eventHash"))
+                    ? payload.get("eventHash").asText()
+                    : org.web3j.crypto.Hash.sha3String(eventData == null ? "" : eventData);
+            String prevHash = (payload != null && payload.hasNonNull("prevHash"))
+                    ? payload.get("prevHash").asText()
+                    : "0x" + "0".repeat(64);
+            node.put("eventHash", eventHash);
+            node.put("prevHash", prevHash);
+            node.put("payload", eventData == null ? "" : eventData);
+            return MAPPER.writeValueAsString(node);
+        } catch (Exception e) {
+            return eventData;
         }
     }
 

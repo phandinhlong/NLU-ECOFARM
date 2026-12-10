@@ -21,7 +21,8 @@ public class MerkleTreeServiceImpl implements MerkleTreeService {
 
         for (CultivationEvent event : events) {
             String eventHash = event.getEventHash() != null ? event.getEventHash() : "";
-            String leafInput = salt + ":" + event.getSeq() + ":" + eventHash;
+            String prevHash = event.getPrevHash() != null ? event.getPrevHash() : "0x" + "0".repeat(64);
+            String leafInput = salt + ":" + event.getSeq() + ":" + eventHash + ":" + prevHash;
             leafHashes.add(Hash.sha3String(leafInput));
         }
 

@@ -7,5 +7,7 @@
     <include file="/db/changes/000-full-seed-data.sql"/>
     <include file="/db/changes/009-normalize-event-enums.sql"/>
     <include file="/db/changes/010-shipments-note.sql"/>
+    <include file="/db/changes/011-add-prev-hash.sql"/>
+    <include file="/db/changes/012-add-anchored-proof.sql"/>
 
 </databaseChangeLog>
