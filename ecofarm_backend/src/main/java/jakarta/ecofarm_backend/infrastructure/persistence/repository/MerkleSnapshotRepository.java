@@ -14,6 +14,8 @@ public interface MerkleSnapshotRepository {
 
     MerkleSnapshot findByBatchId(Long batchId);
 
+    Optional<MerkleSnapshot> findLatestByBatchId(Long batchId);
+
     MerkleSnapshot findByBatchIdAndMerkleRoot(Long batchId, String merkleRoot);
 
 }

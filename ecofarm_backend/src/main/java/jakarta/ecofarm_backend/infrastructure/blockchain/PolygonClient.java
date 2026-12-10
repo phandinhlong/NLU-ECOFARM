@@ -4,11 +4,19 @@ import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.web3j.abi.FunctionEncoder;
+import org.web3j.abi.datatypes.Function;
+import org.web3j.abi.datatypes.generated.Bytes32;
+import org.web3j.abi.datatypes.generated.Uint32;
+import org.web3j.abi.datatypes.generated.Uint64;
 import org.web3j.crypto.Credentials;
 import org.web3j.crypto.RawTransaction;
 import org.web3j.crypto.TransactionEncoder;
@@ -23,6 +31,8 @@ public class PolygonClient implements BlockchainClient {
 
     @Inject
     BlockchainConfig config;
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private volatile Web3j web3j;
     private volatile Credentials credentials;
@@ -62,6 +72,11 @@ public class PolygonClient implements BlockchainClient {
     @Override
     public String sendTransaction(String data) throws Exception {
         ensureConnected();
+        String contractAddress = config.getPublicContractAddress();
+        if (contractAddress != null && !contractAddress.isBlank()) {
+            String encoded = encodeAnchorRoot(data);
+            return sendToContract(contractAddress, encoded, 300_000L, "public");
+        }
         byte[] payload = hexOrUtf8(data);
         EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
         if (nonceResp.hasError()) {
@@ -82,6 +97,100 @@ public class PolygonClient implements BlockchainClient {
         String txHash = resp.getTransactionHash();
         if (txHash == null || txHash.isEmpty()) {
             throw new RuntimeException("Polygon eth_sendRawTransaction returned no hash");
+        }
+        return txHash;
+    }
+
+    private String encodeAnchorRoot(String data) {
+        JsonNode node;
+        try {
+            node = MAPPER.readTree(data);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid JSON payload for anchorRoot: " + e.getMessage(), e);
+        }
+        if (node == null || !node.isObject()) {
+            throw new IllegalArgumentException("Invalid JSON payload for anchorRoot: expected object");
+        }
+
+        String batchId = textOrNull(node, "batchId");
+        String root = textOrNull(node, "root");
+        Long fromSeq = longOrNull(node, "fromSeq");
+        Long toSeq = longOrNull(node, "toSeq");
+        Long count = longOrNull(node, "count");
+
+        if (batchId == null || root == null || fromSeq == null || toSeq == null || count == null) {
+            throw new IllegalArgumentException("Missing required fields in anchorRoot payload");
+        }
+
+        try {
+            Function function = new Function(
+                    "anchorRoot",
+                    List.of(
+                            new Bytes32(Numeric.hexStringToByteArray(normalizeHash(batchId, "batchId"))),
+                            new Bytes32(Numeric.hexStringToByteArray(normalizeHash(root, "root"))),
+                            new Uint64(BigInteger.valueOf(fromSeq)),
+                            new Uint64(BigInteger.valueOf(toSeq)),
+                            new Uint32(BigInteger.valueOf(count))
+                    ),
+                    List.of());
+            return FunctionEncoder.encode(function);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Failed to encode anchorRoot function: " + e.getMessage(), e);
+        }
+    }
+
+    private static String textOrNull(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull() || !value.isTextual()) {
+            return null;
+        }
+        String text = value.asText();
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    private static Long longOrNull(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        try {
+            return value.asLong();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String normalizeHash(String value, String field) {
+        String hex = value.startsWith("0x") || value.startsWith("0X") ? value.substring(2) : value;
+        if (hex.length() != 64 || !hex.matches("[0-9a-fA-F]{64}")) {
+            throw new IllegalArgumentException("Invalid " + field + " hex value: " + value);
+        }
+        return "0x" + hex;
+    }
+
+    private String sendToContract(String contractAddress, String encodedData, long gasLimit, String type) throws Exception {
+        EthGetTransactionCount nonceResp = web3j.ethGetTransactionCount(credentials.getAddress(), DefaultBlockParameterName.PENDING).send();
+        if (nonceResp.hasError()) {
+            throw new RuntimeException(type + " eth_getTransactionCount error: " + nonceResp.getError().getMessage());
+        }
+        long nonce = nonceResp.getTransactionCount().longValueExact();
+        BigInteger gasPrice = fetchGasPrice();
+        RawTransaction raw = RawTransaction.createTransaction(
+                BigInteger.valueOf(nonce), gasPrice, BigInteger.valueOf(gasLimit),
+                contractAddress, BigInteger.ZERO, encodedData);
+
+        long chainId = config.getPublicChainId().longValue();
+        byte[] signed = TransactionEncoder.signMessage(raw, chainId, credentials);
+
+        EthSendTransaction resp = web3j.ethSendRawTransaction(Numeric.toHexString(signed)).send();
+        if (resp.hasError()) {
+            throw new RuntimeException(type + " eth_sendRawTransaction error: " + resp.getError().getMessage());
+        }
+        String txHash = resp.getTransactionHash();
+        if (txHash == null || txHash.isEmpty()) {
+            throw new RuntimeException(type + " eth_sendRawTransaction returned no hash");
         }
         return txHash;
     }

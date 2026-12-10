@@ -25,7 +25,6 @@ import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
 import jakarta.ecofarm_backend.common.exception.UnprocessableEntityException;
 import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
-import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
 import jakarta.ecofarm_backend.common.util.CurrentUserUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.BatchAssignment;
@@ -381,6 +380,11 @@ public class EventFacadeImpl implements EventFacade {
                         "payload", CanonicalJsonUtil.sortMap(payload)
                 )
         );
+        try {
+            besuClient.sendTransaction(outboxJson);
+        } catch (Exception e) {
+            throw new ConflictException(ErrorCode.ANCHOR_FAILED, List.of("Không thể ghi từ chối lên chuỗi riêng: " + e.getMessage()));
+        }
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(seq)

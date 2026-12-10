@@ -11,7 +11,8 @@ import java.util.List;
 /**
  * Merkle batching cho việc anchor hàng ngày lên Polygon.
  * - Leaf  = keccak256(salt ":" seq ":" eventHash ":" prevHash)
- * - Node  = keccak256(left || right)  (fixed left-right order)
+ * - Node  = keccak256(min(left,right) || max(left,right))  (OZ-style sorted pair,
+ *           khớp với MerkleAnchor.sol._verify trên Polygon)
  * - Proof = sibling hashes từ leaf lên root; node lẻ cuối level dùng chính nó (duplicate).
  */
 @ApplicationScoped
@@ -102,6 +103,8 @@ public class MerkleBatchingServiceImpl implements MerkleBatchingService {
     }
 
     private static String hashPair(String left, String right) {
-        return Hash.sha3String(left + right);
+        String min = left.compareTo(right) <= 0 ? left : right;
+        String max = left.compareTo(right) <= 0 ? right : left;
+        return Hash.sha3String(min + max);
     }
 }

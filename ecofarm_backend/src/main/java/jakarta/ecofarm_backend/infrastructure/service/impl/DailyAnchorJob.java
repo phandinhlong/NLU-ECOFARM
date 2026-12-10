@@ -80,7 +80,7 @@ public class DailyAnchorJob {
                 return;
             }
             MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(unanchoredEvents, batch.getSaltEnc());
-            MerkleSnapshot latestSnapshot = merkleSnapshotRepository.findLatestSnapshotByBatchId(batch.getId());
+            MerkleSnapshot latestSnapshot = merkleSnapshotRepository.findLatestByBatchId(batch.getId()).orElse(null);
             Long snapshotId = latestSnapshot != null ? latestSnapshot.getId() : null;
 
             ObjectNode payload = MAPPER.createObjectNode();
