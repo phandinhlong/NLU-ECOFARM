@@ -1,10 +1,7 @@
 package jakarta.ecofarm_backend.modules.auth.facade.impl;
 
 import jakarta.ecofarm_backend.common.constant.SecurityConstant;
-import jakarta.ecofarm_backend.common.dto.request.LoginRequest;
-import jakarta.ecofarm_backend.common.dto.request.SignupRequest;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
-import jakarta.ecofarm_backend.common.dto.response.ProfileResponse;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
@@ -18,6 +15,9 @@ import jakarta.ecofarm_backend.infrastructure.service.JwtService;
 import jakarta.ecofarm_backend.infrastructure.service.RoleService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.infrastructure.service.impl.JwtServiceImpl;
+import jakarta.ecofarm_backend.modules.auth.dto.LoginRequest;
+import jakarta.ecofarm_backend.modules.auth.dto.ProfileResponse;
+import jakarta.ecofarm_backend.modules.auth.dto.SignupRequest;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

@@ -1,44 +1,25 @@
 package jakarta.ecofarm_backend.modules.batch.facade.impl;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
+import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
+import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.RoleEnum;
+import jakarta.ecofarm_backend.common.enums.ReviewAction;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
 import jakarta.ecofarm_backend.common.util.CurrentUserUtil;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.BatchAssignment;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Greenhouse;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
-import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
-import jakarta.ecofarm_backend.infrastructure.service.BatchService;
-import jakarta.ecofarm_backend.infrastructure.service.GreenhouseService;
-import jakarta.ecofarm_backend.infrastructure.service.UserService;
-import jakarta.ecofarm_backend.infrastructure.service.VarietyService;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.*;
+import jakarta.ecofarm_backend.infrastructure.service.*;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
-import jakarta.ecofarm_backend.common.enums.BatchStatus;
-import jakarta.ecofarm_backend.common.dto.request.AssignWorkersRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateBatchRequest;
-import jakarta.ecofarm_backend.common.dto.request.HarvestBatchParam;
-import jakarta.ecofarm_backend.common.dto.request.HarvestRequest;
-import jakarta.ecofarm_backend.common.dto.request.RecordQcParam;
-import jakarta.ecofarm_backend.common.dto.request.RecordQcRequest;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcParam;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcRequest;
-import jakarta.ecofarm_backend.common.dto.response.BatchDetailResponse;
-import jakarta.ecofarm_backend.common.dto.response.BatchListItemResponse;
-import jakarta.ecofarm_backend.common.dto.response.HarvestResponse;
-import jakarta.ecofarm_backend.common.dto.response.QcResponse;
-import jakarta.ecofarm_backend.common.dto.request.UpdateBatchRequest;
-import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
-import jakarta.ecofarm_backend.infrastructure.service.QcService;
+import jakarta.ecofarm_backend.modules.batch.dto.*;
 import jakarta.ecofarm_backend.modules.batch.facade.BatchFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -52,11 +33,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
 
 @ApplicationScoped
 public class BatchFacadeImpl implements BatchFacade {
@@ -88,6 +66,9 @@ public class BatchFacadeImpl implements BatchFacade {
 
     @Inject
     private QcService qcService;
+
+    @Inject
+    private CultivationEventService cultivationEventService;
 
     @Override
     public BaseResponse<Long> countBatches(PageCriteria criteria) {
@@ -161,7 +142,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 .batchCode(uniqueBatchCode(greenhouse.getCode(), sowDate))
                 .greenhouse(greenhouse)
                 .variety(variety)
-                .status(BatchStatus.DRAFT.name())
+                .status(BatchStatus.DRAFT)
                 .sowDate(sowDate)
                 .saltEnc(SECURE_RANDOM.nextLong())
                 .createdBy(actor)
@@ -365,42 +346,70 @@ public class BatchFacadeImpl implements BatchFacade {
     @Override
     @Transactional
     public BaseResponse<QcResponse> recordQc(Long batchId, RecordQcRequest request) {
-        RecordQcParam param = RecordQcParam.builder()
-                .batchId(batchId)
-                .request(request)
-                .actorId(resolveActorId())
-                .clientIp(resolveClientIp())
-                .build();
-        return BaseResponse.build(qcService.recordQc(param));
+        Long actorId = resolveActorId();
+        String clientIp = resolveClientIp();
+        QcRecordCommand command = new QcRecordCommand(
+                batchId,
+                request.getBrixSamples(),
+                request.getWeightSamples(),
+                request.getPassed(),
+                request.getPhotoHashes(),
+                request.getHarvestDate(),
+                request.getNote(),
+                request.getOccurredAt(),
+                request.getClientEventId(),
+                actorId,
+                clientIp
+        );
+        QcResult result = qcService.recordQc(command);
+        return BaseResponse.build(toQcResponse(result.record(), result.message()));
     }
 
     @Override
     @Transactional
     public BaseResponse<QcResponse> reviewQc(Long batchId, ReviewQcRequest request) {
-        ReviewQcParam param = ReviewQcParam.builder()
-                .batchId(batchId)
-                .request(request)
-                .adminId(resolveActorId())
-                .clientIp(resolveClientIp())
-                .build();
-        return BaseResponse.build(qcService.reviewQc(param));
+        Long actorId = resolveActorId();
+        String clientIp = resolveClientIp();
+        ReviewAction action = ReviewAction.APPROVE.code().equalsIgnoreCase(request.getDecision())
+                ? ReviewAction.APPROVE
+                : ReviewAction.REJECT;
+        QcReviewCommand command = new QcReviewCommand(
+                batchId,
+                action,
+                request.getNote(),
+                actorId,
+                clientIp
+        );
+        QcResult result = qcService.reviewQc(command);
+        return BaseResponse.build(toQcResponse(result.record(), result.message()));
     }
 
     @Override
     public BaseResponse<QcResponse> getLatestQc(Long batchId) {
-        return BaseResponse.build(qcService.getLatestQc(batchId));
+        QcRecord record = qcService.getLatestQc(batchId);
+        if (record == null) {
+            return BaseResponse.build((QcResponse) null);
+        }
+        return BaseResponse.build(toQcResponse(record, "Lấy bản ghi QC mới nhất thành công"));
     }
 
     @Override
     @Transactional
     public BaseResponse<HarvestResponse> harvestBatch(Long batchId, HarvestRequest request) {
-        HarvestBatchParam param = HarvestBatchParam.builder()
-                .batchId(batchId)
-                .request(request)
-                .actorId(resolveActorId())
-                .clientIp(resolveClientIp())
-                .build();
-        return BaseResponse.build(qcService.harvestBatch(param));
+        Long actorId = resolveActorId();
+        String clientIp = resolveClientIp();
+        HarvestCommand command = new HarvestCommand(
+                batchId,
+                request.getHarvestedAt(),
+                request.getEstimatedQuantity(),
+                request.getArea(),
+                request.getNote(),
+                request.getClientEventId(),
+                actorId,
+                clientIp
+        );
+        HarvestResult result = qcService.harvestBatch(command);
+        return BaseResponse.build(toHarvestResponse(result));
     }
 
     private BatchDetailResponse toDetail(Batch batch) {
@@ -536,7 +545,7 @@ public class BatchFacadeImpl implements BatchFacade {
     }
 
     private static BatchStatus statusOf(Batch batch) {
-        return batch.getStatus() == null ? BatchStatus.DRAFT : BatchStatus.valueOf(batch.getStatus());
+        return batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
     }
 
     private static LocalDateTime toLocalDateTime(Long epochMillis) {
@@ -570,14 +579,14 @@ public class BatchFacadeImpl implements BatchFacade {
     }
 
     @Override
-    public BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse>> findHistory(Long batchId) {
+    public BaseResponse<List<AuditLogResponse>> findHistory(Long batchId) {
         if (batchService.findById(batchId) == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse> history =
+        List<AuditLogResponse> history =
                 auditLogService.findByEntityAndEntityId("batches", batchId, 100).stream()
-                        .map(log -> jakarta.ecofarm_backend.common.dto.response.AuditLogResponse.builder()
+                        .map(log -> AuditLogResponse.builder()
                                 .id(log.getId())
                                 .actorId(log.getActor() != null ? log.getActor().getId() : null)
                                 .actorName(log.getActor() != null ? log.getActor().getFullName() : null)
@@ -600,5 +609,89 @@ public class BatchFacadeImpl implements BatchFacade {
         } catch (Exception e) {
             return "{}";
         }
+    }
+
+    private static <T> T fromJson(String json, TypeReference<T> ref) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return MAPPER.readValue(json, ref);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private QcResponse toQcResponse(QcRecord record, String message) {
+        List<Double> brixSamples = fromJson(record.getSampleBrix(), new TypeReference<List<Double>>() {});
+        List<Double> weightSamples = fromJson(record.getSampleWeights(), new TypeReference<List<Double>>() {});
+        List<String> photoHashes = fromJson(record.getPhotoHashes(), new TypeReference<List<String>>() {});
+        Map<String, Object> criteriaEval = fromJson(record.getCriteriaEvaluation(), new TypeReference<Map<String, Object>>() {});
+
+        Long batchId = Optional.ofNullable(record.getBatch()).map(Batch::getId).orElse(null);
+        String batchCode = Optional.ofNullable(record.getBatch()).map(Batch::getBatchCode).orElse(null);
+        Integer requiredDays = Optional.ofNullable(record.getBatch())
+                .map(Batch::getVariety)
+                .map(Variety::getMinIsolationDays)
+                .orElse(15);
+
+        LocalDate sowDate = Optional.ofNullable(record.getBatch()).map(Batch::getSowDate).orElse(null);
+        String expectedHarvestDate = sowDate != null ? sowDate.plusDays(80).toString() : null;
+        Long daysSinceSowing = sowDate != null ? ChronoUnit.DAYS.between(sowDate, LocalDate.now()) : null;
+
+        Long inspectedById = Optional.ofNullable(record.getInspectedByUser()).map(User::getId).orElse(null);
+        Long reviewedById = Optional.ofNullable(record.getReviewedByUser()).map(User::getId).orElse(null);
+
+        String actorRef = inspectedById != null ? "usr_" + inspectedById : null;
+
+        Long eventId = cultivationEventService.findByClientEventId(record.getClientEventId())
+                .map(CultivationEvent::getId)
+                .orElse(null);
+
+        return QcResponse.builder()
+                .id(record.getId())
+                .eventId(eventId)
+                .batchId(batchId)
+                .batchCode(batchCode)
+                .avgBrix(record.getBrix())
+                .avgWeightKg(record.getAvgWeightKg())
+                .passed(record.getPassed())
+                .status(record.getStatus())
+                .attemptNumber(record.getAttemptNumber())
+                .failureReason(record.getFailureReason())
+                .quarantineDaysRequired(requiredDays)
+                .quarantineDaysDeficit(record.getDeficitDays())
+                .brixSamples(brixSamples)
+                .weightSamples(weightSamples)
+                .photoHashes(photoHashes)
+                .inspectedBy(inspectedById)
+                .inspectedAt(record.getInspectedAt())
+                .actorRef(actorRef)
+                .clientEventId(record.getClientEventId())
+                .adminDecision(record.getAdminDecision())
+                .adminNote(record.getAdminNote())
+                .reviewedBy(reviewedById)
+                .reviewedAt(record.getReviewedAt())
+                .systemSuggestedPassed(record.getSystemSuggestedPassed())
+                .expectedHarvestDate(expectedHarvestDate)
+                .daysSinceSowing(daysSinceSowing)
+                .criteriaEvaluation(criteriaEval)
+                .message(message)
+                .build();
+    }
+
+    private HarvestResponse toHarvestResponse(HarvestResult result) {
+        Batch batch = result.batch();
+        return HarvestResponse.builder()
+                .batchId(batch.getId())
+                .batchCode(batch.getBatchCode())
+                .status(batch.getStatus() != null ? batch.getStatus().name() : null)
+                .harvestDate(batch.getHarvestDate() != null ? batch.getHarvestDate().toString() : null)
+                .estimatedQuantity(result.estimatedQuantity())
+                .area(result.area())
+                .eventHash(result.eventHash())
+                .besuTxHash(result.besuTxHash())
+                .besuBlockNumber(result.besuBlockNumber())
+                .explorerUrl(result.explorerUrl())
+                .message(result.message())
+                .build();
     }
 }

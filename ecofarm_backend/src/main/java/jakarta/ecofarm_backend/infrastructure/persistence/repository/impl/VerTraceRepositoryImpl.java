@@ -3,11 +3,11 @@ package jakarta.ecofarm_backend.infrastructure.persistence.repository.impl;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.SnapshotData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.VerTraceRepository;
-import jakarta.ecofarm_backend.common.dto.response.CertificateInfo;
-import jakarta.ecofarm_backend.common.dto.response.EventData;
-import jakarta.ecofarm_backend.common.dto.response.PublicChainStatus;
-import jakarta.ecofarm_backend.common.dto.response.QcMetricInfo;
-import jakarta.ecofarm_backend.common.dto.response.RecallInfo;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.CertificateData;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceEventData;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.QcMetricData;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorData;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.RecallData;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
@@ -65,7 +65,7 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
         TraceData data = TraceData.builder()
                 .code(qr.getCode())
                 .serial(qr.getSerial())
-                .qrStatus(qr.getStatus())
+                .qrStatus(qr.getStatus() == null ? null : qr.getStatus().name())
                 .signingKid(qr.getSigningKid())
                 .signedPayload(qr.getSignedPayload())
                 .signature(qr.getSignature())
@@ -78,6 +78,7 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
             data.setPackageCode(pkg.getPackageCode());
             Batch batch = pkg.getBatch();
             if (batch != null) {
+                data.setBatchStatus(batch.getStatus() == null ? null : batch.getStatus().name());
                 fillBatch(data, batch, qr);
             }
         }
@@ -87,7 +88,7 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
     private void fillBatch(TraceData data, Batch batch, QrCode qr) {
         data.setBatchId(batch.getId());
         data.setBatchCode(batch.getBatchCode());
-        data.setBatchStatus(batch.getStatus());
+        data.setBatchStatus(batch.getStatus() == null ? null : batch.getStatus().name());
         data.setSowDate(batch.getSowDate() != null ? batch.getSowDate().toString() : null);
         data.setHarvestDate(batch.getHarvestDate() != null ? batch.getHarvestDate().toString() : null);
         data.setActivatedAt(batch.getActivatedAt());
@@ -156,28 +157,32 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
                 .orElse(null);
     }
 
-    private List<EventData> mapTimeline(List<CultivationEvent> events) {
-        List<EventData> timeline = new ArrayList<>();
+    private List<TraceEventData> mapTimeline(List<CultivationEvent> events) {
+        List<TraceEventData> timeline = new ArrayList<>();
         if (events == null) {
             return timeline;
         }
         for (CultivationEvent e : events) {
             Long recordedById = e.getRecordedBy() != null ? e.getRecordedBy().getId() : null;
-            timeline.add(new EventData(e.getSeq(),
-                    e.getEventType() == null ? null : e.getEventType().name(),
-                    e.getStatus() == null ? null : e.getStatus().name(),
-                    e.getRecordedAt(), e.getEventHash(), recordedById));
+            timeline.add(TraceEventData.builder()
+                    .seq(e.getSeq())
+                    .eventType(e.getEventType() == null ? null : e.getEventType().name())
+                    .status(e.getStatus() == null ? null : e.getStatus().name())
+                    .recordedAt(e.getRecordedAt())
+                    .eventHash(e.getEventHash())
+                    .actorRef(recordedById != null ? "usr_" + recordedById : null)
+                    .build());
         }
         return timeline;
     }
 
-    private List<RecallInfo> mapRecalls(List<Recall> recalls) {
-        List<RecallInfo> result = new ArrayList<>();
+    private List<RecallData> mapRecalls(List<Recall> recalls) {
+        List<RecallData> result = new ArrayList<>();
         if (recalls == null) {
             return result;
         }
         for (Recall r : recalls) {
-            result.add(RecallInfo.builder()
+            result.add(RecallData.builder()
                     .reason(r.getReason())
                     .createdAt(r.getCreatedAt())
                     .revokeTxHash(r.getRevokeTxHash())
@@ -186,47 +191,47 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
         return result;
     }
 
-    private List<PublicChainStatus> mapAnchors(List<Anchor> anchors) {
-        List<PublicChainStatus> result = new ArrayList<>();
+    private List<AnchorData> mapAnchors(List<Anchor> anchors) {
+        List<AnchorData> result = new ArrayList<>();
         if (anchors == null) {
             return result;
         }
         for (Anchor a : anchors) {
-            PublicChainStatus status = new PublicChainStatus();
-            status.setId(a.getId());
-            status.setSnapshotId(a.getSnapshot() != null ? a.getSnapshot().getId() : null);
-            status.setChainId(a.getChainId());
-            status.setContractAddress(a.getContractAddress());
-            status.setTxHash(a.getTxHash());
-            status.setBlockNumber(a.getBlockNumber());
-            status.setConfirmations(a.getConfirmations());
-            status.setStatus(a.getStatus());
-            status.setAnchoredAt(a.getAnchoredAt());
-            status.setExplorerUrl(a.getExplorerUrl());
-            status.setRequiredConfirmations(blockchainConfig != null
-                    ? blockchainConfig.getRequiredConfirmations()
-                    : 0);
-            result.add(status);
+            result.add(AnchorData.builder()
+                    .id(a.getId())
+                    .snapshotId(a.getSnapshot() != null ? a.getSnapshot().getId() : null)
+                    .chainId(a.getChainId())
+                    .contractAddress(a.getContractAddress())
+                    .txHash(a.getTxHash())
+                    .blockNumber(a.getBlockNumber())
+                    .confirmations(a.getConfirmations())
+                    .status(a.getStatus() == null ? null : a.getStatus().name())
+                    .anchoredAt(a.getAnchoredAt())
+                    .explorerUrl(a.getExplorerUrl())
+                    .requiredConfirmations(blockchainConfig != null
+                            ? blockchainConfig.getRequiredConfirmations()
+                            : 0)
+                    .build());
         }
-        result.sort(Comparator.comparing(PublicChainStatus::getId,
+        result.sort(Comparator.comparing(AnchorData::getId,
                 Comparator.nullsLast(Comparator.reverseOrder())));
         return result;
     }
 
-    private List<CertificateInfo> findCertificatesByGreenhouseId(Long greenhouseId) {
+    private List<CertificateData> findCertificatesByGreenhouseId(Long greenhouseId) {
         return em.createQuery(
-                "select new jakarta.ecofarm_backend.common.dto.response.CertificateInfo(c.certType, c.certNo, c.validFrom, c.validTo) "
+                "select new jakarta.ecofarm_backend.infrastructure.persistence.repository.CertificateData(c.certType, c.certNo, c.validFrom, c.validTo) "
                         + "from Certificate c where c.greenhouse.id = :greenhouseId order by c.id desc",
-                CertificateInfo.class)
+                CertificateData.class)
                 .setParameter("greenhouseId", greenhouseId)
                 .getResultList();
     }
 
-    private QcMetricInfo findLatestQcByBatchId(Long batchId) {
+    private QcMetricData findLatestQcByBatchId(Long batchId) {
         return em.createQuery(
-                "select new jakarta.ecofarm_backend.common.dto.response.QcMetricInfo(q.brix, q.avgWeightKg, q.passed, q.inspectedAt) "
+                "select new jakarta.ecofarm_backend.infrastructure.persistence.repository.QcMetricData(q.brix, q.avgWeightKg, q.passed, q.inspectedAt) "
                         + "from QcRecord q where q.batch.id = :batchId order by q.id desc",
-                QcMetricInfo.class)
+                QcMetricData.class)
                 .setParameter("batchId", batchId)
                 .setMaxResults(1)
                 .getResultStream()

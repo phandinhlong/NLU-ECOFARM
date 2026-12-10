@@ -30,9 +30,9 @@ import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
-import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
-import jakarta.ecofarm_backend.modules.blockchain.client.BlockchainClient;
-import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
@@ -231,7 +231,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         anchor.setSnapshot(snapshot);
         anchor.setChainId(chainId);
         anchor.setTxHash(txHash);
-        anchor.setStatus("SUBMITTED");
+        anchor.applyStatus(AnchorStatus.SUBMITTED);
         anchor.setBlockNumber(blockNumber);
         anchor.setConfirmations(0);
         anchor.setExplorerUrl(explorerUrl);
@@ -248,7 +248,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
     public void checkConfirmations() {
         try {
             int required = config.getRequiredConfirmations();
-            for (Anchor anchor : anchorService.findByStatus(AnchorStatus.SUBMITTED.name())) {
+            for (Anchor anchor : anchorService.findByStatus(AnchorStatus.SUBMITTED)) {
                 if (anchor.getTxHash() == null) continue;
                 try {
                     BlockchainClient client = selectClient(anchor.getChainId());
@@ -260,7 +260,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                     if (confirmations >= required) {
 
                         markBatchActive(anchor);
-                        anchor.setStatus("CONFIRMED");
+                        anchor.applyStatus(AnchorStatus.CONFIRMED);
                         anchor.setAnchoredAt(System.currentTimeMillis());
                         auditLogService.persist(buildAuditLog(
                             null, "ANCHOR_CONFIRMED", "anchors", anchor.getId(), anchor.toString(), null
@@ -282,10 +282,10 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             return;
         }
         Batch batch = batchRepository.findBySnapshotId(anchor.getSnapshot().getId());
-        if (batch == null || !BatchStatus.ANCHORING.name().equalsIgnoreCase(batch.getStatus())) {
+        if (batch == null || batch.getStatus() != BatchStatus.ANCHORING) {
             return;
         }
-        batch.setStatus(BatchStatus.ACTIVE.name());
+        batch.applyStatus(BatchStatus.ACTIVE);
         batchRepository.save(batch);
     }
 

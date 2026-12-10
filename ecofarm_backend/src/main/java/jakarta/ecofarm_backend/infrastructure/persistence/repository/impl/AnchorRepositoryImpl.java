@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository.impl;
 
+import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorRepository;
 import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
@@ -28,16 +29,16 @@ public class AnchorRepositoryImpl implements AnchorRepository {
         return em.find(Anchor.class, id);
     }
 
-    public List<Anchor> findByStatus(String status) {
+    public List<Anchor> findByStatus(AnchorStatus status) {
         TypedQuery<Anchor> q = em.createQuery("select a from Anchor a where a.status = :status", Anchor.class);
         q.setParameter("status", status);
         return q.getResultList();
     }
 
-    public void updateAnchorStatus(Long id, String status) {
+    public void updateAnchorStatus(Long id, AnchorStatus status) {
         Anchor anchor = em.find(Anchor.class, id);
         if (anchor != null) {
-            anchor.setStatus(status);
+            anchor.applyStatus(status);
             em.merge(anchor);
         }
     }

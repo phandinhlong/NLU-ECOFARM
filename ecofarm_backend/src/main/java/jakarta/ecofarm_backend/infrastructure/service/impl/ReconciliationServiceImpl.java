@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
@@ -20,9 +20,9 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationService;
-import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
-import jakarta.ecofarm_backend.modules.blockchain.client.BlockchainClient;
-import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 
 @ApplicationScoped
 public class ReconciliationServiceImpl implements ReconciliationService {
@@ -43,9 +43,9 @@ public class ReconciliationServiceImpl implements ReconciliationService {
     private BlockchainConfig config;
 
     @Override
-    public List<ReconciliationItem> reconcileAll() {
+    public List<ReconciliationView> reconcileAll() {
         List<MerkleSnapshot> snapshots = snapshotService.findAll();
-        List<ReconciliationItem> items = new ArrayList<>();
+        List<ReconciliationView> items = new ArrayList<>();
 
         Map<String, String> rootCache = new HashMap<>();
 
@@ -60,14 +60,14 @@ public class ReconciliationServiceImpl implements ReconciliationService {
             String privateRoot = cachedRoot(privateAnchor, false, rootCache);
             String publicRoot = cachedRoot(publicAnchor, true, rootCache);
 
-            ReconciliationItem item = ReconciliationItem.builder()
-                    .batchId(snapshot.getBatch() != null ? snapshot.getBatch().getId() : null)
-                    .batchCode(snapshot.getBatch() != null ? snapshot.getBatch().getBatchCode() : "BATCH-?")
-                    .dbRoot(snapshot.getMerkleRoot())
-                    .privateRoot(privateRoot)
-                    .publicRoot(publicRoot)
-                    .result(resolveResult(snapshot.getMerkleRoot(), privateAnchor, privateRoot, publicAnchor, publicRoot))
-                    .build();
+            ReconciliationView item = new ReconciliationView(
+                    snapshot.getBatch() != null ? snapshot.getBatch().getId() : null,
+                    snapshot.getBatch() != null ? snapshot.getBatch().getBatchCode() : "BATCH-?",
+                    snapshot.getMerkleRoot(),
+                    privateRoot,
+                    publicRoot,
+                    resolveResult(snapshot.getMerkleRoot(), privateAnchor, privateRoot, publicAnchor, publicRoot)
+            );
 
             items.add(item);
         }

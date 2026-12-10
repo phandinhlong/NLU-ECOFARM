@@ -1,10 +1,10 @@
 package jakarta.ecofarm_backend.modules.event;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
-import jakarta.ecofarm_backend.common.dto.request.CreateEventRequest;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
+import jakarta.ecofarm_backend.modules.event.dto.CreateEventRequest;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.common.dto.response.EventResponse;
+import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.modules.event.facade.EventFacade;
 import jakarta.inject.Inject;

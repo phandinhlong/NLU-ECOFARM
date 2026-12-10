@@ -3,9 +3,9 @@ package jakarta.ecofarm_backend.modules.event.facade;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.enums.TaskStatus;
-import jakarta.ecofarm_backend.common.dto.response.BatchTaskResponse;
-import jakarta.ecofarm_backend.common.dto.request.CompleteTaskRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.BatchTaskResponse;
+import jakarta.ecofarm_backend.modules.event.dto.CompleteTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.CreateTaskRequest;
 
 public interface BatchTaskFacade {
     BaseResponse<BatchTaskResponse> createTask(Long batchId, CreateTaskRequest request);

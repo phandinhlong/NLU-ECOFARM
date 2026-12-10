@@ -1,10 +1,5 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
-import jakarta.ecofarm_backend.common.dto.response.CertificateInfo;
-import jakarta.ecofarm_backend.common.dto.response.EventData;
-import jakarta.ecofarm_backend.common.dto.response.PublicChainStatus;
-import jakarta.ecofarm_backend.common.dto.response.QcMetricInfo;
-import jakarta.ecofarm_backend.common.dto.response.RecallInfo;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -41,10 +36,10 @@ public class TraceData {
     private String varietyCode;
     private String varietyName;
 
-    private List<CertificateInfo> certificates;
-    private List<EventData> timeline;
+    private List<CertificateData> certificates;
+    private List<TraceEventData> timeline;
     private List<CultivationEvent> events;
-    private QcMetricInfo metrics;
+    private QcMetricData metrics;
 
     private String merkleRoot;
     private Integer leafCount;
@@ -56,8 +51,8 @@ public class TraceData {
     private Long signedAt;
     private String signatureAlg;
 
-    private List<PublicChainStatus> anchors;
-    private List<RecallInfo> recalls;
+    private List<AnchorData> anchors;
+    private List<RecallData> recalls;
     private Boolean batchActive;
     private Boolean publishPublic;
     private Boolean recalled;

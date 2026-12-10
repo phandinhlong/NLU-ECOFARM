@@ -1,13 +1,13 @@
 package jakarta.ecofarm_backend.modules.event.facade;
 
-import jakarta.ecofarm_backend.common.dto.request.AmendEventRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateEventRequest;
-import jakarta.ecofarm_backend.common.dto.request.EventRecordCommand;
-import jakarta.ecofarm_backend.common.dto.request.ReassignApproverRequest;
-import jakarta.ecofarm_backend.common.dto.request.RejectEventRequest;
+import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
+import jakarta.ecofarm_backend.modules.event.dto.CreateEventRequest;
+import jakarta.ecofarm_backend.modules.event.dto.EventRecordCommand;
+import jakarta.ecofarm_backend.modules.event.dto.ReassignApproverRequest;
+import jakarta.ecofarm_backend.modules.event.dto.RejectEventRequest;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.common.dto.response.EventResponse;
+import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 

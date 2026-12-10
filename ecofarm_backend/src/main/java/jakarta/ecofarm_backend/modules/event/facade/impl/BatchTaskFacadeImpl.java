@@ -23,10 +23,10 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
-import jakarta.ecofarm_backend.common.dto.response.BatchTaskResponse;
-import jakarta.ecofarm_backend.common.dto.request.CompleteTaskRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateTaskRequest;
-import jakarta.ecofarm_backend.common.dto.request.EventRecordCommand;
+import jakarta.ecofarm_backend.modules.event.dto.BatchTaskResponse;
+import jakarta.ecofarm_backend.modules.event.dto.CompleteTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.CreateTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.EventRecordCommand;
 import jakarta.ecofarm_backend.modules.event.facade.BatchTaskFacade;
 import jakarta.ecofarm_backend.modules.event.facade.EventFacade;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -243,7 +243,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
     }
 
     private boolean isLocked(Batch batch) {
-        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : BatchStatus.valueOf(batch.getStatus());
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
         return status.isLocked();
     }
 

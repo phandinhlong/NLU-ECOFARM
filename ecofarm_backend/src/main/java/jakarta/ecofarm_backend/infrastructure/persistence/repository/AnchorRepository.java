@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
+import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 
 import java.util.List;
@@ -11,7 +12,7 @@ public interface AnchorRepository {
 
     Anchor findById(Long id);
 
-    List<Anchor> findByStatus(String status);
+    List<Anchor> findByStatus(AnchorStatus status);
 
     List<Anchor> findPage(int page, int size);
 

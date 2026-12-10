@@ -1,7 +1,10 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import jakarta.ecofarm_backend.common.enums.QcEvent;
+import jakarta.ecofarm_backend.common.enums.QcRecordStatus;
 import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -54,8 +57,10 @@ public class QcRecord extends BaseEntity {
     @Column(name = "sample_weights", columnDefinition = "TEXT")
     private String sampleWeights;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status")
-    private String status;
+    @Setter(AccessLevel.NONE)
+    private QcRecordStatus status;
 
     @Column(name = "admin_decision")
     private String adminDecision;
@@ -82,6 +87,23 @@ public class QcRecord extends BaseEntity {
 
     @Column(name = "criteria_evaluation", columnDefinition = "TEXT")
     private String criteriaEvaluation;
+
+    public QcRecordStatus fire(QcEvent event) {
+        if (status == null) {
+            throw new IllegalStateException("Cannot fire event " + event + " on null status");
+        }
+        QcRecordStatus target = status.fire(event);
+        this.status = target;
+        return target;
+    }
+
+    public boolean canFire(QcEvent event) {
+        return status != null && status.canFire(event);
+    }
+
+    public void applyStatus(QcRecordStatus next) {
+        this.status = next;
+    }
 
     @Override
     public String toString() {

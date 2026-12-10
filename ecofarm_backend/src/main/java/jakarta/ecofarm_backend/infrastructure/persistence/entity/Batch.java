@@ -1,5 +1,7 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import jakarta.ecofarm_backend.common.enums.BatchEvent;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.inject.Inject;
 import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -8,7 +10,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-import lombok.*;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 @Entity
@@ -33,8 +40,10 @@ public class Batch extends BaseEntity {
     @JsonIgnore
     private Variety variety;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status")
-    private String status;
+    @Setter(AccessLevel.NONE)
+    private BatchStatus status;
 
     @Column(name = "publish_public")
     private boolean publishPublic;
@@ -85,8 +94,25 @@ public class Batch extends BaseEntity {
     @Builder.Default
     private List<MerkleSnapshot> merkleSnapshots = new ArrayList<>();
 
+    public BatchStatus fire(BatchEvent event) {
+        if (status == null) {
+            throw new IllegalStateException("Cannot fire event " + event + " on null status");
+        }
+        BatchStatus target = status.fire(event);
+        this.status = target;
+        return target;
+    }
+
+    public boolean canFire(BatchEvent event) {
+        return status != null && status.canFire(event);
+    }
+
+    public void applyStatus(BatchStatus next) {
+        this.status = next;
+    }
+
     @Override
     public String toString() {
-        return "Batch{id=" + getId() + ", batchCode='" + batchCode + "', status='" + status + "'}";
+        return "Batch{id=" + getId() + ", batchCode='" + batchCode + "', status=" + status + "}";
     }
 }

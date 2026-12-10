@@ -1,14 +1,14 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
-import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
-import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,37 +62,37 @@ class ReconciliationServiceImplTest {
     void snapshotWithAnchorIsOk() {
         snapshots = List.of(snapshot(3L, ROOT));
         anchors = List.of(Anchor.builder().id(4L).txHash("0xHASH").build());
-        ReconciliationItem item = service.reconcileAll().get(0);
-        assertEquals(1L, item.getBatchId());
-        assertEquals("DL-1", item.getBatchCode());
-        assertEquals(ROOT, item.getDbRoot());
-        assertEquals(ROOT, item.getPrivateRoot());
-        assertEquals("OK", item.getResult());
+        ReconciliationView item = service.reconcileAll().get(0);
+        assertEquals(1L, item.batchId());
+        assertEquals("DL-1", item.batchCode());
+        assertEquals(ROOT, item.dbRoot());
+        assertEquals(ROOT, item.privateRoot());
+        assertEquals("OK", item.result());
     }
 
     @Test
     void tamperedDbRootIsReportedAsMismatch() {
         snapshots = List.of(snapshot(3L, "0x" + "cd".repeat(32)));
         anchors = List.of(Anchor.builder().id(4L).txHash("0xHASH").build());
-        ReconciliationItem item = service.reconcileAll().get(0);
-        assertEquals("MISMATCH_DB_PRIVATE", item.getResult());
+        ReconciliationView item = service.reconcileAll().get(0);
+        assertEquals("MISMATCH_DB_PRIVATE", item.result());
     }
 
     @Test
     void snapshotWithoutAnchorIsMismatch() {
         snapshots = List.of(snapshot(3L, "0xROOT"));
-        ReconciliationItem item = service.reconcileAll().get(0);
-        assertEquals("MISMATCH_DB_PRIVATE", item.getResult());
-        assertNull(item.getPrivateRoot());
+        ReconciliationView item = service.reconcileAll().get(0);
+        assertEquals("MISMATCH_DB_PRIVATE", item.result());
+        assertNull(item.privateRoot());
     }
 
     @Test
     void snapshotWithoutIdSkipsAnchorLookup() {
         snapshots = List.of(MerkleSnapshot.builder().merkleRoot("0xROOT").build());
-        ReconciliationItem item = service.reconcileAll().get(0);
-        assertEquals("MISMATCH_DB_PRIVATE", item.getResult());
-        assertNull(item.getBatchId());
-        assertEquals("BATCH-?", item.getBatchCode());
+        ReconciliationView item = service.reconcileAll().get(0);
+        assertEquals("MISMATCH_DB_PRIVATE", item.result());
+        assertNull(item.batchId());
+        assertEquals("BATCH-?", item.batchCode());
     }
 
     @Test

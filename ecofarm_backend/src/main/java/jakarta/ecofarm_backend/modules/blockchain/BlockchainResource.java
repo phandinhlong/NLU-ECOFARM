@@ -1,11 +1,16 @@
 package jakarta.ecofarm_backend.modules.blockchain;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
-import jakarta.ecofarm_backend.common.dto.request.RecallRequest;
-import jakarta.ecofarm_backend.common.dto.response.AnchorStatus;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
+import jakarta.ecofarm_backend.infrastructure.service.RecallCommand;
+import jakarta.ecofarm_backend.modules.blockchain.dto.AnchorStatusResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.OutboxProcessResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonConfirmationsResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonStatusResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.ReconciliationPageResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.TransactionDetailResponse;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
 import jakarta.ecofarm_backend.modules.blockchain.facade.BlockchainFacade;
@@ -20,7 +25,6 @@ import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import java.util.List;
-import java.util.Map;
 
 @Path("/v1/block-chain")
 @Tag(name = "Blockchain", description = "Quản lý neo Blockchain, sổ cái và đối soát")
@@ -47,7 +51,7 @@ public class BlockchainResource {
     @GET
     @Path("/admin/reconciliation")
     @Operation(summary = "Đối soát dữ liệu", description = "Đối soát Merkle root giữa cơ sở dữ liệu và on-chain")
-    public Map<String, Object> getReconciliation(
+    public ReconciliationPageResponse getReconciliation(
             @QueryParam("page") @DefaultValue("0") @PositiveOrZero int page,
             @QueryParam("size") @DefaultValue("20") @Positive int size,
             @QueryParam("onlyMismatch") boolean onlyMismatch
@@ -59,7 +63,7 @@ public class BlockchainResource {
     @Path("/batches/{batchId}/anchor-status")
     @RequireRoles({"PACKER", "ENGINEER", "ADMIN"})
     @Operation(summary = "Trạng thái neo của lô hàng", description = "Kiểm tra tiến độ neo on-chain, số lượt thử và txHash")
-    public AnchorStatus getAnchorStatus(@PathParam("batchId") @Positive Long batchId) {
+    public AnchorStatusResponse getAnchorStatus(@PathParam("batchId") @Positive Long batchId) {
         return this.blockchainFacade.getAnchorStatus(batchId);
     }
 
@@ -74,7 +78,7 @@ public class BlockchainResource {
     @Path("/batches/{batchId}/recall")
     @RequireRoles(value = {"ADMIN"})
     @Operation(summary = "Thu hồi lô hàng", description = "Ghi nhận sự kiện thu hồi lô hàng khẩn cấp")
-    public Recall recallBatch(@PathParam("batchId") @Positive Long batchId, @Valid RecallRequest req) {
+    public Recall recallBatch(@PathParam("batchId") @Positive Long batchId, @Valid RecallCommand req) {
         return this.blockchainFacade.recallBatch(batchId, req);
     }
 
@@ -96,28 +100,28 @@ public class BlockchainResource {
     @POST
     @Path("/admin/outbox/process")
     @Operation(summary = "Kích hoạt xử lý outbox thủ công", description = "Chạy tiến trình neo ngay lập tức")
-    public Map<String, Object> triggerProcessOutbox() {
+    public OutboxProcessResponse triggerProcessOutbox() {
         return this.blockchainFacade.triggerProcessOutbox();
     }
 
     @GET
     @Path("/admin/polygon/status")
     @Operation(summary = "Trạng thái kết nối Polygon", description = "Kiểm tra kết nối RPC Polygon Amoy và block number hiện tại")
-    public Map<String, Object> testPolygonStatus() throws Exception {
+    public PolygonStatusResponse testPolygonStatus() throws Exception {
         return this.blockchainFacade.getPolygonStatus();
     }
 
     @GET
     @Path("/admin/polygon/confirmations/{txHash}")
     @Operation(summary = "Kiểm tra số confirmations", description = "Tra cứu số lượng xác nhận khối cho giao dịch")
-    public Map<String, Object> testPolygonConfirmations(@PathParam("txHash") @Pattern(regexp = TX_HASH_PATTERN, message = "txHash phải có dạng 0x + 64 ký tự hex") String txHash) throws Exception {
+    public PolygonConfirmationsResponse testPolygonConfirmations(@PathParam("txHash") @Pattern(regexp = TX_HASH_PATTERN, message = "txHash phải có dạng 0x + 64 ký tự hex") String txHash) throws Exception {
         return this.blockchainFacade.getPolygonConfirmations(txHash);
     }
 
     @GET
     @Path("/admin/transactions/{txHash}")
     @Operation(summary = "Chi tiết giao dịch", description = "Lấy thông tin biên lai và log giao dịch từ Polygon")
-    public Map<String, Object> getTransactionDetail(@PathParam("txHash") @Pattern(regexp = TX_HASH_PATTERN, message = "txHash phải có dạng 0x + 64 ký tự hex") String txHash) throws Exception {
+    public TransactionDetailResponse getTransactionDetail(@PathParam("txHash") @Pattern(regexp = TX_HASH_PATTERN, message = "txHash phải có dạng 0x + 64 ký tự hex") String txHash) throws Exception {
         return this.blockchainFacade.getTransactionDetail(txHash);
     }
 }

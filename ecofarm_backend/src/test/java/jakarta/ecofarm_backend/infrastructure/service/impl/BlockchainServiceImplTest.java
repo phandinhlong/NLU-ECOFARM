@@ -1,8 +1,10 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.common.dto.response.AnchorStatus;
-import jakarta.ecofarm_backend.common.dto.response.PageResponse;
-import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
+import jakarta.ecofarm_backend.infrastructure.service.AnchorStatusView;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationPageView;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
+import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
@@ -36,7 +38,7 @@ class BlockchainServiceImplTest {
     void setUp() {
         snapshot = MerkleSnapshot.builder().id(3L).merkleRoot("0xROOT")
                 .batch(Batch.builder().id(1L).batchCode("DL-1").build()).build();
-        anchor = Anchor.builder().id(4L).status("CONFIRMED").txHash("0xHASH").snapshot(snapshot).build();
+        anchor = Anchor.builder().id(4L).status(AnchorStatus.CONFIRMED).txHash("0xHASH").snapshot(snapshot).build();
         persisted = 0;
         outboxPersisted = 0;
 
@@ -45,17 +47,18 @@ class BlockchainServiceImplTest {
         inject(service, "snapshotService", proxy(MerkleSnapshotService.class, (p, m, a) ->
                 "findByBatchId".equals(m.getName()) ? snapshot : null));
         inject(service, "batchService", proxy(BatchService.class, (p, m, a) ->
-                "findById".equals(m.getName()) ? Batch.builder().id(1L).status("ACTIVE").build() : null));
+                "findById".equals(m.getName()) ? Batch.builder().id(1L).status(BatchStatus.ACTIVE).build() : null));
         inject(service, "anchorService", proxy(AnchorService.class, (p, m, a) -> switch (m.getName()) {
             case "findBySnapshotId" -> List.of(anchor);
             case "findById" -> anchor;
-            case "findPage" -> new PageResponse<>(List.of(), 0, 10, 0);
+            case "findPage" -> List.of();
+            case "count" -> 0L;
             case "persist" -> { persisted++; yield null; }
             default -> throw new AssertionError("Unexpected: " + m.getName());
         }));
         inject(service, "reconciliationService", proxy(ReconciliationService.class, (p, m, a) -> List.of(
-                ReconciliationItem.builder().batchId(1L).result("OK").build(),
-                ReconciliationItem.builder().batchId(2L).result("MISMATCH_DB_PRIVATE").build())));
+                new ReconciliationView(1L, null, null, null, null, "OK"),
+                new ReconciliationView(2L, null, null, null, null, "MISMATCH_DB_PRIVATE"))));
         inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
             case "findNextSeqByBatchIdHash" -> 1;
             case "persist" -> { outboxPersisted++; yield null; }
@@ -65,7 +68,7 @@ class BlockchainServiceImplTest {
 
     @Test
     void retryWithoutSnapshotIsRejected() {
-        anchor.setStatus("FAILED");
+        anchor.applyStatus(AnchorStatus.FAILED);
         anchor.setSnapshot(null);
         assertThrows(ConflictException.class, () -> service.retryAnchor(4L));
         assertEquals(0, outboxPersisted);
@@ -73,15 +76,14 @@ class BlockchainServiceImplTest {
 
     @Test
     void reconciliationFiltersMismatchesAndPaginates() {
-        Map<String, Object> all = service.getReconciliation(0, 1, false);
-        assertEquals(2, all.get("totalElements"));
-        assertEquals(2, all.get("totalPages"));
-        assertEquals(1, ((List<?>) all.get("content")).size());
+        ReconciliationPageView all = service.getReconciliation(0, 1, false);
+        assertEquals(2, all.totalElements());
+        assertEquals(2, all.totalPages());
+        assertEquals(1, all.content().size());
 
-        Map<String, Object> mismatch = service.getReconciliation(0, 10, true);
-        assertEquals(1, mismatch.get("totalElements"));
-        assertEquals("MISMATCH_DB_PRIVATE",
-                ((ReconciliationItem) ((List<?>) mismatch.get("content")).get(0)).getResult());
+        ReconciliationPageView mismatch = service.getReconciliation(0, 10, true);
+        assertEquals(1, mismatch.totalElements());
+        assertEquals("MISMATCH_DB_PRIVATE", mismatch.content().get(0).result());
     }
 
     @Test
@@ -93,58 +95,57 @@ class BlockchainServiceImplTest {
     @Test
     void noSnapshotReportsDraftBatchAndPendingPublicChain() {
         snapshot = null;
-        AnchorStatus status = service.getAnchorStatus(1L);
-        assertEquals("ACTIVE", status.getBatchStatus());
-        assertFalse(status.getPrivateChain().isFinalized());
-        assertEquals("PENDING", status.getPublicChain().getStatus());
-        assertEquals(12, status.getPublicChain().getRequiredConfirmations());
-        assertEquals(0, status.getAttempts());
+        AnchorStatusView status = service.getAnchorStatus(1L);
+        assertEquals("ACTIVE", status.batchStatus());
+        assertFalse(status.privateChain().finalized());
+        assertEquals("PENDING", status.publicChain().status());
+        assertEquals(12, status.publicChain().requiredConfirmations());
+        assertEquals(0, status.attempts());
     }
 
     @Test
     void confirmedAnchorIsReportedFinalized() {
-        AnchorStatus status = service.getAnchorStatus(1L);
-        assertTrue(status.getPrivateChain().isFinalized());
-        assertEquals("0xHASH", status.getPrivateChain().getTxHash());
+        AnchorStatusView status = service.getAnchorStatus(1L);
+        assertTrue(status.privateChain().finalized());
+        assertEquals("0xHASH", status.privateChain().txHash());
 
-        assertEquals("PENDING", status.getPublicChain().getStatus());
-        assertEquals(1, status.getAttempts());
-        assertEquals("ACTIVE", status.getBatchStatus());
+        assertEquals("PENDING", status.publicChain().status());
+        assertEquals(1, status.attempts());
+        assertEquals("ACTIVE", status.batchStatus());
     }
 
     @Test
     void publicAnchorDoesNotLeakIntoPrivateChain() {
-        Anchor privateAnchor = Anchor.builder().id(4L).chainId(1337).status("CONFIRMED")
+        Anchor privateAnchor = Anchor.builder().id(4L).chainId(1337).status(AnchorStatus.CONFIRMED)
                 .txHash("0xPRIVATE").build();
-        Anchor publicAnchor = Anchor.builder().id(9L).chainId(80002).status("CONFIRMED")
+        Anchor publicAnchor = Anchor.builder().id(9L).chainId(80002).status(AnchorStatus.CONFIRMED)
                 .txHash("0xPUBLIC").build();
         inject(service, "anchorService", proxy(AnchorService.class, (p, m, a) -> switch (m.getName()) {
             case "findBySnapshotId" -> List.of(privateAnchor, publicAnchor);
             default -> throw new AssertionError("Unexpected: " + m.getName());
         }));
 
-        AnchorStatus status = service.getAnchorStatus(1L);
+        AnchorStatusView status = service.getAnchorStatus(1L);
 
-        assertEquals("0xPRIVATE", status.getPrivateChain().getTxHash());
-        assertTrue(status.getPrivateChain().isFinalized());
-        assertEquals("0xPUBLIC", status.getPublicChain().getTxHash());
-        assertEquals("CONFIRMED", status.getPublicChain().getStatus());
+        assertEquals("0xPRIVATE", status.privateChain().txHash());
+        assertTrue(status.privateChain().finalized());
+        assertEquals("0xPUBLIC", status.publicChain().txHash());
+        assertEquals("CONFIRMED", status.publicChain().status());
     }
 
     @Test
-    void documentsCurrentFailOpenForUnknownAnchorStatus() {
-
-        anchor.setStatus("SOMETHING_ELSE");
-        AnchorStatus status = service.getAnchorStatus(1L);
-        assertTrue(status.getPrivateChain().isFinalized());
-        assertEquals("PENDING", status.getPublicChain().getStatus());
+    void failedAnchorIsNotFinalized() {
+        anchor.applyStatus(AnchorStatus.FAILED);
+        AnchorStatusView status = service.getAnchorStatus(1L);
+        assertFalse(status.privateChain().finalized());
+        assertEquals("PENDING", status.publicChain().status());
     }
 
     @Test
     void retryMovesFailedAnchorBackToPending() {
-        anchor.setStatus("FAILED");
+        anchor.applyStatus(AnchorStatus.FAILED);
         Anchor result = service.retryAnchor(4L);
-        assertEquals("PENDING", result.getStatus());
+        assertEquals(AnchorStatus.PENDING, result.getStatus());
         assertNull(result.getAnchoredAt());
         assertEquals(1, persisted);
         assertEquals(1, outboxPersisted);

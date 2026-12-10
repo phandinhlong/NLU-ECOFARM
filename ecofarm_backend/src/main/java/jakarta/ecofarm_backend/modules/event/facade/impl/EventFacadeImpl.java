@@ -2,16 +2,16 @@ package jakarta.ecofarm_backend.modules.event.facade.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.ecofarm_backend.common.dto.request.AmendEventRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateEventRequest;
+import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
+import jakarta.ecofarm_backend.modules.event.dto.CreateEventRequest;
 import jakarta.ecofarm_backend.common.dto.request.EventPageCriteria;
-import jakarta.ecofarm_backend.common.dto.request.EventRecordCommand;
+import jakarta.ecofarm_backend.modules.event.dto.EventRecordCommand;
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
-import jakarta.ecofarm_backend.common.dto.request.ReassignApproverRequest;
-import jakarta.ecofarm_backend.common.dto.request.RejectEventRequest;
+import jakarta.ecofarm_backend.modules.event.dto.ReassignApproverRequest;
+import jakarta.ecofarm_backend.modules.event.dto.RejectEventRequest;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.common.dto.response.EventResponse;
+import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
 import jakarta.ecofarm_backend.common.enums.AmendReason;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
@@ -38,7 +38,7 @@ import jakarta.ecofarm_backend.infrastructure.service.EventHashService;
 import jakarta.ecofarm_backend.infrastructure.service.EventSchemaService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
-import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.modules.event.facade.EventFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -98,7 +98,7 @@ public class EventFacadeImpl implements EventFacade {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : BatchStatus.valueOf(batch.getStatus());
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
         if (status.isLocked()) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -172,7 +172,7 @@ public class EventFacadeImpl implements EventFacade {
         }
         requireAssigned(principal, batchId);
 
-        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : BatchStatus.valueOf(batch.getStatus());
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
         if (status.isLocked()) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
@@ -471,7 +471,7 @@ public class EventFacadeImpl implements EventFacade {
     }
 
     private void ensureNotLocked(Batch batch) {
-        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : BatchStatus.valueOf(batch.getStatus());
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
         if (status.isLocked()) {
             throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }

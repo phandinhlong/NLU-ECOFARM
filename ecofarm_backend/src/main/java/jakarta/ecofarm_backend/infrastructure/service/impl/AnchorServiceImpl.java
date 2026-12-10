@@ -1,6 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.common.dto.response.PageResponse;
+import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorRepository;
 import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
@@ -31,15 +31,18 @@ public class AnchorServiceImpl implements AnchorService {
     }
 
     @Override
-    public List<Anchor> findByStatus(String status) {
+    public List<Anchor> findByStatus(AnchorStatus status) {
         return this.anchorRepository.findByStatus(status);
     }
 
     @Override
-    public PageResponse<Anchor> findPage(int page, int size) {
-        List<Anchor> content = this.anchorRepository.findPage(page, size);
-        long total = this.anchorRepository.count();
-        return new PageResponse<>(content, page, size, total);
+    public List<Anchor> findPage(int page, int size) {
+        return this.anchorRepository.findPage(page, size);
+    }
+
+    @Override
+    public long count() {
+        return this.anchorRepository.count();
     }
 
     @Override

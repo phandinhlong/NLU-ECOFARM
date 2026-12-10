@@ -1,8 +1,15 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import jakarta.ecofarm_backend.common.enums.QrCodeEvent;
+import jakarta.ecofarm_backend.common.enums.QrCodeStatus;
 import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import lombok.*;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.util.ArrayList;
@@ -28,8 +35,10 @@ public class QrCode extends BaseEntity {
     @Column(name = "serial")
     private Integer serial;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status")
-    private String status;
+    @Setter(AccessLevel.NONE)
+    private QrCodeStatus status;
 
     @Column(name = "printed_at")
     private Long printedAt;
@@ -61,6 +70,23 @@ public class QrCode extends BaseEntity {
     @OneToMany(mappedBy = "qrCode", fetch = FetchType.LAZY)
     @Builder.Default
     private List<QrScanLog> scanLogs = new ArrayList<>();
+
+    public QrCodeStatus fire(QrCodeEvent event) {
+        if (status == null) {
+            throw new IllegalStateException("Cannot fire event " + event + " on null status");
+        }
+        QrCodeStatus target = status.fire(event);
+        this.status = target;
+        return target;
+    }
+
+    public boolean canFire(QrCodeEvent event) {
+        return status != null && status.canFire(event);
+    }
+
+    public void applyStatus(QrCodeStatus next) {
+        this.status = next;
+    }
 
     @Override
     public String toString() {
