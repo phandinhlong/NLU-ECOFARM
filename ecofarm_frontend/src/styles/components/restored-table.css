@@ -1,0 +1,45 @@
+/* =============================================================================
+   Component styles khôi phục (mất ở commit 3a87d07 "app shell layout")
+   Nguồn: git show 3a87d07^:src/styles/index.css — trích đúng các selector dùng
+   class đang thiếu, map token mới (--sp-* -> --space-*, radius -> --radius-*).
+   Không chứa selector nào chồng lên component đang có.
+   ========================================================================== */
+
+.table .ef-cell-strong {
+  color: var(--ink-900);
+  font-weight: 600;
+}
+
+/* Không bẻ dòng trong ô: dùng cho nhãn cột và ô số/ngày ngắn.
+   Trước đây class này được dùng ở nhiều bảng nhưng chưa từng được định nghĩa,
+   nên nhãn "Thu hoạch sau thụ phấn" bị xuống dòng thành hai cột trông như lỗi. */
+.ef-nowrap {
+  white-space: nowrap;
+}
+
+.table .ef-cell-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table .ef-cell-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ef-muted {
+  color: var(--ink-500);
+}
+
+.ef-kpi-row--3 {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+@media (min-width: 768px) {
+
+.ef-kpi-row--3 {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+}
+

@@ -1,0 +1,159 @@
+/* =============================================================================
+   Bootstrap: forms
+   ========================================================================== */
+
+.form-label {
+  margin-bottom: var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+.form-control,
+.form-select {
+  width: 100%;
+  min-height: 40px;
+  /* Nhãn dài (mã lô + giống + nhà màng) bị cắt cứng ở mép: cho hiện dấu … */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-card);
+  color: var(--color-text-primary);
+  font-size: var(--fs-base);
+  line-height: 1.4;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.form-control::placeholder {
+  color: var(--ink-400);
+  opacity: 1;
+}
+
+.form-control:hover,
+.form-select:hover {
+  border-color: var(--color-text-muted);
+}
+
+.form-control:focus,
+.form-select:focus {
+  outline: none;
+  border-color: var(--color-primary-teal);
+  box-shadow: 0 0 0 3px rgba(76, 122, 90, 0.16);
+}
+
+.form-control-sm,
+.form-select-sm {
+  min-height: 32px;
+  padding: 8px 8px;
+  font-size: var(--fs-sm);
+  border-radius: var(--radius-sm);
+}
+
+.form-select {
+  /* Chừa chỗ cho mũi tên của Bootstrap, tránh chữ bị cắt sát mũi tên. */
+  padding-right: 32px;
+}
+
+.form-select-sm,
+select.form-select {
+  min-width: 128px;
+}
+
+.form-control[readonly] {
+  background: var(--color-surface-muted);
+  color: var(--ink-500);
+}
+
+.form-control:disabled,
+.form-select:disabled {
+  background: var(--color-surface-muted);
+  color: var(--ink-400);
+  border-color: var(--color-border);
+}
+
+.form-control.is-invalid,
+.form-select.is-invalid {
+  border-color: var(--color-risk-high);
+  background-image: none;
+}
+
+.form-control.is-invalid:focus,
+.form-select.is-invalid:focus {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.ef-samples .form-control.is-warn {
+  border-color: var(--color-risk-med-border);
+  background: var(--color-risk-med-bg);
+}
+
+.ef-samples .form-control.is-warn:focus {
+  border-color: var(--color-risk-med-hover);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-risk-med-border) 45%, transparent);
+}
+
+.form-control.is-valid,
+.form-select.is-valid {
+  border-color: var(--color-risk-low);
+  background-image: none;
+}
+
+.form-control.is-valid:focus,
+.form-select.is-valid:focus {
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+}
+
+.form-check-input {
+  width: 1em;
+  height: 1em;
+  margin-top: 0.22em;
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface);
+}
+
+.form-check-input:checked {
+  background-color: var(--brand-600);
+  border-color: var(--brand-600);
+}
+
+.form-check-input:focus {
+  border-color: var(--color-primary-teal);
+  box-shadow: 0 0 0 3px rgba(76, 122, 90, 0.16);
+}
+
+.form-check-label {
+  font-size: var(--fs-base);
+  color: var(--ink-700);
+}
+
+.form-switch .form-check-input {
+  width: 2.25em;
+  height: 1.2em;
+  margin-top: 0.1em;
+}
+
+textarea.form-control {
+  min-height: 84px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.input-group-text {
+  border-color: var(--line-strong);
+  background: var(--surface-3);
+  color: var(--ink-500);
+  font-size: var(--fs-sm);
+}
+
+/* Bootstrap 5 khai báo .modal-dialog { pointer-events: none } vì nó tách lớp
+   .modal-content bên trong. Modal.vue của dự án dùng chính .modal-dialog làm
+   khung nội dung, nên mọi hộp thoại (xác nhận xoá, đăng xuất, huỷ phiếu…)
+   hiện ra mà KHÔNG bấm được nút nào. Trả lại tương tác cho khung này. */
+.modal-overlay .modal-dialog,
+.modal-overlay .modal-dialog * {
+  pointer-events: auto;
+}
+

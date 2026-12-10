@@ -45,14 +45,23 @@ export const useLogoutMutation = () => {
   const router = useRouter()
   const queryClient = useQueryClient()
 
-  return useMutation({
-    mutationFn: () => authService.logout(),
-    onSuccess: () => {
+  const doLogout = async () => {
+    try {
+      await authService.logout()
+    } catch (e) {
+      // Backend logout failed (cookie already expired, network error, etc.)
+      // Continue with local cleanup — UI must not stay "logged in"
+      console.warn('[Auth] Logout API failed, clearing local state anyway:', e)
+    } finally {
       clearSessionHint()
       userStore.clearUser()
       queryClient.clear()
-      router.push('/login')
-    },
+      await router.push('/login')
+    }
+  }
+
+  return useMutation({
+    mutationFn: doLogout,
   })
 }
 

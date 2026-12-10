@@ -1,0 +1,305 @@
+/* =============================================================================
+   Layout primitives
+   ========================================================================== */
+
+.ef-shell {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ground);
+}
+
+.ef-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.ef-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--content-padding);
+}
+
+.ef-page {
+  width: 100%;
+  max-width: var(--page-max-w);
+  margin: 0 auto;
+}
+
+@media (min-width: 992px) {
+  .ef-content {
+    padding: var(--content-padding-lg);
+  }
+}
+
+/* Bootstrap grid: .row carries negative gutter (−12px each side) so when placed
+   directly in .ef-page, content would bleed 12px outside column and left edge
+   would misalign with page title. Remove negative gutter, keep spacing via gap (g-2/g-3/g-4). */
+.ef-page .row {
+  --bs-gutter-x: 0;
+  --bs-gutter-y: 0;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.ef-page .row.g-2 {
+  gap: var(--space-2);
+}
+
+.ef-page .row.g-3 {
+  gap: var(--space-3);
+}
+
+.ef-page .row.g-4 {
+  gap: var(--space-4);
+}
+
+.ef-page .row > [class*='col'] {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Page heading block ------------------------------------------------------ */
+
+.ef-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
+  /* Thanh accent nằm NGOÀI luồng chữ: kéo cả khối sang trái đúng bằng bề rộng
+     thanh + padding, để H1 thẳng mép với toolbar và card (trước đây lệch 14px). */
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--accent);
+  margin-left: calc(-1 * (var(--space-3) + 3px));
+}
+
+.ef-page-head__text {
+  min-width: 0;
+}
+
+.ef-page-title {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  color: var(--ink-900);
+}
+
+.ef-page-sub {
+  margin-top: var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--ink-500);
+  max-width: 72ch;
+}
+
+.ef-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ef-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-400);
+}
+
+.ef-breadcrumb a {
+  color: var(--ink-500);
+  text-decoration: none;
+}
+
+.ef-breadcrumb a:hover {
+  color: var(--brand-600);
+}
+
+/* Surface panel: one border, no shadow ------------------------------------ */
+
+.ef-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.ef-panel + .ef-panel {
+  margin-top: var(--space-4);
+}
+
+.ef-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.ef-panel__head--plain {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* Filter group in panel header is a flex item: missing min-width:0 would keep
+   it from shrinking and overflow panel padding on narrow screens. */
+.ef-panel__head > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ef-panel__title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.ef-panel__sub {
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+}
+
+.ef-panel__body {
+  padding: var(--space-5);
+}
+
+.ef-panel__body--flush {
+  padding: 0;
+}
+
+.ef-panel__foot {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+}
+
+/* Section title inside a page (not a card) -------------------------------- */
+
+.ef-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-6) 0 var(--space-3);
+}
+
+.ef-section-title:first-child {
+  margin-top: 0;
+}
+
+.ef-section-title h2 {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.ef-section-title p {
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+  margin: 0;
+}
+
+/* Toolbar: filters live on the page, not inside a card -------------------- */
+
+.ef-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.ef-toolbar__field {
+  /* Dropdown lọc không được kéo dài nửa màn hình: rộng tối đa 220px. */
+  min-width: 160px;
+  max-width: 220px;
+  flex: 0 1 220px;
+}
+
+/* Ô tìm kiếm mới là thứ được phép rộng nhất trong thanh lọc. */
+.ef-toolbar__field--grow input,
+.ef-toolbar__field--grow .form-control {
+  width: 100%;
+}
+
+.ef-toolbar__field--grow {
+  /* Search field must not stretch endlessly on wide screens. */
+  flex: 0 1 380px;
+  max-width: 380px;
+}
+
+.ef-toolbar--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.ef-toolbar--stack .ef-toolbar__field {
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.ef-toolbar__field--batch {
+  flex: 0 1 560px;
+  min-width: 260px;
+}
+
+.ef-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Field label ------------------------------------------------------------- */
+
+.ef-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--ink-700);
+}
+
+/* Ghi chú nghiệp vụ quan trọng (ví dụ: xóa mềm giữ lại lịch sử) dùng nền cảnh báo
+   nhạt + chữ nâu đậm. Trước đây là chữ vàng trên nền trắng: tương phản ~1.9:1. */
+.ef-help.ef-help--warn {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-risk-med-bg);
+  border: 1px solid var(--color-risk-med-border);
+  color: var(--color-risk-med-hover);
+  font-weight: 500;
+}
+
+.ef-help {
+  margin-top: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+}
+
+.ef-error {
+  margin-top: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--bad-600);
+}
+

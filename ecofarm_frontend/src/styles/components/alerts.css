@@ -1,0 +1,61 @@
+/* =============================================================================
+   Alerts
+   ========================================================================== */
+
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.alert > svg {
+  margin-top: 4px;
+  flex: 0 0 auto;
+}
+
+.alert-primary,
+.alert-info {
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+  color: var(--color-info-hover);
+}
+
+.alert-success {
+  background: var(--color-risk-low-bg);
+  border: 1px solid var(--color-risk-low-border);
+  color: var(--color-risk-low-hover);
+}
+
+.alert-warning {
+  background: var(--color-risk-med-bg);
+  border: 1px solid var(--color-risk-med-border);
+  color: var(--color-risk-med-hover);
+}
+
+.alert-danger {
+  background: var(--color-risk-high-bg);
+  border: 1px solid var(--color-risk-high-border);
+  color: #991B1B;
+}
+
+.alert-secondary {
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  color: var(--ink-700);
+}
+
+.alert .btn-close {
+  margin-left: auto;
+}
+
+.alert-heading {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: inherit;
+}
+

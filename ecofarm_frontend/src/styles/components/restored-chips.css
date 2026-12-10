@@ -1,0 +1,73 @@
+.ef-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.ef-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-700);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.12s var(--ease-out), background-color 0.12s var(--ease-out),
+    color 0.12s var(--ease-out);
+}
+
+.ef-chip-btn:hover {
+  border-color: var(--brand-300);
+  color: var(--brand-800);
+}
+
+/* Chip đang chọn là một TRẠNG THÁI, không phải nút hành động: dùng nền nhạt +
+   viền đậm để nó không tranh sức nặng thị giác với nút "Lưu" màu đặc. */
+.ef-chip-btn.is-active {
+  border-color: var(--brand-600);
+  background: var(--brand-100);
+  color: var(--brand-800);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--brand-600);
+}
+
+/* Điện thoại: 6 chip dạng viên thuốc rơi thành 3 hàng (~130px) nếu để flex.
+   Chuyển sang lưới 2 cột: nhãn hiện đủ chữ thay vì bị cắt thành "Thu…", "Tưới…". */
+@media (max-width: 575.98px) {
+  .ef-chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ef-chip-btn {
+    justify-content: flex-start;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: var(--fs-sm);
+    gap: 8px;
+  }
+
+  .ef-chip-btn span {
+    white-space: nowrap;
+  }
+}
+
+/* Từ 3 cột chỉ đủ chỗ khi bề ngang đã rộng hơn điện thoại nhỏ. */
+@media (min-width: 420px) and (max-width: 991.98px) {
+  .ef-chips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ef-chip-btn {
+    justify-content: center;
+    padding: 0 10px;
+  }
+}
+
