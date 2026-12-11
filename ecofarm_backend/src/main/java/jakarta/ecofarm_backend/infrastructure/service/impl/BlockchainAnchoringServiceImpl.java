@@ -114,8 +114,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                     config.privateTxUrl(txHash));
 
             try {
-                if (shouldAnchorPublic(payload)
-                        && config.getPublicRpcEndpoint() != null
+                if (config.getPublicRpcEndpoint() != null
                         && !config.getPublicRpcEndpoint().isBlank()) {
                     String polygonTxHash = polygonClient.sendTransaction(event.getEventData());
                     upsertAnchor(snapshot, config.getPublicChainId(), polygonTxHash,
@@ -223,14 +222,6 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             System.err.println("Không tìm thấy Merkle snapshot cho anchor: " + e.getMessage());
             return null;
         }
-    }
-
-    private boolean shouldAnchorPublic(JsonNode payload) {
-        if (payload == null || !payload.hasNonNull("batchId")) {
-            return false;
-        }
-        Batch batch = batchRepository.findById(payload.get("batchId").asLong());
-        return batch != null && batch.isPublishPublic();
     }
 
     private Integer privateChainId() {

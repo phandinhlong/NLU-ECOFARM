@@ -8,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 
 import java.util.List;
+import java.util.Optional;
 
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 
@@ -63,5 +64,16 @@ public class AnchorRepositoryImpl implements AnchorRepository {
             Anchor.class);
         q.setParameter("snapshotId", snapshotId);
         return q.getResultList();
+    }
+
+    @Override
+    public Optional<Anchor> findLatestByChainIdAndSnapshotIsNull(Integer chainId) {
+        TypedQuery<Anchor> q = em.createQuery(
+            "select a from Anchor a where a.chainId = :chainId and a.snapshot is null order by a.id desc",
+            Anchor.class);
+        q.setParameter("chainId", chainId);
+        q.setMaxResults(1);
+        List<Anchor> result = q.getResultList();
+        return result.isEmpty() ? Optional.empty() : Optional.of(result.get(0));
     }
 }

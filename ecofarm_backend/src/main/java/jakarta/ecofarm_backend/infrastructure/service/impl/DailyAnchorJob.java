@@ -66,7 +66,7 @@ public class DailyAnchorJob {
     private void processBatch(Long batchId) {
         try {
             Batch batch = batchService.findById(batchId);
-            if (batch == null || !batch.isPublishPublic()) {
+            if (batch == null) {
                 return;
             }
             List<CultivationEvent> unanchoredEvents = cultivationEventService.findUnanchoredByBatchIdOrderBySeqAsc(batchId);

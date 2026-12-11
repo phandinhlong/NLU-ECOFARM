@@ -8,6 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 import java.util.List;
+import java.util.Optional;
 
 @ApplicationScoped
 public class OutboxEventServiceImpl implements OutboxEventService {
@@ -71,5 +72,10 @@ public class OutboxEventServiceImpl implements OutboxEventService {
                 .build();
         this.outboxEventRepository.persist(event);
         return event;
+    }
+
+    @Override
+    public Optional<OutboxEvent> findLatestProcessedByBatchIdHash(String batchIdHash) {
+        return this.outboxEventRepository.findLatestProcessedByBatchIdHash(batchIdHash);
     }
 }

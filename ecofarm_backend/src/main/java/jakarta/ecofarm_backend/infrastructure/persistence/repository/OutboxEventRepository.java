@@ -4,6 +4,7 @@ import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface OutboxEventRepository {
     void persist(OutboxEvent event);
@@ -23,4 +24,6 @@ public interface OutboxEventRepository {
     boolean existsPendingByBatchIdHashAndRange(String batchIdHash, int fromSeq, int toSeq, OutboxTarget targetChain);
 
     int findNextSeqByBatchIdHash(String batchIdHash);
+
+    Optional<OutboxEvent> findLatestProcessedByBatchIdHash(String batchIdHash);
 }

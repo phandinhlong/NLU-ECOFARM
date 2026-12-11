@@ -183,7 +183,7 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
     @Override
     public List<Long> findBatchIdsWithUnanchoredEvents() {
         return em.createQuery(
-                        "select distinct e.batch.id from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) and e.batch.publishPublic = true and e.batch.id is not null",
+                        "select distinct e.batch.id from CultivationEvent e where (e.isActive is null or e.isActive = true) and e.status = :status and (e.anchored is null or e.anchored = false) and e.batch.id is not null",
                         Long.class)
                 .setParameter("status", EventChainStatus.CONFIRMED)
                 .getResultList();

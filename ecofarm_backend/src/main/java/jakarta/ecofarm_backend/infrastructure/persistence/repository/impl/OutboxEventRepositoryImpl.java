@@ -8,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 
 import java.util.List;
+import java.util.Optional;
 
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 
@@ -88,5 +89,17 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
         q.setParameter("statuses", List.of(OutboxEvent.OutboxStatus.PENDING, OutboxEvent.OutboxStatus.PROCESSING));
         Long count = q.getSingleResult();
         return count > 0;
+    }
+
+    @Override
+    public Optional<OutboxEvent> findLatestProcessedByBatchIdHash(String batchIdHash) {
+        TypedQuery<OutboxEvent> q = em.createQuery(
+                "select e from OutboxEvent e where e.batchIdHash = :bid and e.status = :status order by e.createdAt desc",
+                OutboxEvent.class);
+        q.setParameter("bid", batchIdHash);
+        q.setParameter("status", OutboxEvent.OutboxStatus.SUCCESS);
+        q.setMaxResults(1);
+        List<OutboxEvent> result = q.getResultList();
+        return result.isEmpty() ? Optional.empty() : Optional.of(result.get(0));
     }
 }

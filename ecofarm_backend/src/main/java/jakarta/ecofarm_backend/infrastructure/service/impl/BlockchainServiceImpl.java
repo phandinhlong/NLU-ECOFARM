@@ -149,12 +149,36 @@ public class BlockchainServiceImpl implements BlockchainService {
         Batch batch = batchService.findById(batchId);
         BatchStatus actualBatchStatus = batch != null ? batch.getStatus() : null;
 
+        String batchIdHash = batch != null && batch.getBatchCode() != null
+                ? org.web3j.crypto.Hash.sha3String(batch.getBatchCode())
+                : "0x" + "0".repeat(64);
+        Optional<OutboxEvent> latestProcessedOutbox = outboxEventService.findLatestProcessedByBatchIdHash(batchIdHash);
+        Optional<Anchor> besuEventAnchor = Optional.empty();
+        if (latestProcessedOutbox.isPresent()) {
+            Integer privateChainId = null;
+            try {
+                privateChainId = Integer.valueOf(config.getPrivateNetworkId());
+            } catch (Exception ignored) {
+            }
+            if (privateChainId != null) {
+                besuEventAnchor = anchorService.findLatestByChainIdAndSnapshotIsNull(privateChainId);
+            }
+        }
+
         if (snapshotOpt.isEmpty()) {
+            AnchorStatusView.PrivateChainInfo privateChain = new AnchorStatusView.PrivateChainInfo(false, null);
+            if (besuEventAnchor.isPresent()) {
+                Anchor a = besuEventAnchor.get();
+                privateChain = new AnchorStatusView.PrivateChainInfo(
+                        AnchorStatus.CONFIRMED == a.getStatus(),
+                        a.getTxHash()
+                );
+            }
             return new AnchorStatusView(
                     batchId,
                     actualBatchStatus != null ? actualBatchStatus.name() : BatchStatus.DRAFT.name(),
                     null,
-                    new AnchorStatusView.PrivateChainInfo(false, null),
+                    privateChain,
                     new AnchorStatusView.PublicChainInfo(
                             null, null, null, null, null, null, 0,
                             AnchorStatus.PENDING.name(), null, null,

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface AnchorService {
 
@@ -22,4 +23,6 @@ public interface AnchorService {
     long count();
 
     List<Anchor> findBySnapshotId(@Positive Long snapshotId);
+
+    Optional<Anchor> findLatestByChainIdAndSnapshotIsNull(Integer chainId);
 }

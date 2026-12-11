@@ -95,14 +95,14 @@ public class EventFacadeImpl implements EventFacade {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
 
-        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
-        if (status.isLocked()) {
-            throw new ConflictException(ErrorCode.BATCH_LOCKED);
-        }
-
         Optional<CultivationEvent> replay = cultivationEventService.findByClientEventId(clientEventId);
         if (replay.isPresent()) {
             return replay.get();
+        }
+
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
+        if (status.isLocked()) {
+            throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
 
         long now = System.currentTimeMillis();
@@ -176,14 +176,14 @@ public class EventFacadeImpl implements EventFacade {
         }
         requireAssigned(principal, batchId);
 
-        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
-        if (status.isLocked()) {
-            throw new ConflictException(ErrorCode.BATCH_LOCKED);
-        }
-
         Optional<CultivationEvent> replay = cultivationEventService.findByClientEventId(request.getClientEventId());
         if (replay.isPresent()) {
             return toResponse(replay.get());
+        }
+
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
+        if (status.isLocked()) {
+            throw new ConflictException(ErrorCode.BATCH_LOCKED);
         }
 
         long occurredAt;
@@ -431,10 +431,6 @@ public class EventFacadeImpl implements EventFacade {
         ensureNotLocked(batch);
         approvalScope(target, principal, true);
 
-        if (request.getReasonCode() == AmendReason.OTHER && (request.getNote() == null || request.getNote().isBlank())) {
-            throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, List.of("Ghi chú là bắt buộc khi lý do là Khác"));
-        }
-
         long occurredAt;
         try {
             occurredAt = OffsetDateTime.parse(request.getOccurredAt()).toInstant().toEpochMilli();
@@ -490,12 +486,12 @@ public class EventFacadeImpl implements EventFacade {
     private void approvalScope(CultivationEvent event, UserSecurityDetailsPrincipal principal, boolean allowAdminOverride) {
         User recorder = event.getRecordedBy();
 
-        if (recorder != null && recorder.getId().equals(principal.getId())) {
-            throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
-        }
-
         if (event.getPendingApprover() != null && event.getPendingApprover().getId().equals(principal.getId())) {
             return;
+        }
+
+        if (recorder != null && recorder.getId().equals(principal.getId())) {
+            throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
 
         boolean isEngineer = principal.hasRole(RoleEnum.ENGINEER.name());

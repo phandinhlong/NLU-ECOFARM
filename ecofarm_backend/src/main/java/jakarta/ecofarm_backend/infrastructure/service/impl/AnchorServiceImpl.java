@@ -8,6 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 import java.util.List;
+import java.util.Optional;
 
 @ApplicationScoped
 public class AnchorServiceImpl implements AnchorService {
@@ -48,5 +49,10 @@ public class AnchorServiceImpl implements AnchorService {
     @Override
     public List<Anchor> findBySnapshotId(Long snapshotId) {
         return this.anchorRepository.findBySnapshotId(snapshotId);
+    }
+
+    @Override
+    public Optional<Anchor> findLatestByChainIdAndSnapshotIsNull(Integer chainId) {
+        return this.anchorRepository.findLatestByChainIdAndSnapshotIsNull(chainId);
     }
 }
