@@ -5,6 +5,7 @@ import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
 import jakarta.ecofarm_backend.common.enums.RoleEnum;
@@ -118,6 +119,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .actorId(principal.getId())
                 .build());
         event.setReviewStatus(EventReviewStatus.APPROVED);
+        event.setStatus(EventChainStatus.CONFIRMED);
         event.setReviewedBy(actor);
         event.setReviewedAt(now);
         cultivationEventService.save(event);
@@ -172,14 +174,22 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         long now = System.currentTimeMillis();
         long occurredAt = parseOccurredAt(request.getOccurredAt(), now);
 
+        Batch batch = task.getBatch();
+        if (isLocked(batch)) {
+            throw new ConflictException(ErrorCode.BATCH_LOCKED);
+        }
+        eventFacade.validateStageForCreation(task.getTaskType(), batch);
+
         CultivationEvent event = eventFacade.record(EventRecordCommand.builder()
-                .batchId(task.getBatch().getId())
+                .batchId(batch.getId())
                 .eventType(task.getTaskType())
                 .occurredAt(occurredAt)
                 .data(request.getData())
                 .notes(request.getNotes())
                 .actorId(principal.getId())
                 .build());
+
+        eventFacade.advanceBatchStage(task.getTaskType(), batch, occurredAt);
 
         task.setCompletedAt(now);
         task.setStatus(TaskStatus.COMPLETED);

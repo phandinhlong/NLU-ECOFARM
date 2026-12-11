@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import TaskCreateModal from '@/components/batch/TaskCreateModal.vue'
 import TaskCompleteModal from '@/components/batch/TaskCompleteModal.vue'
+import AmendEventModal from '@/components/event/AmendEventModal.vue'
 import {
   useCancelTaskMutation,
   useCompleteTaskMutation,
@@ -44,6 +45,18 @@ const cancelError = computed(() => cancelMutation.error.value)
 const showCreate = ref(false)
 const showComplete = ref(false)
 const activeTask = ref<BatchTask | null>(null)
+const amendTarget = ref<BatchTask | null>(null)
+const amendOpen = computed({
+  get: () => amendTarget.value !== null && amendTarget.value.completionEventId != null,
+  set: (open) => {
+    if (!open) amendTarget.value = null
+  },
+})
+
+const openAmend = (task: BatchTask) => {
+  if (!task.completionEventId) return
+  amendTarget.value = task
+}
 
 const typeLabel = (type: string) => TASK_TYPE_LABELS[type] ?? type
 const formatTime = (value: number | null) => (value ? new Date(value).toLocaleString('vi-VN') : '—')
@@ -100,21 +113,31 @@ defineExpose({ openCreate })
             <SoftBadge :label="TASK_STATUS_LABELS[task.status]" :variant="TASK_STATUS_TONES[task.status]" />
           </div>
           <span class="ef-tasks__meta">
-            {{ task.workerName ?? 'Chưa phân công' }} · {{ formatTime(task.assignedAt) }}
+            {{ task.workerName ?? 'Chưa phân công' }} · Giao lúc {{ formatTime(task.assignedAt) }}
+            <template v-if="task.dueDate"> · Hạn {{ formatTime(task.dueDate) }}</template>
           </span>
+          <span v-if="task.description" class="ef-tasks__meta">{{ task.description }}</span>
         </div>
-        <div v-if="task.status === 'ASSIGNED'" class="d-flex gap-2">
-          <BButton v-if="isFarmer" size="sm" variant="primary" @click="openComplete(task)">
+        <div v-if="task.status === 'ASSIGNED' || (task.status === 'COMPLETED' && task.completionEventId && isEngineer && !locked)" class="d-flex gap-2">
+          <BButton v-if="task.status === 'ASSIGNED' && isFarmer" size="sm" variant="primary" @click="openComplete(task)">
             Hoàn thành
           </BButton>
           <BButton
-            v-if="isEngineer && !locked"
+            v-if="task.status === 'ASSIGNED' && isEngineer && !locked"
             size="sm"
             variant="outline-secondary"
             :disabled="cancelPending"
             @click="cancelTask(task)"
           >
             Hủy
+          </BButton>
+          <BButton
+            v-if="task.status === 'COMPLETED' && task.completionEventId && isEngineer && !locked"
+            size="sm"
+            variant="outline-secondary"
+            @click="openAmend(task)"
+          >
+            <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Đính chính
           </BButton>
         </div>
       </li>
@@ -143,6 +166,13 @@ defineExpose({ openCreate })
       :is-pending="completePending"
       :error="completeError"
       @confirm="onComplete"
+    />
+    <AmendEventModal
+      v-if="amendTarget?.completionEventId"
+      v-model="amendOpen"
+      :event-id="amendTarget.completionEventId"
+      default-reason="TASK_COMPLETED"
+      :task-context="{ taskType: amendTarget.taskType, workerName: amendTarget.workerName }"
     />
   </div>
 </template>

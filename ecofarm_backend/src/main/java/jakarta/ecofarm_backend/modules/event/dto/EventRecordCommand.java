@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.event.dto;
 
+import jakarta.ecofarm_backend.common.enums.AmendReason;
 import jakarta.ecofarm_backend.common.enums.EventType;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.validation.constraints.Positive;
@@ -33,4 +34,5 @@ public class EventRecordCommand {
     private OutboxTarget targetChain;
     @Positive
     private Long amendsEventId;
+    private AmendReason amendReason;
 }

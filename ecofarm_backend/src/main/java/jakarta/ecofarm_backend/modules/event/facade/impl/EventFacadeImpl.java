@@ -6,6 +6,7 @@ import jakarta.ecofarm_backend.common.dto.request.EventPageCriteria;
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
+import jakarta.ecofarm_backend.common.enums.BatchEvent;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
@@ -13,6 +14,7 @@ import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.common.enums.RoleEnum;
+import jakarta.ecofarm_backend.common.enums.TaskStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
@@ -28,6 +30,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
 import jakarta.ecofarm_backend.infrastructure.service.BatchService;
+import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.EventSchemaService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
@@ -47,6 +50,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,9 +61,20 @@ public class EventFacadeImpl implements EventFacade {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String GENESIS_PREV_HASH = "0x" + "0".repeat(64);
     private static final int DEFAULT_MIN_ISOLATION_DAYS = 15;
+    private static final EnumSet<BatchStatus> FERTILIZABLE_STAGES = EnumSet.range(BatchStatus.SEEDED, BatchStatus.SWEETENING);
+    private static final EnumSet<BatchStatus> ACTIVE_CULTIVATION_STAGES = EnumSet.range(BatchStatus.SEEDED, BatchStatus.SAMPLE_TESTING);
+    private static final EnumSet<BatchStatus> LATE_CULTIVATION_STAGES = EnumSet.of(
+            BatchStatus.SWEETENING, BatchStatus.QUARANTINE, BatchStatus.SAMPLE_TESTING
+    );
+    private static final EnumSet<EventType> NON_AMENDABLE_TYPES = EnumSet.of(
+            EventType.TASK_ASSIGNED, EventType.EVENT_APPROVED, EventType.EVENT_REJECTED, EventType.QC, EventType.HARVEST
+    );
 
     @Inject
     private BatchService batchService;
+
+    @Inject
+    private BatchTaskService batchTaskService;
 
     @Inject
     private CultivationEventService cultivationEventService;
@@ -117,6 +132,12 @@ public class EventFacadeImpl implements EventFacade {
         payload.put("occurredAt", effectiveOccurredAt);
         payload.put("actorRef", "U" + actorId);
         payload.put("prevHash", prevHash);
+        if (command.getAmendsEventId() != null) {
+            payload.put("amendsEventId", command.getAmendsEventId());
+        }
+        if (command.getAmendReason() != null) {
+            payload.put("amendReason", command.getAmendReason().name());
+        }
         payload.put("data", data == null ? new LinkedHashMap<>() : data);
 
         String json = CanonicalJsonUtil.toCanonicalJson(payload);
@@ -150,7 +171,7 @@ public class EventFacadeImpl implements EventFacade {
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(seq)
-                .targetChain(command.getTargetChain() == null ? OutboxTarget.BOTH : command.getTargetChain())
+                .targetChain(command.getTargetChain() == null ? OutboxTarget.PRIVATE : command.getTargetChain())
                 .payload(outboxJson)
                 .status(OutboxEvent.OutboxStatus.PENDING)
                 .retryCount(0)
@@ -162,7 +183,7 @@ public class EventFacadeImpl implements EventFacade {
 
     @Override
     @Transactional
-    public EventResponse createEvent(Long batchId, CreateEventRequest request) {
+    public BaseResponse<EventResponse> createEvent(Long batchId, CreateEventRequest request) {
         UserSecurityDetailsPrincipal principal = requirePrincipal();
         Batch batch = batchService.findById(batchId);
         if (batch == null) {
@@ -187,6 +208,7 @@ public class EventFacadeImpl implements EventFacade {
             throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, schemaErrors);
         }
 
+        validateStageForCreation(type, batch);
         validateOrdering(type, request.getData(), batch, occurredAt);
 
         CultivationEvent event = record(EventRecordCommand.builder()
@@ -197,20 +219,12 @@ public class EventFacadeImpl implements EventFacade {
                 .notes(request.getNotes())
                 .actorId(principal.getId())
                 .schemaVersion(request.getSchemaVersion())
+                .targetChain(OutboxTarget.PRIVATE)
                 .build());
 
-        if (type == EventType.POLLINATION) {
-            Variety variety = batch.getVariety();
-            if (variety != null && variety.getGrowthCycleDays() != null) {
-                long expectedHarvestMillis = Instant.ofEpochMilli(occurredAt)
-                        .plus(Duration.ofDays(variety.getGrowthCycleDays()))
-                        .toEpochMilli();
-                batch.setExpectedHarvestDate(expectedHarvestMillis);
-                batchService.save(batch);
-            }
-        }
+        advanceBatchStage(type, batch, occurredAt);
 
-        return toResponse(event);
+        return BaseResponse.build(toResponse(event));
     }
 
     @Override
@@ -416,9 +430,19 @@ public class EventFacadeImpl implements EventFacade {
         if (target.getStatus() == EventChainStatus.SUPERSEDED) {
             throw new ConflictException(ErrorCode.EVENT_ALREADY_SUPERSEDED);
         }
+        if (NON_AMENDABLE_TYPES.contains(target.getEventType())) {
+            throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID,
+                    List.of("Không thể đính chính sự kiện hệ thống: " + target.getEventType()));
+        }
         Batch batch = target.getBatch();
         ensureNotLocked(batch);
-        approvalScope(target, principal, true);
+
+        String trimmedNote = request.getNotes() == null || request.getNotes().isBlank()
+                ? null : request.getNotes().trim();
+        if (request.getAmendReason().requiresNote() && trimmedNote == null) {
+            throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID,
+                    List.of("Vui lòng nhập ghi chú chi tiết cho lý do đính chính này"));
+        }
 
         long now = System.currentTimeMillis();
         long occurredAt = parseOccurredAt(request.getOccurredAt(), now);
@@ -438,19 +462,41 @@ public class EventFacadeImpl implements EventFacade {
                 .eventType(target.getEventType())
                 .occurredAt(occurredAt)
                 .data(request.getData())
-                .notes(request.getNotes())
+                .notes(trimmedNote)
                 .actorId(principal.getId())
                 .schemaVersion(1)
                 .targetChain(OutboxTarget.BOTH)
                 .amendsEventId(target.getId())
+                .amendReason(request.getAmendReason())
                 .build());
         newEvent.setAmendReason(request.getAmendReason());
-        newEvent.setNotes(request.getNotes());
-        newEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
+        newEvent.setNotes(trimmedNote);
+        newEvent.setReviewStatus(EventReviewStatus.APPROVED);
+        newEvent.setStatus(EventChainStatus.CONFIRMED);
+        newEvent.setReviewedBy(userService.findById(principal.getId()).orElse(null));
+        newEvent.setReviewedAt(now);
         cultivationEventService.save(newEvent);
 
         target.setStatus(EventChainStatus.SUPERSEDED);
         cultivationEventService.save(target);
+
+        if (target.getEventType() == EventType.POLLINATION) {
+            recalculateExpectedHarvestDate(batch, occurredAt);
+        }
+
+        if (batchTaskService != null) {
+            batchTaskService.findByCompletionEventId(target.getId()).ifPresent(task -> {
+                if (request.getAmendReason().reopensTask()) {
+                    task.setStatus(TaskStatus.ASSIGNED);
+                    task.setCompletedAt(null);
+                    task.setCompletionEvent(null);
+                } else {
+                    task.setStatus(TaskStatus.COMPLETED);
+                    task.setCompletionEvent(newEvent);
+                }
+                batchTaskService.save(task);
+            });
+        }
 
         return BaseResponse.build(toResponse(newEvent));
     }
@@ -585,6 +631,7 @@ public class EventFacadeImpl implements EventFacade {
         Map<String, Object> data = payload.get("data") instanceof Map
                 ? (Map<String, Object>) payload.get("data")
                 : new LinkedHashMap<>();
+        Long occurredAt = payload.get("occurredAt") instanceof Number n ? n.longValue() : event.getRecordedAt();
         BatchAssignment assignment = findRecorderAssignment(event);
         User assigner = assignment == null ? null : assignment.getAssigner();
         return EventResponse.builder()
@@ -601,6 +648,7 @@ public class EventFacadeImpl implements EventFacade {
                 .merkleProof(event.getMerkleProof())
                 .recordedById(event.getRecordedBy() == null ? null : event.getRecordedBy().getId())
                 .recordedByName(event.getRecordedBy() == null ? null : event.getRecordedBy().getFullName())
+                .occurredAt(occurredAt)
                 .recordedAt(event.getRecordedAt())
                 .reviewedById(event.getReviewedBy() == null ? null : event.getReviewedBy().getId())
                 .reviewedAt(event.getReviewedAt())
@@ -627,6 +675,104 @@ public class EventFacadeImpl implements EventFacade {
         }
     }
 
+    @Override
+    public void validateStageForCreation(EventType type, Batch batch) {
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
+        switch (type) {
+            case SOWING -> {
+                if (status != BatchStatus.DRAFT) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Sự kiện xuống giống chỉ ghi nhận khi lô ở trạng thái DRAFT"));
+                }
+            }
+            case POLLINATION -> {
+                if (status != BatchStatus.FLOWER_SELECTION && status != BatchStatus.POLLINATED) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Thụ phấn chỉ ghi nhận ở giai đoạn chọn hoa (FLOWER_SELECTION) hoặc đang thụ phấn (POLLINATED)"));
+                }
+            }
+            case POLLINATION_ISOLATION -> {
+                if (status != BatchStatus.SWEETENING && status != BatchStatus.QUARANTINE) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Ngừng phân cách ly chỉ ghi nhận ở giai đoạn tạo ngọt (SWEETENING) hoặc cách ly (QUARANTINE)"));
+                }
+            }
+            case BRIX_MEASUREMENT -> {
+                if (!LATE_CULTIVATION_STAGES.contains(status)) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Đo độ Brix chỉ ghi nhận từ giai đoạn tạo ngọt (SWEETENING) đến lấy mẫu kiểm tra (SAMPLE_TESTING)"));
+                }
+            }
+            case FERTILIZE_IRRIGATE -> {
+                if (!FERTILIZABLE_STAGES.contains(status)) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Không thể bón phân khi lô chưa xuống giống hoặc đang trong giai đoạn cách ly/kiểm định"));
+                }
+            }
+            case IRRIGATE, PRUNE_SHOOTS -> {
+                if (!ACTIVE_CULTIVATION_STAGES.contains(status)) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Chỉ ghi nhận tưới nước / tỉa chồi khi lô đang trong giai đoạn canh tác"));
+                }
+            }
+            case HARVEST -> throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                    List.of("Vui lòng sử dụng chức năng Thu hoạch sau khi lô đạt kiểm định QC"));
+            case NOTE -> {
+                // Allowed in any non-locked batch status
+            }
+            default -> {
+                // System meta events handled via dedicated flows
+            }
+        }
+    }
+
+    @Override
+    public void advanceBatchStage(EventType type, Batch batch, long occurredAt) {
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
+        boolean changed = false;
+
+        if (type == EventType.SOWING && status == BatchStatus.DRAFT && batch.canFire(BatchEvent.SEED)) {
+            batch.fire(BatchEvent.SEED);
+            changed = true;
+        } else if (type == EventType.POLLINATION) {
+            if (status == BatchStatus.FLOWER_SELECTION && batch.canFire(BatchEvent.POLLINATE)) {
+                batch.fire(BatchEvent.POLLINATE);
+                changed = true;
+            }
+            if (recalculateExpectedHarvestDate(batch, occurredAt)) {
+                changed = true;
+            }
+        } else if (type == EventType.POLLINATION_ISOLATION
+                && status == BatchStatus.SWEETENING
+                && batch.canFire(BatchEvent.START_QUARANTINE)) {
+            batch.fire(BatchEvent.START_QUARANTINE);
+            changed = true;
+        }
+
+        if (changed) {
+            batchService.save(batch);
+        }
+    }
+
+    private boolean recalculateExpectedHarvestDate(Batch batch, long occurredAt) {
+        Variety variety = batch.getVariety();
+        if (variety == null) {
+            return false;
+        }
+        Integer days = variety.getDaysPollinationToHarvest() != null
+                ? variety.getDaysPollinationToHarvest()
+                : variety.getGrowthCycleDays();
+        if (days == null) {
+            return false;
+        }
+        long expectedHarvestMillis = Instant.ofEpochMilli(occurredAt)
+                .plus(Duration.ofDays(days))
+                .toEpochMilli();
+        batch.setExpectedHarvestDate(expectedHarvestMillis);
+        batchService.save(batch);
+        return true;
+    }
+
     private void validateOrdering(EventType type, Map<String, Object> data, Batch batch, long occurredAt) {
         if (type == EventType.POLLINATION && batch.getStartDate() != null) {
             if (occurredAt < batch.getStartDate()) {
@@ -634,10 +780,13 @@ public class EventFacadeImpl implements EventFacade {
             }
         }
         if (type == EventType.POLLINATION_ISOLATION && data != null) {
+            int requiredDays = batch.getVariety() != null && batch.getVariety().getMinIsolationDays() != null
+                    ? batch.getVariety().getMinIsolationDays()
+                    : DEFAULT_MIN_ISOLATION_DAYS;
             Object raw = data.get("isolationDays");
-            if (raw instanceof Number number && number.intValue() < DEFAULT_MIN_ISOLATION_DAYS) {
+            if (raw instanceof Number number && number.intValue() < requiredDays) {
                 throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
-                        List.of("Số ngày cách li nhỏ hơn tối thiểu " + DEFAULT_MIN_ISOLATION_DAYS));
+                        List.of("Số ngày cách li nhỏ hơn tối thiểu " + requiredDays));
             }
         }
     }

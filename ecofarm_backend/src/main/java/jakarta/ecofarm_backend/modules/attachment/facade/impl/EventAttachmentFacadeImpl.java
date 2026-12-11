@@ -2,6 +2,7 @@ package jakarta.ecofarm_backend.modules.attachment.facade.impl;
 
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.InternalServerException;
 import jakarta.ecofarm_backend.common.exception.InvalidFileException;
@@ -56,7 +57,7 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
         CultivationEvent event = findActiveEvent(request.getEventId());
 
         Long batchId = event.getBatch() == null ? null : event.getBatch().getId();
-        requireAssigned(batchId, principal.getId());
+        requireAssigned(batchId, principal);
 
         MimeTypeVerifier.validateFile(file);
 
@@ -136,8 +137,16 @@ public class EventAttachmentFacadeImpl implements EventAttachmentFacade {
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.EVENT_NOT_FOUND));
     }
 
-    private void requireAssigned(Long batchId, Long userId) {
-        boolean isUserAssignedBatch = batchService.isAssigned(batchId, userId);
+    private void requireAssigned(Long batchId, UserSecurityDetailsPrincipal principal) {
+        if (principal == null || principal.getId() == null) {
+            throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
+        }
+        if (principal.hasRole(RoleEnum.ADMIN.name())
+                || principal.hasRole(RoleEnum.ENGINEER.name())
+                || principal.hasRole(RoleEnum.QUALITY_CONTROL.name())) {
+            return;
+        }
+        boolean isUserAssignedBatch = batchService.isAssigned(batchId, principal.getId());
         if (!isUserAssignedBatch) {
             throw new PermissionDeniedException(ErrorCode.BATCH_NOT_ASSIGNED);
         }

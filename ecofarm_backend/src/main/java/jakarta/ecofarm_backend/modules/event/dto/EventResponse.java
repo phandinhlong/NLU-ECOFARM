@@ -33,6 +33,7 @@ public class EventResponse {
     private Long recordedById;
     @Size(max = 255)
     private String recordedByName;
+    private Long occurredAt;
     private Long recordedAt;
     @Positive
     private Long reviewedById;

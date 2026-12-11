@@ -14,6 +14,7 @@ import {
   EVENT_TYPE_ICONS,
   EVENT_TYPE_LABELS,
   LOG_EVENT_TYPES,
+  allowedEventTypesForStatus,
   type EventType,
 } from '@/api/types/event'
 import { STATUS_META, formatDate } from '@/api/types/batch'
@@ -23,20 +24,29 @@ const router = useRouter()
 const form = useEventFormStore()
 const userStore = useUserStore()
 
-const isFarmerOnly = computed(() => {
-  const roles = userStore.user?.role ?? []
-  return roles.includes('FARMER') && !roles.includes('ENGINEER')
-})
+const roles = computed(() => userStore.user?.role ?? [])
+const isFarmerOnly = computed(() => roles.value.includes('FARMER') && !roles.value.includes('ENGINEER'))
 
 const id = computed(() => Number(route.params.id) || 0)
 const { data: batch, isLoading, isError, error } = useBatchQuery(id)
 const mutation = useCreateEventMutation(id)
 
 const saved = ref(false)
-const data = computed(() => form.data as Record<string, any>)
+const data = computed(() => form.data as Record<string, string | number | undefined>)
+const setFieldValue = (key: string, value: unknown) => {
+  if (typeof value === 'string' || typeof value === 'number') {
+    form.data[key] = value
+  } else {
+    delete form.data[key]
+  }
+}
 
 const locked = computed(() => batch.value?.locked ?? false)
 const statusMeta = computed(() => (batch.value ? STATUS_META[batch.value.status] : null))
+const allowedTypes = computed(() =>
+  batch.value ? allowedEventTypesForStatus(batch.value.status) : [],
+)
+const isTypeAllowed = (type: EventType) => allowedTypes.value.includes(type)
 const fields = computed(() => (form.eventType ? EVENT_FIELDS[form.eventType] ?? [] : []))
 
 /** Trường văn bản dài cần ô nhiều dòng (textarea) thay vì input một dòng. */
@@ -81,8 +91,12 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024
  */
 const { data: assignedWorkers } = useAssignedWorkersQuery(id)
 const currentUserId = computed(() => userStore.user?.id ?? null)
-const canUploadPhotos = computed(() =>
-  (assignedWorkers.value?.content ?? []).some((worker) => worker.id === currentUserId.value),
+const canUploadPhotos = computed(
+  () =>
+    roles.value.includes('ADMIN') ||
+    roles.value.includes('ENGINEER') ||
+    roles.value.includes('QUALITY_CONTROL') ||
+    (assignedWorkers.value?.content ?? []).some((worker) => worker.id === currentUserId.value),
 )
 
 interface PendingPhoto {
@@ -133,8 +147,13 @@ const humanSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`
 
 const selectType = (type: EventType) => {
+  if (!isTypeAllowed(type)) return
   saved.value = false
   form.setEventType(type)
+  if (type === 'SOWING' && batch.value) {
+    form.data.varietyId = batch.value.varietyId
+    form.data.sowDate = toLocalInput(new Date())
+  }
 }
 
 const adjustFlowerCount = (delta: number) => {
@@ -153,11 +172,11 @@ const save = () => {
   }
   mutation.mutate(
     {
-      clientEventId: form.clientEventId,
       eventType: form.eventType,
       schemaVersion: 1,
       occurredAt: new Date(form.occurredAt).toISOString(),
       data: cleaned,
+      notes: form.notes.trim() || undefined,
     },
     {
       onSuccess: async (created) => {
@@ -179,6 +198,7 @@ const save = () => {
           }
         }
         saved.value = true
+        form.reset()
         router.push(detailTarget.value)
       },
     },
@@ -186,8 +206,8 @@ const save = () => {
 }
 
 onMounted(() => {
-  if (!form.clientEventId) form.reset()
-  if (!form.occurredAt) form.occurredAt = toLocalInput(new Date())
+  form.reset()
+  form.occurredAt = toLocalInput(new Date())
 })
 </script>
 
@@ -218,15 +238,15 @@ onMounted(() => {
               <div class="ef-meta">
                 <div>
                   <div class="ef-meta__label">Nhà màng</div>
-                  <div class="ef-meta__value">{{ batch.greenhouseCode }}</div>
+                  <div class="ef-meta__value">{{ batch.greenhouseName }}</div>
                 </div>
                 <div>
                   <div class="ef-meta__label">Giống</div>
                   <div class="ef-meta__value">{{ batch.varietyName }}</div>
                 </div>
                 <div>
-                  <div class="ef-meta__label">Ngày xuống giống</div>
-                  <div class="ef-meta__value">{{ formatDate(batch.sowDate) }}</div>
+                  <div class="ef-meta__label">Ngày bắt đầu</div>
+                  <div class="ef-meta__value">{{ formatDate(batch.startDate) }}</div>
                 </div>
               </div>
             </div>
@@ -251,8 +271,8 @@ onMounted(() => {
             <span class="ef-mono fw-semibold">{{ batch.batchCode }}</span>
             <SoftBadge v-if="statusMeta" :variant="statusMeta.tone" :label="statusMeta.label" />
             <span class="ef-logstrip__meta">
-              {{ batch.varietyName }} · <span class="ef-nowrap">{{ batch.greenhouseCode }}</span> ·
-              {{ formatDate(batch.sowDate) }}
+              {{ batch.varietyName }} · <span class="ef-nowrap">{{ batch.greenhouseName }}</span> ·
+              {{ formatDate(batch.startDate) }}
             </span>
           </div>
 
@@ -281,6 +301,8 @@ onMounted(() => {
                   type="button"
                   class="ef-chip-btn"
                   :class="{ 'is-active': form.eventType === type }"
+                  :disabled="!isTypeAllowed(type)"
+                  :title="isTypeAllowed(type) ? chipLabel(type) : `Không khả dụng ở giai đoạn ${statusMeta?.label ?? batch.status}`"
                   :aria-pressed="form.eventType === type"
                   @click="selectType(type)"
                 >
@@ -288,6 +310,9 @@ onMounted(() => {
                   <span>{{ chipLabel(type) }}</span>
                 </button>
               </div>
+              <p class="ef-help mt-2 mb-0">
+                Các công việc được mở theo đúng giai đoạn hiện tại ({{ statusMeta?.label ?? batch.status }}).
+              </p>
             </div>
           </section>
 
@@ -340,7 +365,7 @@ onMounted(() => {
                     placeholder="Chọn"
                     :searchable="false"
                     :options="asOptions(f.options)"
-                    @update:model-value="(v) => (data[f.key] = v)"
+                    @update:model-value="(v) => setFieldValue(f.key, v)"
                   />
                   <div
                     v-else-if="form.eventType === 'POLLINATION' && f.key === 'flowerCount'"
@@ -349,27 +374,40 @@ onMounted(() => {
                     <BButton variant="secondary" class="flex-shrink-0" @click="adjustFlowerCount(-50)">−</BButton>
                     <BFormInput
                       :id="`event-field-${f.key}`"
-                      v-model="data[f.key]"
+                      :model-value="data[f.key]"
                       type="number"
                       step="any"
                       min="0"
                       class="text-center"
+                      @update:model-value="(v) => setFieldValue(f.key, v)"
                     />
                     <BButton variant="secondary" class="flex-shrink-0" @click="adjustFlowerCount(50)">+</BButton>
                   </div>
                   <BFormTextarea
                     v-else-if="f.type === 'text' && LONG_TEXT_KEYS.includes(f.key)"
                     :id="`event-field-${f.key}`"
-                    v-model="data[f.key]"
+                    :model-value="data[f.key] != null ? String(data[f.key]) : ''"
                     rows="3"
                     placeholder="Ghi ngắn gọn việc đã làm, tình trạng cây…"
+                    @update:model-value="(v) => setFieldValue(f.key, v)"
                   />
                   <BFormInput
                     v-else
                     :id="`event-field-${f.key}`"
-                    v-model="data[f.key]"
+                    :model-value="data[f.key]"
                     :type="f.type"
                     :step="f.type === 'number' ? 'any' : undefined"
+                    @update:model-value="(v) => setFieldValue(f.key, v)"
+                  />
+                </div>
+
+                <div class="col-12">
+                  <label for="event-notes" class="ef-label">Ghi chú bổ sung</label>
+                  <BFormTextarea
+                    id="event-notes"
+                    v-model="form.notes"
+                    rows="2"
+                    placeholder="Ghi chú thêm về lần thực hiện (tuỳ chọn)"
                   />
                 </div>
 

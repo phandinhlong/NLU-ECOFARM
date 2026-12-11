@@ -229,15 +229,18 @@ Các nhánh phụ:
 
 ### 2.6. `AmendReason`
 
-**File:** `src/main/java/nlu/eco/farm/enums/AmendReason.java`  
-**Mục đích:** Lý do đính chính (sửa đổi bổ sung) một `CultivationEvent` đã ghi nhận trước đó (vì dữ liệu nhật ký mang tính bất biến nên chỉ tạo bản ghi mới thay thế bản ghi cũ).
+**File:** `src/main/java/jakarta/ecofarm_backend/common/enums/AmendReason.java`  
+**Mục đích:** Lý do đính chính (sửa đổi bổ sung) một `CultivationEvent` đã ghi nhận trước đó hoặc kết quả hoàn thành công việc `BatchTask` (vì dữ liệu nhật ký mang tính bất biến nên chỉ tạo bản ghi mới thay thế bản ghi cũ).
 
 | Hằng số | Giải thích |
 |---|---|
+| `TASK_COMPLETED` | Xác nhận hoàn thành công việc và cập nhật dữ liệu nghiệm thu chuẩn. |
+| `TASK_NOT_COMPLETED` | Công việc chưa hoàn thành thực tế; mở lại công việc về `ASSIGNED` để công nhân làm lại. |
+| `POOR_QUALITY` | Công việc thực hiện thiếu chất lượng / không đạt yêu cầu; mở lại công việc về `ASSIGNED`. |
 | `WRONG_QUANTITY` | Nhập sai số lượng (liều lượng phân, nước, số trái...). |
 | `WRONG_BED` | Chọn sai luống trồng / khu vực canh tác. |
 | `WRONG_TIME` | Ghi nhận sai thời điểm xảy ra sự kiện. |
-| `OTHER` | Lý do khác (mô tả chi tiết trong `amendNote`). |
+| `OTHER` | Lý do khác (mô tả chi tiết trong `notes`). |
 
 ---
 
