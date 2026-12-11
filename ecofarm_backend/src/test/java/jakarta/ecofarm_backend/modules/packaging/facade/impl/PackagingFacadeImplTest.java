@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.packaging.facade.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.ActorContext;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.QrCodeStatus;
@@ -9,6 +10,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ecofarm_backend.infrastructure.service.ActivationResult;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
+import jakarta.ecofarm_backend.infrastructure.service.ExtraQrResult;
 import jakarta.ecofarm_backend.infrastructure.service.PackagingService;
 import jakarta.ecofarm_backend.infrastructure.service.QrExportResult;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
@@ -16,6 +18,7 @@ import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import jakarta.ecofarm_backend.modules.packaging.dto.ActivateBatchRequest;
 import jakarta.ecofarm_backend.modules.packaging.dto.ActivateResponse;
 import jakarta.ecofarm_backend.modules.packaging.dto.ExportQrLabelsRequest;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExtraQrRequest;
 import jakarta.ecofarm_backend.support.TestDoubles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -137,5 +140,36 @@ class PackagingFacadeImplTest {
         assertEquals(2, responses.size());
         assertEquals("CODE1", responses.get(0).getQrCode());
         assertEquals("CODE2", responses.get(1).getQrCode());
+    }
+
+    @Test
+    void activateBatchRequestAcceptsPublishPublic() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        ActivateBatchRequest req = mapper.readValue("{\"unitCount\":120,\"publishPublic\":true}", ActivateBatchRequest.class);
+        assertEquals(120, req.getUnitCount());
+        assertEquals(Boolean.TRUE, req.getPublishPublic());
+    }
+
+    @Test
+    void generateExtraQrCodesPopulatesSerialRange() {
+        Batch batch = Batch.builder().id(1L).status(BatchStatus.ACTIVE).batchCode("DL-1").build();
+        PackageEntity pkg = new PackageEntity();
+        TestDoubles.inject(pkg, "id", 10L);
+        List<QrCode> extra = List.of(
+                QrCode.builder().qrCode("CODE11").status(QrCodeStatus.GENERATED).build(),
+                QrCode.builder().qrCode("CODE12").status(QrCodeStatus.GENERATED).build()
+        );
+        ExtraQrResult result = new ExtraQrResult(batch, pkg, 10, 2, 12, "Bổ sung tem", extra, Map.of());
+
+        inject(facade, "packagingService", proxy(PackagingService.class, (p, m, a) -> {
+            if ("generateExtraQrCodes".equals(m.getName())) return result;
+            return null;
+        }));
+
+        ExtraQrRequest req = new ExtraQrRequest(2, "Bổ sung tem");
+        var resp = facade.generateExtraQrCodes(1L, req, new ActorContext(1L, null, null)).getData();
+        assertEquals(11, resp.getFromSerial());
+        assertEquals(12, resp.getToSerial());
+        assertEquals(12, resp.getTotalUnitCount());
     }
 }

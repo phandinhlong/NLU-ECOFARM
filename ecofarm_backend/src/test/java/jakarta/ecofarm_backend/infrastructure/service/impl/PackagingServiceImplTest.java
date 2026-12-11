@@ -80,6 +80,16 @@ class PackagingServiceImplTest {
     }
 
     @Test
+    void supersededUnreviewedEventWithApprovedReplacementPassesActivationPreconditions() {
+        Batch batch = Batch.builder().status(BatchStatus.HARVESTED).actualHarvestDate(System.currentTimeMillis()).build();
+        List<String> missing = invokePrivate(service, "validateActivationPreconditions", batch, List.of(
+                event(EventType.IRRIGATE, EventReviewStatus.UNREVIEWED, EventChainStatus.SUPERSEDED),
+                event(EventType.IRRIGATE, EventReviewStatus.APPROVED, EventChainStatus.CONFIRMED)
+        ));
+        assertTrue(missing.isEmpty());
+    }
+
+    @Test
     void scannableCodeRewriteDecision() {
         inject(service, "qrLabelExportService", proxy(QrLabelExportService.class, (p, m, a) ->
                 "generateRandomCode".equals(m.getName()) ? "ZZZZZZZZZZZZZZZZZZZZZZZZ" : null));
@@ -107,5 +117,15 @@ class PackagingServiceImplTest {
         ConflictException error = assertThrows(ConflictException.class,
                 () -> PackagingServiceImpl.requireNoExtraQrCodes(6, 5));
         assertEquals(1, error.getErrors().size());
+    }
+
+    @Test
+    void qrViewableStatusesIncludeActiveAnchoringShippedAndRecalled() {
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.ACTIVE));
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.ANCHORING));
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.SHIPPED));
+        assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.RECALLED));
+        assertFalse((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.DRAFT));
+        assertFalse((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.HARVESTED));
     }
 }

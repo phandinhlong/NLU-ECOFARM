@@ -9,6 +9,7 @@ public record ExportedBatchView(
         String greenhouseName,
         String varietyName,
         Long actualHarvestDate,
+        Long activatedAt,
         Long packageId,
         String packageCode,
         BigDecimal weightKg,
@@ -17,6 +18,7 @@ public record ExportedBatchView(
         int qrPrinted,
         int qrGenerated,
         int qrSuperseded,
+        int reprintTotal,
         String anchorStatus,
         String privateTxHash,
         String publicTxHash

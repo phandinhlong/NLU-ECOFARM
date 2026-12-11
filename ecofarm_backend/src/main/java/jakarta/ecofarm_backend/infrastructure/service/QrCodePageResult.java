@@ -13,6 +13,9 @@ public record QrCodePageResult(
         List<QrCode> codes,
         long total,
         long totalCodes,
+        long printedCodes,
         long totalScans,
-        Map<Long, Long> scanCountByQrId
+        Map<Long, Long> scanCountByQrId,
+        Map<Long, Long> lastScannedAtByQrId,
+        Map<Long, Integer> serialByQrId
 ) {}

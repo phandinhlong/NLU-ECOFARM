@@ -9,6 +9,10 @@ public interface PackagingService {
 
     ActivationResult activateBatch(Long batchId, Integer unitCount, BigDecimal weightKg, String notes, Long version, Long actorId);
 
+    default ActivationResult activateBatch(Long batchId, Integer unitCount, BigDecimal weightKg, String notes, Long version, Long actorId, Boolean publishPublic) {
+        return activateBatch(batchId, unitCount, weightKg, notes, version, actorId);
+    }
+
     QrExportResult prepareQrExport(Long batchId, boolean reprint, Integer fromSerial, Integer toSerial, String format);
 
     QrLabelView previewQrLabel(Long batchId, Integer serial);

@@ -25,8 +25,8 @@ export interface ActivateResponse {
   status: string
   package?: PackageResponse
   snapshotId: number
-  merkleRoot: string
-  leafCount: number
+  rootHash: string
+  eventCount: number
   statusUrl: string
 }
 
@@ -145,10 +145,11 @@ export interface QrLabelPreview {
   batchCode: string
   packageId: number
   serial: number
-  code: string
+  qrCode: string
+  status: 'GENERATED' | 'PRINTED' | 'SUPERSEDED' | string | null
+  generatedAt?: number | null
+  activatedAt?: number | null
   traceUrl: string
-  signed: boolean
-  signedAt?: number | null
 }
 
 export interface ExportedBatchParams {
@@ -163,14 +164,16 @@ export interface ExportedBatch {
   status: string
   greenhouseName: string
   varietyName: string
-  harvestDate: string | null
+  actualHarvestDate: number | null
   activatedAt: number | null
   packageId: number | null
   packageCode: string | null
+  weightKg: number | null
   unitCount: number | null
   qrTotal: number
   qrPrinted: number
   qrGenerated: number
+  qrSuperseded: number
   reprintTotal: number
   anchorStatus: string | null
   privateTxHash: string | null
@@ -184,9 +187,9 @@ export interface QrExportHistory {
   actorId: number | null
   actorName: string | null
   packageId: number | null
-  detail: string | null
-  ipAddr: string | null
-  createdAt: number
+  changes: string | null
+  ipAddress: string | null
+  timestamp: number | null
 }
 
 export interface BatchInfo {
@@ -284,15 +287,55 @@ export interface VerifyResult {
 
 export type BatchStatus =
   | 'DRAFT'
-  | 'GROWING'
+  | 'SEEDED'
+  | 'TWO_LEAVES'
+  | 'SIX_LEAVES'
+  | 'VINE_TRAINING'
+  | 'TOPPING'
+  | 'FLOWER_SELECTION'
+  | 'POLLINATED'
+  | 'FRUIT_SELECTION'
+  | 'FRUIT_GROWING'
+  | 'NETTING'
+  | 'SWEETENING'
+  | 'QUARANTINE'
+  | 'SAMPLE_TESTING'
   | 'HARVESTED'
-  | 'QC_PASSED'
   | 'REJECTED'
   | 'ANCHORING'
   | 'ANCHOR_FAILED'
   | 'ACTIVE'
   | 'SHIPPED'
   | 'RECALLED'
+
+export type BatchEvent =
+  | 'SEED'
+  | 'REACH_TWO_LEAVES'
+  | 'REACH_SIX_LEAVES'
+  | 'TRAIN_VINE'
+  | 'TOP_VINE'
+  | 'SELECT_FLOWER'
+  | 'POLLINATE'
+  | 'SELECT_FRUIT'
+  | 'GROW_FRUIT'
+  | 'START_NETTING'
+  | 'START_SWEETENING'
+  | 'START_QUARANTINE'
+  | 'START_SAMPLE_TESTING'
+  | 'HARVEST'
+  | 'REJECT'
+  | 'START_ANCHORING'
+  | 'ANCHOR_CONFIRMED'
+  | 'ANCHOR_FAILED'
+  | 'RETRY_ANCHORING'
+  | 'SHIP'
+  | 'CANCEL_SHIPMENT'
+  | 'RECALL'
+
+export interface TransitionBatchStatusInput {
+  event: BatchEvent
+  notes?: string
+}
 
 export interface WorkerSummary {
   id: number
@@ -307,36 +350,44 @@ export interface Batch {
   status: BatchStatus
   locked: boolean
   greenhouseId: number
-  greenhouseCode: string
   greenhouseName: string
   varietyId: number
   varietyName: string
-  sowDate: string | null
-  harvestDate: string | null
-  pollinationDate: string | null
-  expectedHarvestDate: string | null
-  createdBy: number
-  activatedAt: string | null
+  startDate: number | null
+  expectedHarvestDate: number | null
+  actualHarvestDate: number | null
+  quantityPlanted: number | null
+  notes: string | null
+  pollinationDate: number | null
+  createdBy: number | null
   workerCount: number
   version: number
-  createdAt: string | null
-  updatedAt: string | null
+  createdAt: number | null
+  updatedAt: number | null
 }
 
 export interface BatchDetail extends Batch {
-  daysPollinationToHarvest: number | null
+  growthCycleDays: number | null
   eventCount: number
   assignedUsers: WorkerSummary[]
+  allowedNextEvents?: BatchEvent[]
 }
 
 export interface BatchCreateInput {
   greenhouseId: number
   varietyId: number
-  sowDate: string
+  startDate: number
+  expectedHarvestDate?: number | null
+  quantityPlanted?: number | null
+  notes?: string | null
 }
 
 export interface BatchUpdateInput {
-  sowDate: string
+  startDate?: number | null
+  expectedHarvestDate?: number | null
+  actualHarvestDate?: number | null
+  quantityPlanted?: number | null
+  notes?: string | null
   version?: number
 }
 
@@ -364,17 +415,74 @@ export interface Problem {
 
 type Tone = 'success' | 'warning' | 'danger' | 'info' | 'muted'
 
+export const CULTIVATION_STAGES: BatchStatus[] = [
+  'DRAFT',
+  'SEEDED',
+  'TWO_LEAVES',
+  'SIX_LEAVES',
+  'VINE_TRAINING',
+  'TOPPING',
+  'FLOWER_SELECTION',
+  'POLLINATED',
+  'FRUIT_SELECTION',
+  'FRUIT_GROWING',
+  'NETTING',
+  'SWEETENING',
+  'QUARANTINE',
+  'SAMPLE_TESTING',
+  'HARVESTED',
+]
+
+export const isCultivatingStatus = (status: BatchStatus): boolean =>
+  CULTIVATION_STAGES.slice(1, -2).includes(status)
+
 export const STATUS_META: Record<BatchStatus, { label: string; tone: Tone; locked: boolean }> = {
   DRAFT: { label: 'Nháp', tone: 'muted', locked: false },
-  GROWING: { label: 'Đang canh tác', tone: 'info', locked: false },
-  HARVESTED: { label: 'Đã thu hoạch', tone: 'info', locked: false },
-  QC_PASSED: { label: 'Đạt kiểm định', tone: 'success', locked: false },
-  REJECTED: { label: 'Không đạt', tone: 'danger', locked: false },
+  SEEDED: { label: 'Đã xuống giống', tone: 'info', locked: false },
+  TWO_LEAVES: { label: '2 lá thật', tone: 'info', locked: false },
+  SIX_LEAVES: { label: '6 lá thật', tone: 'info', locked: false },
+  VINE_TRAINING: { label: 'Lên dây / Quấn ngọn', tone: 'info', locked: false },
+  TOPPING: { label: 'Bấm ngọn', tone: 'info', locked: false },
+  FLOWER_SELECTION: { label: 'Chọn hoa', tone: 'info', locked: false },
+  POLLINATED: { label: 'Đã thụ phấn', tone: 'info', locked: false },
+  FRUIT_SELECTION: { label: 'Chọn trái', tone: 'info', locked: false },
+  FRUIT_GROWING: { label: 'Nuôi trái', tone: 'info', locked: false },
+  NETTING: { label: 'Tạo lưới', tone: 'info', locked: false },
+  SWEETENING: { label: 'Tạo ngọt', tone: 'info', locked: false },
+  QUARANTINE: { label: 'Cách ly (PHI)', tone: 'warning', locked: false },
+  SAMPLE_TESTING: { label: 'Lấy mẫu & QC', tone: 'warning', locked: false },
+  HARVESTED: { label: 'Đã thu hoạch', tone: 'success', locked: false },
+  REJECTED: { label: 'Không đạt / Đã hủy', tone: 'danger', locked: false },
   ANCHORING: { label: 'Đang neo blockchain', tone: 'warning', locked: true },
   ANCHOR_FAILED: { label: 'Neo lỗi', tone: 'danger', locked: true },
   ACTIVE: { label: 'Đã kích hoạt', tone: 'success', locked: true },
   SHIPPED: { label: 'Đã xuất kho', tone: 'success', locked: true },
   RECALLED: { label: 'Đã thu hồi', tone: 'danger', locked: true },
+}
+
+export const BATCH_EVENT_LABELS: Record<BatchEvent, string> = {
+  SEED: 'Xuống giống',
+  REACH_TWO_LEAVES: 'Đạt 2 lá thật',
+  REACH_SIX_LEAVES: 'Đạt 6 lá thật',
+  TRAIN_VINE: 'Lên dây / Quấn ngọn',
+  TOP_VINE: 'Bấm ngọn',
+  SELECT_FLOWER: 'Chọn hoa cái',
+  POLLINATE: 'Thụ phấn',
+  SELECT_FRUIT: 'Chọn & tuyển trái',
+  GROW_FRUIT: 'Nuôi trái',
+  START_NETTING: 'Chuyển tạo lưới',
+  START_SWEETENING: 'Chuyển tạo ngọt',
+  START_QUARANTINE: 'Bắt đầu cách ly (PHI)',
+  START_SAMPLE_TESTING: 'Bắt đầu lấy mẫu QC',
+  HARVEST: 'Thu hoạch',
+  REJECT: 'Hủy / Loại lô',
+  START_ANCHORING: 'Bắt đầu neo chuỗi',
+  ANCHOR_CONFIRMED: 'Xác nhận neo chuỗi',
+  ANCHOR_FAILED: 'Neo chuỗi thất bại',
+  RETRY_ANCHORING: 'Thử lại neo chuỗi',
+  SHIP: 'Xuất kho',
+  CANCEL_SHIPMENT: 'Hủy xuất kho',
+  RECALL: 'Thu hồi lô',
 }
 
 /**
@@ -407,23 +515,56 @@ export const anchorStatusLabel = (status?: string | null, fallback = 'Chưa neo'
 }
 
 export const ALLOWED_NEXT: Record<BatchStatus, BatchStatus[]> = {
-  DRAFT: ['GROWING'],
-  GROWING: ['HARVESTED'],
-  HARVESTED: ['QC_PASSED', 'REJECTED'],
-  QC_PASSED: ['ANCHORING'],
+  DRAFT: ['SEEDED'],
+  SEEDED: ['TWO_LEAVES', 'REJECTED'],
+  TWO_LEAVES: ['SIX_LEAVES', 'REJECTED'],
+  SIX_LEAVES: ['VINE_TRAINING', 'REJECTED'],
+  VINE_TRAINING: ['TOPPING', 'REJECTED'],
+  TOPPING: ['FLOWER_SELECTION', 'REJECTED'],
+  FLOWER_SELECTION: ['POLLINATED', 'REJECTED'],
+  POLLINATED: ['FRUIT_SELECTION', 'REJECTED'],
+  FRUIT_SELECTION: ['FRUIT_GROWING', 'REJECTED'],
+  FRUIT_GROWING: ['NETTING', 'REJECTED'],
+  NETTING: ['SWEETENING', 'REJECTED'],
+  SWEETENING: ['QUARANTINE', 'REJECTED'],
+  QUARANTINE: ['SAMPLE_TESTING', 'REJECTED'],
+  SAMPLE_TESTING: ['HARVESTED', 'REJECTED'],
+  HARVESTED: ['ANCHORING', 'REJECTED'],
   REJECTED: [],
   ANCHORING: ['ACTIVE', 'ANCHOR_FAILED'],
   ANCHOR_FAILED: ['ANCHORING'],
   ACTIVE: ['SHIPPED', 'RECALLED'],
-  SHIPPED: ['RECALLED'],
+  SHIPPED: ['ACTIVE', 'RECALLED'],
   RECALLED: [],
 }
 
-export const isLocked = (status: BatchStatus): boolean => STATUS_META[status].locked
+export const isLocked = (status: BatchStatus): boolean => STATUS_META[status]?.locked ?? false
 
-export const formatDate = (iso: string | null): string => {
+export const epochMsToDateInput = (ms: number | string | null | undefined): string => {
+  if (ms == null || ms === '') return ''
+  if (typeof ms === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}/.test(ms)) return ms.slice(0, 10)
+    const numeric = Number(ms)
+    if (!Number.isFinite(numeric)) return ''
+    ms = numeric
+  }
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+export const dateInputToEpochMs = (iso: string | null | undefined): number | null => {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return null
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  if (!y || !m || !d) return null
+  return new Date(y, m - 1, d).getTime()
+}
+
+export const formatDate = (value: string | number | null | undefined): string => {
+  const iso = epochMsToDateInput(value)
   if (!iso) return '—'
-  const [year, month, day] = iso.slice(0, 10).split('-')
+  const [year, month, day] = iso.split('-')
   if (!year || !month || !day) return '—'
   return `${day}/${month}/${year}`
 }
@@ -434,11 +575,11 @@ const ddMMyy = (iso: string): string => {
 }
 
 export const previewBatchCode = (
-  greenhouseCode: string,
-  sowDate: string,
+  greenhouseId: number,
+  startDate: string,
   existingCodes: string[],
 ): string => {
-  const base = `DL-${greenhouseCode.replace(/-/g, '')}-${ddMMyy(sowDate)}`
+  const base = `DL-GH${greenhouseId}-${ddMMyy(startDate)}`
   const used = existingCodes.filter((code) => code === base || code.startsWith(`${base}-`)).length
   return used === 0 ? base : `${base}-${used + 1}`
 }

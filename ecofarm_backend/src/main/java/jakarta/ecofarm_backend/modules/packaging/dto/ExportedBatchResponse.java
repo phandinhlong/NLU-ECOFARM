@@ -18,6 +18,7 @@ public class ExportedBatchResponse {
     private String greenhouseName;
     private String varietyName;
     private Long actualHarvestDate;
+    private Long activatedAt;
 
     private Long packageId;
     private String packageCode;
@@ -28,6 +29,7 @@ public class ExportedBatchResponse {
     private int qrPrinted;
     private int qrGenerated;
     private int qrSuperseded;
+    private int reprintTotal;
 
     private String anchorStatus;
     private String privateTxHash;

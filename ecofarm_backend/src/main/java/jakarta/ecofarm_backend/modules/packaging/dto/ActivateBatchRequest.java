@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.packaging.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,6 +17,7 @@ import java.math.BigDecimal;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ActivateBatchRequest {
     @NotNull(message = "unitCount must not be null")
     @Min(value = 1, message = "unitCount must be at least 1")
@@ -29,4 +31,13 @@ public class ActivateBatchRequest {
     private String notes;
 
     private Long version;
+
+    private Boolean publishPublic;
+
+    public ActivateBatchRequest(Integer unitCount, BigDecimal weightKg, String notes, Long version) {
+        this.unitCount = unitCount;
+        this.weightKg = weightKg;
+        this.notes = notes;
+        this.version = version;
+    }
 }

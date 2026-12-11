@@ -8,6 +8,7 @@ import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.service.ActivationResult;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchPageResult;
@@ -18,6 +19,7 @@ import jakarta.ecofarm_backend.infrastructure.service.QrCodePageResult;
 import jakarta.ecofarm_backend.infrastructure.service.QrExportResult;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
+import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.modules.packaging.dto.ActivateBatchRequest;
 import jakarta.ecofarm_backend.modules.packaging.dto.ActivateResponse;
 import jakarta.ecofarm_backend.modules.packaging.dto.ExportQrLabelsRequest;
@@ -52,6 +54,9 @@ public class PackagingFacadeImpl implements PackagingFacade {
     AuditLogService auditLogService;
 
     @Inject
+    UserService userService;
+
+    @Inject
     @ConfigProperty(name = "nlu.eco.farm.frontend.base.url", defaultValue = "http://localhost:3000")
     String frontendBaseUrl;
 
@@ -66,7 +71,8 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 request.getWeightKg(),
                 request.getNotes(),
                 request.getVersion(),
-                actorId);
+                actorId,
+                request.getPublishPublic());
 
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
@@ -149,21 +155,31 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .map(qr -> QrCodeListResponse.QrCodeItem.builder()
                         .id(qr.getId())
                         .packageId(packageId)
+                        .serial(result.serialByQrId() != null && qr.getId() != null
+                                ? result.serialByQrId().getOrDefault(qr.getId(), 0) : 0)
                         .qrCode(qr.getQrCode())
                         .status(qr.getStatus())
                         .generatedAt(qr.getGeneratedAt())
                         .activatedAt(qr.getActivatedAt())
                         .scanCount(result.scanCountByQrId() != null && qr.getId() != null
                                 ? result.scanCountByQrId().getOrDefault(qr.getId(), 0L) : 0L)
+                        .lastScannedAt(result.lastScannedAtByQrId() != null && qr.getId() != null
+                                ? result.lastScannedAtByQrId().get(qr.getId()) : null)
                         .traceUrl(qrLabelExportService.buildTraceUrl(frontendBaseUrl, qr))
                         .build())
                 .toList();
+
+        int fromSerial = result.totalCodes() > 0 ? 1 : 0;
+        int toSerial = (int) result.totalCodes();
 
         QrCodeListResponse body = QrCodeListResponse.builder()
                 .batchId(batchId)
                 .batchCode(result.batch().getBatchCode())
                 .declaredUnitCount(result.pkg() != null ? result.pkg().getUnitCount() : 0)
                 .totalCodes(result.totalCodes())
+                .printedCodes(result.printedCodes())
+                .fromSerial(fromSerial)
+                .toSerial(toSerial)
                 .totalScans(result.totalScans())
                 .page(new PageResponse<>(items, page, size, result.total()))
                 .build();
@@ -220,12 +236,16 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .timestamp(System.currentTimeMillis())
                 .build()));
 
+        int toSerial = result.totalUnitCount();
+        int fromSerial = Math.max(1, toSerial - result.addedCount() + 1);
         ExtraQrResponse resp = ExtraQrResponse.builder()
                 .batchId(batchId)
                 .packageId(result.pkg().getId())
                 .previousUnitCount(result.previousUnitCount())
                 .addedCount(result.addedCount())
                 .totalUnitCount(result.totalUnitCount())
+                .fromSerial(fromSerial)
+                .toSerial(toSerial)
                 .reason(result.reason())
                 .codes(result.extraCodes().stream().map(QrCode::getQrCode).toList())
                 .build();
@@ -255,6 +275,7 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .greenhouseName(view.greenhouseName())
                 .varietyName(view.varietyName())
                 .actualHarvestDate(view.actualHarvestDate())
+                .activatedAt(view.activatedAt())
                 .packageId(view.packageId())
                 .packageCode(view.packageCode())
                 .weightKg(view.weightKg())
@@ -263,6 +284,7 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .qrPrinted(view.qrPrinted())
                 .qrGenerated(view.qrGenerated())
                 .qrSuperseded(view.qrSuperseded())
+                .reprintTotal(view.reprintTotal())
                 .anchorStatus(view.anchorStatus())
                 .privateTxHash(view.privateTxHash())
                 .publicTxHash(view.publicTxHash())
@@ -271,7 +293,11 @@ public class PackagingFacadeImpl implements PackagingFacade {
 
     private AuditLog buildAuditLog(AuditLogParam param) {
         if (param == null) return null;
+        User actor = (userService != null && param.getActorId() != null)
+                ? userService.findById(param.getActorId()).orElse(null)
+                : null;
         return AuditLog.builder()
+                .actor(actor)
                 .action(param.getAction())
                 .entityType(param.getEntityType())
                 .entityId(param.getEntityId())
