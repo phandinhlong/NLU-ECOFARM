@@ -1,11 +1,8 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ejb.Schedule;
-import jakarta.ejb.Singleton;
-import jakarta.inject.Inject;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
-import jakarta.ecofarm_backend.config.BlockchainConfig;
-import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
@@ -16,8 +13,9 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.ejb.Schedule;
+import jakarta.ejb.Singleton;
+import jakarta.inject.Inject;
 import org.web3j.crypto.Hash;
 
 import java.util.List;
@@ -36,12 +34,6 @@ public class DailyAnchorJob {
 
     @Inject
     private OutboxEventService outboxEventService;
-
-    @Inject
-    private PolygonClient polygonClient;
-
-    @Inject
-    private BlockchainConfig blockchainConfig;
 
     @Inject
     private CultivationEventService cultivationEventService;
@@ -79,46 +71,53 @@ public class DailyAnchorJob {
             if (outboxEventService.existsPendingByBatchIdHashAndRange(batchIdHash, fromSeq, toSeq, OutboxTarget.PUBLIC)) {
                 return;
             }
-            MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(unanchoredEvents, batch.getSaltEnc());
-            MerkleSnapshot latestSnapshot = merkleSnapshotRepository.findLatestByBatchId(batch.getId()).orElse(null);
-            Long snapshotId = latestSnapshot != null ? latestSnapshot.getId() : null;
 
-            ObjectNode payload = MAPPER.createObjectNode();
-            payload.put("batchId", batchIdHash);
-            payload.put("root", batchResult.merkleRoot());
-            payload.put("fromSeq", batchResult.fromSeq());
-            payload.put("toSeq", batchResult.toSeq());
-            payload.put("count", batchResult.count());
-            if (snapshotId != null) {
-                payload.put("snapshotId", snapshotId);
-            }
-
-            OutboxEvent outboxEvent = OutboxEvent.builder()
-                    .batchIdHash(batchIdHash)
-                    .seq(fromSeq)
-                    .eventData(payload.toString())
-                    .status(OutboxEvent.OutboxStatus.PENDING)
-                    .attempts(0)
-                    .targetChain(OutboxTarget.PUBLIC)
-                    .build();
-            outboxEventService.persist(outboxEvent);
+            long now = System.currentTimeMillis();
+            MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(unanchoredEvents, batch.getBatchCode());
 
             List<List<String>> proofs = batchResult.proofs();
             for (int i = 0; i < unanchoredEvents.size(); i++) {
                 CultivationEvent event = unanchoredEvents.get(i);
-                event.setAnchored(true);
                 if (i < proofs.size()) {
                     event.setMerkleProof(MAPPER.writeValueAsString(proofs.get(i)));
                 }
                 cultivationEventRepository.save(event);
             }
 
+            ObjectNode metadataNode = MAPPER.createObjectNode();
+            metadataNode.put("fromSeq", batchResult.fromSeq());
+            metadataNode.put("toSeq", batchResult.toSeq());
+            metadataNode.set("proofs", MAPPER.valueToTree(batchResult.proofs()));
+
             MerkleSnapshot newSnapshot = MerkleSnapshot.builder()
-                    .merkleRoot(batchResult.merkleRoot())
-                    .leafCount(batchResult.count())
                     .batch(batch)
+                    .rootHash(batchResult.merkleRoot())
+                    .snapshotAt(now)
+                    .eventCount(batchResult.count())
+                    .metadata(metadataNode.toString())
                     .build();
             merkleSnapshotRepository.persist(newSnapshot);
+
+            ObjectNode payload = MAPPER.createObjectNode();
+            payload.put("batchId", batchIdHash);
+            payload.put("rootHash", batchResult.merkleRoot());
+            payload.put("merkleRoot", batchResult.merkleRoot());
+            payload.put("fromSeq", batchResult.fromSeq());
+            payload.put("toSeq", batchResult.toSeq());
+            payload.put("eventCount", batchResult.count());
+            if (newSnapshot.getId() != null) {
+                payload.put("snapshotId", newSnapshot.getId());
+            }
+
+            OutboxEvent outboxEvent = OutboxEvent.builder()
+                    .batchIdHash(batchIdHash)
+                    .seq(outboxEventService.findNextSeqByBatchIdHash(batchIdHash))
+                    .targetChain(OutboxTarget.PUBLIC)
+                    .payload(payload.toString())
+                    .status(OutboxEvent.OutboxStatus.PENDING)
+                    .retryCount(0)
+                    .build();
+            outboxEventService.persist(outboxEvent);
         } catch (Exception e) {
             System.err.println("Error processing batch " + batchId + ": " + e.getMessage());
         }

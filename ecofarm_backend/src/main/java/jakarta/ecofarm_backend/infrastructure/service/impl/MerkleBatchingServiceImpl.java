@@ -1,5 +1,8 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -8,29 +11,26 @@ import org.web3j.crypto.Hash;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Merkle batching cho việc anchor hàng ngày lên Polygon.
- * - Leaf  = keccak256(salt ":" seq ":" eventHash ":" prevHash)
- * - Node  = keccak256(min(left,right) || max(left,right))  (OZ-style sorted pair,
- *           khớp với MerkleAnchor.sol._verify trên Polygon)
- * - Proof = sibling hashes từ leaf lên root; node lẻ cuối level dùng chính nó (duplicate).
- */
 @ApplicationScoped
 public class MerkleBatchingServiceImpl implements MerkleBatchingService {
 
+    private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String ZERO_HASH = "0x" + "0".repeat(64);
 
     @Override
-    public BatchResult buildBatch(List<CultivationEvent> pendingEvents, Long saltEnc) {
+    public BatchResult buildBatch(List<CultivationEvent> pendingEvents, String saltValue) {
         if (pendingEvents == null || pendingEvents.isEmpty()) {
             throw new IllegalArgumentException("Cannot build batch with empty events");
         }
 
-        String salt = saltEnc != null ? String.valueOf(saltEnc) : "0";
+        String salt = (saltValue != null && !saltValue.isBlank()) ? saltValue : "0";
         List<String> leafHashes = new ArrayList<>(pendingEvents.size());
         for (CultivationEvent event : pendingEvents) {
-            String eventHash = event.getEventHash() != null ? event.getEventHash() : "";
-            String prevHash = event.getPrevHash() != null ? event.getPrevHash() : ZERO_HASH;
+            String computed = CanonicalJsonUtil.hashJson(event.getEventData());
+            String eventHash = computed != null ? computed : "";
+            String prevHash = (event.getPrevHash() != null && !event.getPrevHash().isBlank())
+                    ? event.getPrevHash()
+                    : extractPrevHash(event.getEventData());
             String leafInput = salt + ":" + event.getSeq() + ":" + eventHash + ":" + prevHash;
             leafHashes.add(Hash.sha3String(leafInput));
         }
@@ -68,7 +68,6 @@ public class MerkleBatchingServiceImpl implements MerkleBatchingService {
             if (siblingIndex < currentLevel.size()) {
                 proof.add(currentLevel.get(siblingIndex));
             } else {
-                // Node lẻ cuối level: được duplicate khi hash cặp
                 proof.add(currentLevel.get(index));
             }
 
@@ -100,6 +99,19 @@ public class MerkleBatchingServiceImpl implements MerkleBatchingService {
             currentLevel = nextLevel;
         }
         return currentLevel.get(0);
+    }
+
+    private static String extractPrevHash(String eventData) {
+        if (eventData == null || eventData.isBlank()) {
+            return ZERO_HASH;
+        }
+        try {
+            JsonNode node = MAPPER.readTree(eventData);
+            String prev = node.path("prevHash").asText(null);
+            return (prev != null && !prev.isBlank()) ? prev : ZERO_HASH;
+        } catch (Exception e) {
+            return ZERO_HASH;
+        }
     }
 
     private static String hashPair(String left, String right) {

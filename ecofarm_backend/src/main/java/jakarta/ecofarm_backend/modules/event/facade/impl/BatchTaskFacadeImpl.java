@@ -33,16 +33,11 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
 
 @ApplicationScoped
 public class BatchTaskFacadeImpl implements BatchTaskFacade {
@@ -94,9 +89,10 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .batch(batch)
                 .worker(worker)
                 .taskType(request.getTaskType())
-                .note(request.getNote())
+                .description(request.getDescription())
                 .assignedBy(actor)
                 .assignedAt(now)
+                .dueDate(request.getDueDate())
                 .status(TaskStatus.ASSIGNED)
                 .build();
         batchTaskService.save(task);
@@ -106,14 +102,19 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         data.put("taskType", task.getTaskType().name());
         data.put("workerId", worker.getId());
         data.put("assignedAt", now);
-        data.put("note", request.getNote());
+        if (request.getDueDate() != null) {
+            data.put("dueDate", request.getDueDate());
+        }
+        if (request.getDescription() != null) {
+            data.put("description", request.getDescription());
+        }
 
         CultivationEvent event = eventFacade.record(EventRecordCommand.builder()
                 .batchId(batchId)
                 .eventType(EventType.TASK_ASSIGNED)
-                .clientEventId(UUID.randomUUID().toString())
                 .occurredAt(now)
                 .data(data)
+                .notes(request.getDescription())
                 .actorId(principal.getId())
                 .build());
         event.setReviewStatus(EventReviewStatus.APPROVED);
@@ -164,31 +165,22 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         if (task.getWorker() == null || !task.getWorker().getId().equals(principal.getId())) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
-        Optional<CultivationEvent> replay = cultivationEventService.findByClientEventId(request.getClientEventId());
-        if (replay.isPresent()) {
-            return BaseResponse.build(toResponse(task));
-        }
         if (task.getStatus() != TaskStatus.ASSIGNED) {
             throw new ConflictException(ErrorCode.TASK_ALREADY_COMPLETED);
         }
 
-        long occurredAt;
-        try {
-            occurredAt = OffsetDateTime.parse(request.getOccurredAt()).toInstant().toEpochMilli();
-        } catch (DateTimeParseException e) {
-            throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, List.of("occurredAt không hợp lệ"));
-        }
+        long now = System.currentTimeMillis();
+        long occurredAt = parseOccurredAt(request.getOccurredAt(), now);
 
         CultivationEvent event = eventFacade.record(EventRecordCommand.builder()
                 .batchId(task.getBatch().getId())
                 .eventType(task.getTaskType())
-                .clientEventId(request.getClientEventId())
                 .occurredAt(occurredAt)
                 .data(request.getData())
+                .notes(request.getNotes())
                 .actorId(principal.getId())
                 .build());
 
-        long now = System.currentTimeMillis();
         task.setCompletedAt(now);
         task.setStatus(TaskStatus.COMPLETED);
         task.setCompletionEvent(event);
@@ -208,6 +200,9 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             throw new ConflictException(ErrorCode.TASK_ALREADY_COMPLETED);
         }
         task.setStatus(TaskStatus.CANCELLED);
+        if (reason != null && !reason.isBlank()) {
+            task.setDescription(reason);
+        }
         batchTaskService.save(task);
         return BaseResponse.build(Boolean.TRUE);
     }
@@ -219,14 +214,26 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .workerId(task.getWorker() == null ? null : task.getWorker().getId())
                 .workerName(task.getWorker() == null ? null : task.getWorker().getFullName())
                 .taskType(task.getTaskType() == null ? null : task.getTaskType().name())
-                .note(task.getNote())
+                .description(task.getDescription())
                 .assignedById(task.getAssignedBy() == null ? null : task.getAssignedBy().getId())
-                .assignedAt(toLocalDateTime(task.getAssignedAt()))
-                .completedAt(toLocalDateTime(task.getCompletedAt()))
+                .assignedAt(task.getAssignedAt())
+                .dueDate(task.getDueDate())
+                .completedAt(task.getCompletedAt())
                 .status(task.getStatus() == null ? null : task.getStatus().name())
                 .eventId(task.getEvent() == null ? null : task.getEvent().getId())
                 .completionEventId(task.getCompletionEvent() == null ? null : task.getCompletionEvent().getId())
                 .build();
+    }
+
+    private long parseOccurredAt(String raw, long defaultNow) {
+        if (raw == null || raw.isBlank()) {
+            return defaultNow;
+        }
+        try {
+            return OffsetDateTime.parse(raw).toInstant().toEpochMilli();
+        } catch (DateTimeParseException e) {
+            throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, List.of("occurredAt không hợp lệ"));
+        }
     }
 
     private UserSecurityDetailsPrincipal requirePrincipal() {
@@ -251,10 +258,5 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
     private boolean isLocked(Batch batch) {
         BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
         return status.isLocked();
-    }
-
-    private static LocalDateTime toLocalDateTime(Long epochMillis) {
-        return epochMillis == null ? null
-                : LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault());
     }
 }

@@ -16,21 +16,10 @@ import java.util.List;
 public class QrCodeListResponse {
 
     private Long batchId;
-
     private String batchCode;
-
     private Integer declaredUnitCount;
-
     private Long totalCodes;
-
-    private Integer signedCodes;
-
-    private Integer fromSerial;
-
-    private Integer toSerial;
-
     private Long totalScans;
-
     private PageResponse<QrCodeItem> page;
 
     @Getter
@@ -38,16 +27,13 @@ public class QrCodeListResponse {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class QrCodeItem {
+        private Long id;
         private Long packageId;
-        private Integer serial;
-        private String code;
+        private String qrCode;
         private QrCodeStatus status;
-        private Boolean signed;
-        private Long signedAt;
-        private Long printedAt;
-        private Integer scanCount;
-        private Long lastScannedAt;
-        private Integer reprintCount;
+        private Long generatedAt;
+        private Long activatedAt;
+        private Long scanCount;
         private String traceUrl;
     }
 
@@ -57,9 +43,6 @@ public class QrCodeListResponse {
                 .batchCode(batchCode)
                 .declaredUnitCount(0)
                 .totalCodes(0L)
-                .signedCodes(0)
-                .fromSerial(0)
-                .toSerial(0)
                 .totalScans(0L)
                 .page(new PageResponse<>(List.of(), 0, 20, 0))
                 .build();

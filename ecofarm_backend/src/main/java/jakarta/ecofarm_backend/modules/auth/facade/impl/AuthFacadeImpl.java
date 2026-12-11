@@ -1,6 +1,5 @@
 package jakarta.ecofarm_backend.modules.auth.facade.impl;
 
-import jakarta.ecofarm_backend.common.annotation.DatabaseTransactional;
 import jakarta.ecofarm_backend.common.constant.SecurityConstant;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;

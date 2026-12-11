@@ -16,9 +16,9 @@ public interface GreenhouseService {
 
     Greenhouse findById(Long id);
 
-    Boolean existsByCode(String code);
+    Boolean existsByName(String name);
 
-    Boolean existsByCodeAndIdNot(String code, Long id);
+    Boolean existsByNameAndIdNot(String name, Long id);
 
     Long countBatches(Long greenhouseId);
 

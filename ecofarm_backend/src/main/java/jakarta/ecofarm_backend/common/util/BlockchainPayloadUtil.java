@@ -27,7 +27,14 @@ public final class BlockchainPayloadUtil {
                 return null;
             }
             JsonNode node = MAPPER.readTree(text);
-            return normalizeRoot(node.path("merkleRoot").asText(null));
+            String candidate = node.path("rootHash").asText(null);
+            if (candidate == null || candidate.isBlank()) {
+                candidate = node.path("merkleRoot").asText(null);
+            }
+            if (candidate == null || candidate.isBlank()) {
+                candidate = node.path("root").asText(null);
+            }
+            return normalizeRoot(candidate);
         } catch (Exception e) {
             return null;
         }

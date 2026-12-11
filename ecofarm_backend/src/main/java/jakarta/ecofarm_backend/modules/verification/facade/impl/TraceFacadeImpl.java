@@ -10,7 +10,6 @@ import jakarta.ecofarm_backend.common.enums.AuthenticityStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.VerificationStatus;
 import jakarta.ecofarm_backend.infrastructure.service.ProofBundleView;
-import jakarta.ecofarm_backend.infrastructure.service.QrTokenCodec;
 import jakarta.ecofarm_backend.infrastructure.service.TraceService;
 import jakarta.ecofarm_backend.infrastructure.service.TraceView;
 import jakarta.ecofarm_backend.modules.verification.dto.AuthenticityInfo;
@@ -81,7 +80,7 @@ public class TraceFacadeImpl implements TraceFacade {
     public ProofBundleResponse getProofBundle(String code) {
         TraceView view = requireTrace(code);
         return ProofBundleResponse.builder()
-                .code(view.code())
+                .code(view.qrCode())
                 .trace(mapToResponse(view))
                 .proof(mapProof(traceService.buildProof(view)))
                 .verification(mapVerifyResult(traceService.verify(code, view)))
@@ -97,7 +96,8 @@ public class TraceFacadeImpl implements TraceFacade {
     }
 
     private ScanInfo recordScan(String code, String clientIp, String userAgent) {
-        TraceService.ScanResultView result = traceService.recordScan(code, clientIp, userAgent, maxScanCount, distinctIpThreshold, windowMinutes);
+        TraceService.ScanResultView result = traceService.recordScan(
+                code, clientIp, userAgent, maxScanCount, distinctIpThreshold, windowMinutes);
         if (result == null) {
             return null;
         }
@@ -110,30 +110,60 @@ public class TraceFacadeImpl implements TraceFacade {
     }
 
     private WebApplicationException qrNotFound() {
-        return new WebApplicationException(Response.status(Response.Status.NOT_FOUND).type(MediaType.APPLICATION_JSON).entity(ExceptionResponse.builder().code(Response.Status.NOT_FOUND.getStatusCode()).errorCode(ErrorCode.QR_NOT_FOUND.name()).message("Không tìm thấy mã truy xuất").isSuccess(false).build()).build());
+        return new WebApplicationException(
+                Response.status(Response.Status.NOT_FOUND)
+                        .type(MediaType.APPLICATION_JSON)
+                        .entity(ExceptionResponse.builder()
+                                .code(Response.Status.NOT_FOUND.getStatusCode())
+                                .errorCode(ErrorCode.QR_NOT_FOUND.name())
+                                .message("Không tìm thấy mã truy xuất")
+                                .isSuccess(false)
+                                .build())
+                        .build());
     }
 
     private PublicTrace mapToResponse(TraceView view) {
         PublicTrace.PublicTraceBuilder trace = PublicTrace.builder()
-                .code(view.code())
-                .authenticity(mapAuthenticity(view))
+                .code(view.qrCode())
+                .authenticity(AuthenticityInfo.builder()
+                        .status(AuthenticityStatus.LEGACY_UNSIGNED.name())
+                        .build())
                 .certificates(mapCertificates(view.certificates()))
                 .metrics(mapMetrics(view.metrics()))
                 .timeline(mapTimeline(view.timeline()));
 
         if (view.batchCode() != null) {
-            BatchInfo batch = BatchInfo.builder().batchCode(view.batchCode()).status(view.batchStatus()).varietyName(view.varietyName()).greenhouseCode(view.greenhouseCode()).greenhouseName(view.greenhouseName()).sowDate(view.sowDate()).harvestDate(view.harvestDate()).activatedAt(view.activatedAt()).active(view.batchActive()).publishPublic(view.publishPublic()).recalled(view.recalled()).build();
+            BatchInfo batch = BatchInfo.builder()
+                    .batchCode(view.batchCode())
+                    .status(view.batchStatus())
+                    .varietyName(view.varietyName())
+                    .greenhouseName(view.greenhouseName())
+                    .greenhouseLocation(view.greenhouseLocation())
+                    .startDate(view.startDate())
+                    .expectedHarvestDate(view.expectedHarvestDate())
+                    .actualHarvestDate(view.actualHarvestDate())
+                    .quantityPlanted(view.quantityPlanted())
+                    .active(view.batchActive())
+                    .recalled(view.recalled())
+                    .build();
             trace.batch(batch);
         }
 
-        if (view.varietyCode() != null) {
-            trace.variety(VarietyInfo.builder().code(view.varietyCode()).name(view.varietyName()).build());
+        if (view.varietyName() != null) {
+            trace.variety(VarietyInfo.builder()
+                    .name(view.varietyName())
+                    .description(view.varietyDescription())
+                    .growthCycleDays(view.growthCycleDays())
+                    .build());
         }
-        if (view.greenhouseCode() != null) {
-            trace.greenhouse(GreenhouseInfo.builder().code(view.greenhouseCode()).name(view.greenhouseName()).build());
+        if (view.greenhouseName() != null) {
+            trace.greenhouse(GreenhouseInfo.builder()
+                    .name(view.greenhouseName())
+                    .location(view.greenhouseLocation())
+                    .build());
         }
 
-        if (view.merkleRoot() != null) {
+        if (view.rootHash() != null) {
             trace.blockchain(mapBlockchain(view));
         }
         if (view.recalls() != null && !view.recalls().isEmpty()) {
@@ -142,30 +172,16 @@ public class TraceFacadeImpl implements TraceFacade {
         return trace.build();
     }
 
-    private AuthenticityInfo mapAuthenticity(TraceView view) {
-        var builder = AuthenticityInfo.builder();
-        if (view.signedPayload() != null && view.signature() != null) {
-            builder.status(AuthenticityStatus.SIGNED.name());
-            builder.alg(view.signatureAlg() != null ? view.signatureAlg() : QrTokenCodec.ALGORITHM);
-            builder.kid(view.signingKid());
-            builder.payload(view.signedPayload());
-            builder.signature(view.signature());
-            builder.signedAt(view.signedAt());
-        } else {
-            builder.status(AuthenticityStatus.LEGACY_UNSIGNED.name());
-        }
-        return builder.build();
-    }
-
     private List<CertificateInfo> mapCertificates(List<TraceView.CertificateView> certificates) {
         if (certificates == null) {
             return null;
         }
         return certificates.stream().map(certificate -> CertificateInfo.builder()
-                .certType(certificate.certType())
-                .certNo(certificate.certNo())
-                .validFrom(certificate.validFrom() != null ? certificate.validFrom().toString() : null)
-                .validTo(certificate.validTo() != null ? certificate.validTo().toString() : null)
+                .certificateType(certificate.certificateType())
+                .issuer(certificate.issuer())
+                .issueDate(certificate.issueDate())
+                .expiryDate(certificate.expiryDate())
+                .certificateUrl(certificate.certificateUrl())
                 .build()).toList();
     }
 
@@ -174,9 +190,11 @@ public class TraceFacadeImpl implements TraceFacade {
             return null;
         }
         return QcMetricInfo.builder()
-                .brix(metrics.brix())
-                .avgWeightKg(metrics.avgWeightKg())
-                .passed(metrics.passed())
+                .status(metrics.status())
+                .sampleSize(metrics.sampleSize())
+                .passCount(metrics.passCount())
+                .failCount(metrics.failCount())
+                .testResults(metrics.testResults())
                 .inspectedAt(metrics.inspectedAt())
                 .build();
     }
@@ -205,8 +223,8 @@ public class TraceFacadeImpl implements TraceFacade {
         String explorerUrl = null;
 
         if (anchor != null) {
-            chainName = traceService.chainName(anchor.chainId());
-            txHash = anchor.txHash();
+            chainName = traceService.chainDisplayName(anchor.chainName());
+            txHash = anchor.blockchainTxHash();
             anchoredAt = anchor.anchoredAt();
             explorerUrl = traceService.explorerUrl(anchor);
             if (AnchorStatus.CONFIRMED.name().equalsIgnoreCase(anchor.status())) {
@@ -216,14 +234,26 @@ public class TraceFacadeImpl implements TraceFacade {
             }
         }
 
-        return BlockchainStatus.builder().anchored(VerificationStatus.VERIFIED == status).chainName(chainName).merkleRoot(view.merkleRoot()).txHash(txHash).anchoredAt(anchoredAt).explorerUrl(explorerUrl).status(status.name()).leafCount(view.leafCount()).chainId(anchor != null ? anchor.chainId() : null).contractAddress(anchor != null ? anchor.contractAddress() : null).blockNumber(anchor != null ? anchor.blockNumber() : null).build();
+        return BlockchainStatus.builder()
+                .anchored(VerificationStatus.VERIFIED == status)
+                .chainName(chainName)
+                .rootHash(view.rootHash())
+                .blockchainTxHash(txHash)
+                .anchoredAt(anchoredAt)
+                .explorerUrl(explorerUrl)
+                .status(status.name())
+                .eventCount(view.eventCount())
+                .blockNumber(anchor != null ? anchor.blockNumber() : null)
+                .build();
     }
 
     private RecallInfo mapRecall(TraceView.RecallView recall) {
         return RecallInfo.builder()
-                .reason(recall.reason())
-                .createdAt(recall.createdAt())
-                .revokeTxHash(recall.revokeTxHash())
+                .recallReason(recall.recallReason())
+                .initiatedAt(recall.initiatedAt())
+                .completedAt(recall.completedAt())
+                .affectedQuantity(recall.affectedQuantity())
+                .notes(recall.notes())
                 .build();
     }
 
@@ -234,15 +264,11 @@ public class TraceFacadeImpl implements TraceFacade {
                 .storedRoot(view.storedRoot())
                 .computedRoot(view.computedRoot())
                 .onChainRoot(view.onChainRoot())
-                .txHash(view.txHash())
+                .blockchainTxHash(view.blockchainTxHash())
                 .blockNumber(view.blockNumber())
                 .anchoredAt(view.anchoredAt())
                 .explorerUrl(view.explorerUrl())
-                .signature(view.signature())
-                .signatureAlg(view.signatureAlg())
-                .chain(view.chain())
-                .chainId(view.chainId())
-                .contractAddress(view.contractAddress())
+                .chainName(view.chainName())
                 .confirmations(view.confirmations())
                 .requiredConfirmations(view.requiredConfirmations())
                 .snapshotId(view.snapshotId())

@@ -19,7 +19,7 @@ public class VarietyRepositoryImpl implements VarietyRepository {
     private EntityManager em;
 
     private void appendFilters(StringBuilder jpql, VarietyCriteria criteria) {
-        criteria.getKeywordFilter().ifPresent(value -> jpql.append(" AND (LOWER(v.code) LIKE :keyword OR LOWER(v.name) LIKE :keyword)"));
+        criteria.getKeywordFilter().ifPresent(value -> jpql.append(" AND (LOWER(v.name) LIKE :keyword OR LOWER(v.description) LIKE :keyword)"));
     }
 
     private void bindFilters(TypedQuery<?> query, VarietyCriteria criteria) {
@@ -77,18 +77,18 @@ public class VarietyRepositoryImpl implements VarietyRepository {
     }
 
     @Override
-    public boolean existsByCode(String code) {
-        return existsByCodeAndIdNot(code, null);
+    public boolean existsByName(String name) {
+        return existsByNameAndIdNot(name, null);
     }
 
     @Override
-    public boolean existsByCodeAndIdNot(String code, Long id) {
-        StringBuilder jpql = new StringBuilder("SELECT COUNT(v) FROM Variety v WHERE v.code = :code");
+    public boolean existsByNameAndIdNot(String name, Long id) {
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(v) FROM Variety v WHERE LOWER(v.name) = LOWER(:name)");
         if (id != null) {
             jpql.append(" AND v.id <> :id");
         }
         TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
-        query.setParameter("code", code);
+        query.setParameter("name", name);
         if (id != null) {
             query.setParameter("id", id);
         }

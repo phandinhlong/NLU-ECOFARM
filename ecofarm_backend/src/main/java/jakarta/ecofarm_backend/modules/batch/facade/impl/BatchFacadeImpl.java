@@ -3,22 +3,22 @@ package jakarta.ecofarm_backend.modules.batch.facade.impl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
-import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
-import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
+import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
+import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
-import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.common.enums.ReviewAction;
+import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
 import jakarta.ecofarm_backend.common.util.CurrentUserUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.*;
-import jakarta.ecofarm_backend.infrastructure.service.*;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
+import jakarta.ecofarm_backend.infrastructure.service.*;
 import jakarta.ecofarm_backend.modules.batch.dto.*;
 import jakarta.ecofarm_backend.modules.batch.facade.BatchFacade;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -26,20 +26,16 @@ import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @ApplicationScoped
 public class BatchFacadeImpl implements BatchFacade {
 
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final DateTimeFormatter BATCH_CODE_DATE = DateTimeFormatter.ofPattern("ddMMyy");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -66,9 +62,6 @@ public class BatchFacadeImpl implements BatchFacade {
 
     @Inject
     private QcService qcService;
-
-    @Inject
-    private CultivationEventService cultivationEventService;
 
     @Override
     public BaseResponse<Long> countBatches(PageCriteria criteria) {
@@ -131,20 +124,26 @@ public class BatchFacadeImpl implements BatchFacade {
             throw new EntityNotFoundException(ErrorCode.VARIETY_NOT_FOUND);
         }
 
-        LocalDate sowDate;
-        try {
-            sowDate = LocalDate.parse(request.getSowDate());
-        } catch (DateTimeParseException e) {
-            throw new ConflictException(ErrorCode.INVALID_DATE);
+        LocalDate startLocalDate = Instant.ofEpochMilli(request.getStartDate())
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+        Long expectedHarvest = request.getExpectedHarvestDate();
+        if (expectedHarvest == null && variety.getGrowthCycleDays() != null) {
+            expectedHarvest = startLocalDate.plusDays(variety.getGrowthCycleDays())
+                    .atStartOfDay(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli();
         }
 
         Batch batch = Batch.builder()
-                .batchCode(uniqueBatchCode(greenhouse.getCode(), sowDate))
+                .batchCode(uniqueBatchCode(greenhouse, startLocalDate))
                 .greenhouse(greenhouse)
                 .variety(variety)
                 .status(BatchStatus.DRAFT)
-                .sowDate(sowDate)
-                .saltEnc(SECURE_RANDOM.nextLong())
+                .startDate(request.getStartDate())
+                .expectedHarvestDate(expectedHarvest)
+                .quantityPlanted(request.getQuantityPlanted())
+                .notes(request.getNotes())
                 .createdBy(actor)
                 .build();
         batchService.save(batch);
@@ -152,10 +151,12 @@ public class BatchFacadeImpl implements BatchFacade {
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("BATCH_CREATE")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batch.getId())
-                .detail(toJson(Map.of("batchCode", batch.getBatchCode(), "status", batch.getStatus())))
-                .ipAddr(ipAddr)
+                .changes(toJson(Map.of("batchCode", batch.getBatchCode(), "status", batch.getStatus())))
+                .ipAddress(ipAddr)
+                .userAgent(resolveUserAgent())
+                .timestamp(System.currentTimeMillis())
                 .build()));
 
         return BaseResponse.build(toDetail(batch));
@@ -179,23 +180,36 @@ public class BatchFacadeImpl implements BatchFacade {
             throw new ConflictException(ErrorCode.VERSION_CONFLICT);
         }
 
-        LocalDate sowDate;
-        try {
-            sowDate = LocalDate.parse(request.getSowDate());
-        } catch (DateTimeParseException e) {
-            throw new ConflictException(ErrorCode.INVALID_DATE);
+        if (request.getStartDate() != null) {
+            batch.setStartDate(request.getStartDate());
         }
-
-        batch.setSowDate(sowDate);
+        if (request.getExpectedHarvestDate() != null) {
+            batch.setExpectedHarvestDate(request.getExpectedHarvestDate());
+        }
+        if (request.getActualHarvestDate() != null) {
+            batch.setActualHarvestDate(request.getActualHarvestDate());
+        }
+        if (request.getQuantityPlanted() != null) {
+            batch.setQuantityPlanted(request.getQuantityPlanted());
+        }
+        if (request.getNotes() != null) {
+            batch.setNotes(request.getNotes());
+        }
         Batch updated = batchService.save(batch);
 
+        Map<String, Object> changeMap = new LinkedHashMap<>();
+        changeMap.put("startDate", updated.getStartDate());
+        changeMap.put("expectedHarvestDate", updated.getExpectedHarvestDate());
+        changeMap.put("quantityPlanted", updated.getQuantityPlanted());
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("BATCH_UPDATE")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batchId)
-                .detail(toJson(Map.of("sowDate", sowDate.toString())))
-                .ipAddr(ipAddr)
+                .changes(toJson(changeMap))
+                .ipAddress(ipAddr)
+                .userAgent(resolveUserAgent())
+                .timestamp(System.currentTimeMillis())
                 .build()));
 
         return BaseResponse.build(toDetail(updated));
@@ -225,10 +239,12 @@ public class BatchFacadeImpl implements BatchFacade {
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("BATCH_DELETE")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batchId)
-                .detail(toJson(Map.of("batchCode", batch.getBatchCode())))
-                .ipAddr(ipAddr)
+                .changes(toJson(Map.of("batchCode", batch.getBatchCode())))
+                .ipAddress(ipAddr)
+                .userAgent(resolveUserAgent())
+                .timestamp(System.currentTimeMillis())
                 .build()));
 
         return BaseResponse.build(Boolean.TRUE);
@@ -290,24 +306,32 @@ public class BatchFacadeImpl implements BatchFacade {
             }
             toAdd.add(worker);
         }
-        boolean hasErrors = errors.size() > 0;
-        if (hasErrors) {
+        if (!errors.isEmpty()) {
             throw new ConflictException(ErrorCode.INVALID_WORKER, errors);
         }
 
+        long now = System.currentTimeMillis();
+        User assigner = requireActor(actorId);
         List<Long> added = new ArrayList<>();
         for (User worker : toAdd) {
-            batchService.persistAssignment(BatchAssignment.builder().batch(batch).assignee(worker).assigner(requireActor(actorId)).build());
+            batchService.persistAssignment(BatchAssignment.builder()
+                    .batch(batch)
+                    .assignee(worker)
+                    .assigner(assigner)
+                    .assignedAt(now)
+                    .build());
             added.add(worker.getId());
         }
 
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("BATCH_ADD_WORKERS")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batchId)
-                .detail(toJson(Map.of("userIds", added)))
-                .ipAddr(ipAddr)
+                .changes(toJson(Map.of("userIds", added)))
+                .ipAddress(ipAddr)
+                .userAgent(resolveUserAgent())
+                .timestamp(now)
                 .build()));
 
         return BaseResponse.build(Boolean.TRUE);
@@ -334,10 +358,12 @@ public class BatchFacadeImpl implements BatchFacade {
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("BATCH_REMOVE_WORKERS")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batchId)
-                .detail(toJson(Map.of("userIds", userIds)))
-                .ipAddr(ipAddr)
+                .changes(toJson(Map.of("userIds", userIds)))
+                .ipAddress(ipAddr)
+                .userAgent(resolveUserAgent())
+                .timestamp(System.currentTimeMillis())
                 .build()));
 
         return BaseResponse.build(Boolean.TRUE);
@@ -355,9 +381,8 @@ public class BatchFacadeImpl implements BatchFacade {
                 request.getPassed(),
                 request.getPhotoHashes(),
                 request.getHarvestDate(),
-                request.getNote(),
+                request.getNotes(),
                 request.getOccurredAt(),
-                request.getClientEventId(),
                 actorId,
                 clientIp
         );
@@ -376,7 +401,7 @@ public class BatchFacadeImpl implements BatchFacade {
         QcReviewCommand command = new QcReviewCommand(
                 batchId,
                 action,
-                request.getNote(),
+                request.getNotes(),
                 actorId,
                 clientIp
         );
@@ -403,8 +428,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 request.getHarvestedAt(),
                 request.getEstimatedQuantity(),
                 request.getArea(),
-                request.getNote(),
-                request.getClientEventId(),
+                request.getNotes(),
                 actorId,
                 clientIp
         );
@@ -424,23 +448,23 @@ public class BatchFacadeImpl implements BatchFacade {
                 .status(status.name())
                 .locked(status.isLocked())
                 .greenhouseId(greenhouse == null ? null : greenhouse.getId())
-                .greenhouseCode(greenhouse == null ? null : greenhouse.getCode())
                 .greenhouseName(greenhouse == null ? null : greenhouse.getName())
                 .varietyId(variety == null ? null : variety.getId())
                 .varietyName(variety == null ? null : variety.getName())
-                .daysPollinationToHarvest(variety == null ? null : variety.getDaysPollinationToHarvest())
-                .sowDate(formatDate(batch.getSowDate()))
-                .harvestDate(formatDate(batch.getHarvestDate()))
-                .pollinationDate(toLocalDateTime(pollinationDate))
-                .expectedHarvestDate(expectedHarvestDate(variety, pollinationDate))
+                .growthCycleDays(variety == null ? null : variety.getGrowthCycleDays())
+                .startDate(batch.getStartDate())
+                .expectedHarvestDate(batch.getExpectedHarvestDate())
+                .actualHarvestDate(batch.getActualHarvestDate())
+                .quantityPlanted(batch.getQuantityPlanted())
+                .notes(batch.getNotes())
+                .pollinationDate(pollinationDate)
                 .createdBy(batch.getCreatedBy() == null ? null : batch.getCreatedBy().getId())
-                .activatedAt(toLocalDateTime(batch.getActivatedAt()))
                 .workerCount(batchService.countAssignmentsByBatchIds(List.of(batch.getId())).getOrDefault(batch.getId(), 0L))
                 .eventCount(batchService.countEvents(batch.getId()))
                 .assignedUsers(batchService.findAssignments(batch.getId()).stream().map(BatchAssignment::getAssignee).map(this::toWorker).toList())
                 .version(batch.getVersion())
-                .createdAt(toLocalDateTime(batch.getCreatedAt()))
-                .updatedAt(toLocalDateTime(batch.getUpdatedAt()))
+                .createdAt(batch.getCreatedAt())
+                .updatedAt(batch.getUpdatedAt())
                 .build();
     }
 
@@ -455,20 +479,20 @@ public class BatchFacadeImpl implements BatchFacade {
                 .status(status.name())
                 .locked(status.isLocked())
                 .greenhouseId(greenhouse == null ? null : greenhouse.getId())
-                .greenhouseCode(greenhouse == null ? null : greenhouse.getCode())
                 .greenhouseName(greenhouse == null ? null : greenhouse.getName())
                 .varietyId(variety == null ? null : variety.getId())
                 .varietyName(variety == null ? null : variety.getName())
-                .sowDate(formatDate(batch.getSowDate()))
-                .harvestDate(formatDate(batch.getHarvestDate()))
-                .pollinationDate(toLocalDateTime(pollinationDate))
-                .expectedHarvestDate(expectedHarvestDate(variety, pollinationDate))
+                .startDate(batch.getStartDate())
+                .expectedHarvestDate(batch.getExpectedHarvestDate())
+                .actualHarvestDate(batch.getActualHarvestDate())
+                .quantityPlanted(batch.getQuantityPlanted())
+                .notes(batch.getNotes())
+                .pollinationDate(pollinationDate)
                 .createdBy(batch.getCreatedBy() == null ? null : batch.getCreatedBy().getId())
-                .activatedAt(toLocalDateTime(batch.getActivatedAt()))
                 .workerCount(workerCount)
                 .version(batch.getVersion())
-                .createdAt(toLocalDateTime(batch.getCreatedAt()))
-                .updatedAt(toLocalDateTime(batch.getUpdatedAt()))
+                .createdAt(batch.getCreatedAt())
+                .updatedAt(batch.getUpdatedAt())
                 .build();
     }
 
@@ -481,9 +505,9 @@ public class BatchFacadeImpl implements BatchFacade {
                 .build();
     }
 
-    private String uniqueBatchCode(String greenhouseCode, LocalDate sowDate) {
-        String base = "DL-" + (greenhouseCode == null ? "" : greenhouseCode.replace("-", ""))
-                + "-" + BATCH_CODE_DATE.format(sowDate);
+    private String uniqueBatchCode(Greenhouse greenhouse, LocalDate startDate) {
+        String ghToken = greenhouse.getId() != null ? "GH" + greenhouse.getId() : "GH";
+        String base = "DL-" + ghToken + "-" + BATCH_CODE_DATE.format(startDate);
         String candidate = base;
         int suffix = 1;
         while (batchService.existsByBatchCode(candidate)) {
@@ -536,6 +560,10 @@ public class BatchFacadeImpl implements BatchFacade {
         return httpRequest.getRemoteAddr();
     }
 
+    private String resolveUserAgent() {
+        return httpRequest != null ? httpRequest.getHeader("User-Agent") : null;
+    }
+
     private static boolean hasRole(UserSecurityDetailsPrincipal principal, RoleEnum role) {
         return principal.hasRole(role.name());
     }
@@ -548,33 +576,17 @@ public class BatchFacadeImpl implements BatchFacade {
         return batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
     }
 
-    private static LocalDateTime toLocalDateTime(Long epochMillis) {
-        return epochMillis == null ? null
-                : LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault());
-    }
-
-    private static String formatDate(LocalDate date) {
-        return date == null ? null : date.toString();
-    }
-
-    private static String expectedHarvestDate(Variety variety, Long pollinationDate) {
-        if (variety == null || variety.getDaysPollinationToHarvest() == null || pollinationDate == null) {
-            return null;
-        }
-        return LocalDate.ofInstant(Instant.ofEpochMilli(pollinationDate), ZoneId.systemDefault())
-                .plusDays(variety.getDaysPollinationToHarvest())
-                .toString();
-    }
-
     private AuditLog buildAuditLog(AuditLogParam param) {
         if (param == null) return null;
         return AuditLog.builder()
                 .actor(param.getActorId() != null ? userService.findById(param.getActorId()).orElse(null) : null)
                 .action(param.getAction())
-                .entity(param.getEntity())
+                .entityType(param.getEntityType())
                 .entityId(param.getEntityId())
-                .detail(param.getDetail())
-                .ipAddr(param.getIpAddr())
+                .changes(param.getChanges())
+                .ipAddress(param.getIpAddress())
+                .userAgent(param.getUserAgent())
+                .timestamp(param.getTimestamp())
                 .build();
     }
 
@@ -592,10 +604,12 @@ public class BatchFacadeImpl implements BatchFacade {
                                 .actorName(log.getActor() != null ? log.getActor().getFullName() : null)
                                 .actorEmail(log.getActor() != null ? log.getActor().getEmail() : null)
                                 .action(log.getAction())
-                                .entity(log.getEntity())
+                                .entityType(log.getEntityType())
                                 .entityId(log.getEntityId())
-                                .detail(log.getDetail())
-                                .ipAddr(log.getIpAddr())
+                                .changes(log.getChanges())
+                                .ipAddress(log.getIpAddress())
+                                .userAgent(log.getUserAgent())
+                                .timestamp(log.getTimestamp())
                                 .createdAt(log.getCreatedAt())
                                 .build())
                         .toList();
@@ -621,61 +635,80 @@ public class BatchFacadeImpl implements BatchFacade {
     }
 
     private QcResponse toQcResponse(QcRecord record, String message) {
-        List<Double> brixSamples = fromJson(record.getSampleBrix(), new TypeReference<List<Double>>() {});
-        List<Double> weightSamples = fromJson(record.getSampleWeights(), new TypeReference<List<Double>>() {});
-        List<String> photoHashes = fromJson(record.getPhotoHashes(), new TypeReference<List<String>>() {});
-        Map<String, Object> criteriaEval = fromJson(record.getCriteriaEvaluation(), new TypeReference<Map<String, Object>>() {});
+        Map<String, Object> testResults = Optional.ofNullable(
+                        fromJson(record.getTestResults(), new TypeReference<Map<String, Object>>() {}))
+                .orElse(Map.of());
 
         Long batchId = Optional.ofNullable(record.getBatch()).map(Batch::getId).orElse(null);
         String batchCode = Optional.ofNullable(record.getBatch()).map(Batch::getBatchCode).orElse(null);
-        Integer requiredDays = Optional.ofNullable(record.getBatch())
-                .map(Batch::getVariety)
-                .map(Variety::getMinIsolationDays)
-                .orElse(15);
-
-        LocalDate sowDate = Optional.ofNullable(record.getBatch()).map(Batch::getSowDate).orElse(null);
-        String expectedHarvestDate = sowDate != null ? sowDate.plusDays(80).toString() : null;
-        Long daysSinceSowing = sowDate != null ? ChronoUnit.DAYS.between(sowDate, LocalDate.now()) : null;
+        Long startDateMs = Optional.ofNullable(record.getBatch()).map(Batch::getStartDate).orElse(null);
+        Long expectedHarvestMs = Optional.ofNullable(record.getBatch()).map(Batch::getExpectedHarvestDate).orElse(null);
+        Long daysSinceSowing = startDateMs != null
+                ? ChronoUnit.DAYS.between(
+                Instant.ofEpochMilli(startDateMs).atZone(ZoneId.systemDefault()).toLocalDate(),
+                LocalDate.now())
+                : null;
 
         Long inspectedById = Optional.ofNullable(record.getInspectedByUser()).map(User::getId).orElse(null);
         Long reviewedById = Optional.ofNullable(record.getReviewedByUser()).map(User::getId).orElse(null);
-
         String actorRef = inspectedById != null ? "usr_" + inspectedById : null;
-
-        Long eventId = cultivationEventService.findByClientEventId(record.getClientEventId())
-                .map(CultivationEvent::getId)
-                .orElse(null);
 
         return QcResponse.builder()
                 .id(record.getId())
-                .eventId(eventId)
                 .batchId(batchId)
                 .batchCode(batchCode)
-                .avgBrix(record.getBrix())
-                .avgWeightKg(record.getAvgWeightKg())
-                .passed(record.getPassed())
                 .status(record.getStatus())
-                .attemptNumber(record.getAttemptNumber())
-                .failureReason(record.getFailureReason())
-                .quarantineDaysRequired(requiredDays)
-                .quarantineDaysDeficit(record.getDeficitDays())
-                .brixSamples(brixSamples)
-                .weightSamples(weightSamples)
-                .photoHashes(photoHashes)
+                .sampleSize(record.getSampleSize())
+                .passCount(record.getPassCount())
+                .failCount(record.getFailCount())
+                .avgBrix(asDouble(testResults.get("avgBrix")))
+                .avgWeightKg(asDouble(testResults.get("avgWeightKg")))
+                .passed(asBoolean(testResults.get("passed")))
+                .attemptNumber(asInteger(testResults.get("attemptNumber")))
+                .failureReason(asString(testResults.get("failureReason")))
+                .quarantineDaysRequired(asInteger(testResults.get("quarantineDaysRequired")))
+                .quarantineDaysDeficit(asInteger(testResults.get("quarantineDaysDeficit")))
+                .brixSamples(asDoubleList(testResults.get("brixSamples")))
+                .weightSamples(asDoubleList(testResults.get("weightSamples")))
+                .photoHashes(asStringList(testResults.get("photoHashes")))
                 .inspectedBy(inspectedById)
                 .inspectedAt(record.getInspectedAt())
                 .actorRef(actorRef)
-                .clientEventId(record.getClientEventId())
-                .adminDecision(record.getAdminDecision())
-                .adminNote(record.getAdminNote())
                 .reviewedBy(reviewedById)
                 .reviewedAt(record.getReviewedAt())
-                .systemSuggestedPassed(record.getSystemSuggestedPassed())
-                .expectedHarvestDate(expectedHarvestDate)
+                .systemSuggestedPassed(asBoolean(testResults.get("systemSuggestedPassed")))
+                .expectedHarvestDate(expectedHarvestMs)
                 .daysSinceSowing(daysSinceSowing)
-                .criteriaEvaluation(criteriaEval)
+                .testResults(testResults)
+                .notes(record.getNotes())
                 .message(message)
                 .build();
+    }
+
+    private static Double asDouble(Object value) {
+        return value instanceof Number n ? n.doubleValue() : null;
+    }
+
+    private static Integer asInteger(Object value) {
+        return value instanceof Number n ? n.intValue() : null;
+    }
+
+    private static Boolean asBoolean(Object value) {
+        return value instanceof Boolean b ? b : null;
+    }
+
+    private static String asString(Object value) {
+        return value != null ? value.toString() : null;
+    }
+
+    private static List<Double> asDoubleList(Object value) {
+        if (!(value instanceof List<?> list)) return null;
+        return list.stream().filter(Number.class::isInstance).map(v -> ((Number) v).doubleValue()).toList();
+    }
+
+    private static List<String> asStringList(Object value) {
+        if (!(value instanceof List<?> list)) return null;
+        return list.stream().filter(Objects::nonNull).map(Object::toString).toList();
     }
 
     private HarvestResponse toHarvestResponse(HarvestResult result) {
@@ -684,7 +717,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 .batchId(batch.getId())
                 .batchCode(batch.getBatchCode())
                 .status(batch.getStatus() != null ? batch.getStatus().name() : null)
-                .harvestDate(batch.getHarvestDate() != null ? batch.getHarvestDate().toString() : null)
+                .actualHarvestDate(batch.getActualHarvestDate())
                 .estimatedQuantity(result.estimatedQuantity())
                 .area(result.area())
                 .eventHash(result.eventHash())

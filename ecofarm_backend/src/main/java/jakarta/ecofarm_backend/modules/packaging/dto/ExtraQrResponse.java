@@ -20,8 +20,6 @@ public class ExtraQrResponse {
     private Integer previousUnitCount;
     private Integer addedCount;
     private Integer totalUnitCount;
-    private Integer fromSerial;
-    private Integer toSerial;
     private String reason;
     private List<String> codes;
 }

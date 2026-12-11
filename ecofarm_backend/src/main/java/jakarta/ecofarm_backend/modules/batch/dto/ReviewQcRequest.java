@@ -3,7 +3,12 @@ package jakarta.ecofarm_backend.modules.batch.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
 
 @Getter
 @Setter
@@ -19,5 +24,5 @@ public class ReviewQcRequest {
 
     @NotBlank(message = "Ghi chú của Admin là bắt buộc")
     @Size(min = 3, max = 1000, message = "Ghi chú phải có từ 3 đến 1000 ký tự")
-    private String note;
+    private String notes;
 }

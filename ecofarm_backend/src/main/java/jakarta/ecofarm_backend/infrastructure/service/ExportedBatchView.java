@@ -1,20 +1,22 @@
 package jakarta.ecofarm_backend.infrastructure.service;
 
+import java.math.BigDecimal;
+
 public record ExportedBatchView(
         Long batchId,
         String batchCode,
         String status,
         String greenhouseName,
         String varietyName,
-        String harvestDate,
-        Long activatedAt,
+        Long actualHarvestDate,
         Long packageId,
         String packageCode,
+        BigDecimal weightKg,
         Integer unitCount,
         int qrTotal,
         int qrPrinted,
         int qrGenerated,
-        long reprintTotal,
+        int qrSuperseded,
         String anchorStatus,
         String privateTxHash,
         String publicTxHash

@@ -2,37 +2,33 @@ package jakarta.ecofarm_backend.modules.packaging.facade.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.ActorContext;
+import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
+import jakarta.ecofarm_backend.infrastructure.service.ActivationResult;
+import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
+import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchPageResult;
+import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchView;
+import jakarta.ecofarm_backend.infrastructure.service.ExtraQrResult;
+import jakarta.ecofarm_backend.infrastructure.service.PackagingService;
+import jakarta.ecofarm_backend.infrastructure.service.QrCodePageResult;
+import jakarta.ecofarm_backend.infrastructure.service.QrExportResult;
+import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
+import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import jakarta.ecofarm_backend.modules.packaging.dto.ActivateBatchRequest;
 import jakarta.ecofarm_backend.modules.packaging.dto.ActivateResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExportQrLabelsRequest;
 import jakarta.ecofarm_backend.modules.packaging.dto.ExportedBatchCriteria;
 import jakarta.ecofarm_backend.modules.packaging.dto.ExportedBatchResponse;
-import jakarta.ecofarm_backend.modules.packaging.dto.ExportQrLabelsRequest;
 import jakarta.ecofarm_backend.modules.packaging.dto.ExtraQrRequest;
 import jakarta.ecofarm_backend.modules.packaging.dto.ExtraQrResponse;
 import jakarta.ecofarm_backend.modules.packaging.dto.PackageResponse;
 import jakarta.ecofarm_backend.modules.packaging.dto.QrCodeListResponse;
 import jakarta.ecofarm_backend.modules.packaging.dto.QrExportHistoryResponse;
 import jakarta.ecofarm_backend.modules.packaging.dto.QrLabelResponse;
-import jakarta.ecofarm_backend.common.exception.ConflictException;
-import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
-import jakarta.ecofarm_backend.infrastructure.service.PackagingService;
-import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
-import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
-import jakarta.ecofarm_backend.infrastructure.service.ActivationResult;
-import jakarta.ecofarm_backend.infrastructure.service.ExtraQrResult;
-import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchPageResult;
-import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchView;
-import jakarta.ecofarm_backend.infrastructure.service.QrCodePageResult;
-import jakarta.ecofarm_backend.infrastructure.service.QrExportResult;
-import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
-import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ecofarm_backend.modules.packaging.facade.PackagingFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -64,22 +60,31 @@ public class PackagingFacadeImpl implements PackagingFacade {
     public BaseResponse<ActivateResponse> activateBatch(Long batchId, ActivateBatchRequest request, ActorContext actor) {
         Long actorId = actor != null ? actor.actorId() : null;
 
-        ActivationResult result = packagingService.activateBatch(batchId, request.getUnitCount(), request.getPublishPublic(), request.getVersion(), actorId);
+        ActivationResult result = packagingService.activateBatch(
+                batchId,
+                request.getUnitCount(),
+                request.getWeightKg(),
+                request.getNotes(),
+                request.getVersion(),
+                actorId);
 
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("BATCH_ACTIVATE")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batchId)
-                .detail(toJson(result.auditDetail()))
-                .ipAddr(actor != null ? actor.ipAddr() : null)
+                .changes(toJson(result.auditDetail()))
+                .ipAddress(actor != null ? actor.ipAddr() : null)
+                .timestamp(System.currentTimeMillis())
                 .build()));
 
         PackageResponse pkgResp = PackageResponse.builder()
                 .id(result.pkg().getId())
                 .batchId(result.pkg().getBatch() != null ? result.pkg().getBatch().getId() : null)
                 .packageCode(result.pkg().getPackageCode())
+                .weightKg(result.pkg().getWeightKg())
                 .unitCount(result.pkg().getUnitCount())
+                .notes(result.pkg().getNotes())
                 .packedBy(result.pkg().getPackedBy() != null ? result.pkg().getPackedBy().getId() : null)
                 .packedAt(result.pkg().getPackedAt())
                 .build();
@@ -89,8 +94,8 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .status(result.batch().getStatus() != null ? result.batch().getStatus().name() : null)
                 .packageInfo(pkgResp)
                 .snapshotId(result.snapshot().getId())
-                .merkleRoot(result.merkleRoot())
-                .leafCount(result.leafCount())
+                .rootHash(result.rootHash())
+                .eventCount(result.eventCount())
                 .statusUrl("/api/v1/block-chain/batches/" + batchId + "/anchor-status")
                 .build();
 
@@ -100,15 +105,17 @@ public class PackagingFacadeImpl implements PackagingFacade {
     @Override
     @Transactional
     public byte[] exportQrLabels(Long batchId, ExportQrLabelsRequest request, ActorContext actor) {
-        QrExportResult result = packagingService.prepareQrExport(batchId, request.isReprint(), request.getFromSerial(), request.getToSerial(), request.getFormat());
+        QrExportResult result = packagingService.prepareQrExport(
+                batchId, request.isReprint(), request.getFromSerial(), request.getToSerial(), request.getFormat());
 
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actor != null ? actor.actorId() : null)
                 .action(result.auditAction())
-                .entity("packages")
+                .entityType("packages")
                 .entityId(result.pkg().getId())
-                .detail(toJson(result.auditDetail()))
-                .ipAddr(actor != null ? actor.ipAddr() : null)
+                .changes(toJson(result.auditDetail()))
+                .ipAddress(actor != null ? actor.ipAddr() : null)
+                .timestamp(System.currentTimeMillis())
                 .build()));
 
         return switch (result.format()) {
@@ -137,23 +144,19 @@ public class PackagingFacadeImpl implements PackagingFacade {
     public BaseResponse<QrCodeListResponse> findQrCodesPage(Long batchId, int page, int size, String keyword) {
         QrCodePageResult result = packagingService.findQrCodesPage(batchId, page, size, keyword);
 
+        Long packageId = result.pkg() != null ? result.pkg().getId() : null;
         List<QrCodeListResponse.QrCodeItem> items = result.codes().stream()
-                .map(qr -> {
-                    QrLabelView labelView = qrLabelExportService.buildLabelPreview(result.batch(), result.pkg().getId(), qr, frontendBaseUrl);
-                    return QrCodeListResponse.QrCodeItem.builder()
-                            .packageId(result.pkg().getId())
-                            .serial(qr.getSerial())
-                            .code(qr.getCode())
-                            .status(qr.getStatus())
-                            .signed(qr.getSignedPayload() != null && qr.getSignature() != null)
-                            .signedAt(qr.getSignedAt())
-                            .printedAt(qr.getPrintedAt())
-                            .scanCount(qr.getScanCount())
-                            .lastScannedAt(qr.getLastScannedAt())
-                            .reprintCount(qr.getReprintCount())
-                            .traceUrl(labelView.traceUrl())
-                            .build();
-                })
+                .map(qr -> QrCodeListResponse.QrCodeItem.builder()
+                        .id(qr.getId())
+                        .packageId(packageId)
+                        .qrCode(qr.getQrCode())
+                        .status(qr.getStatus())
+                        .generatedAt(qr.getGeneratedAt())
+                        .activatedAt(qr.getActivatedAt())
+                        .scanCount(result.scanCountByQrId() != null && qr.getId() != null
+                                ? result.scanCountByQrId().getOrDefault(qr.getId(), 0L) : 0L)
+                        .traceUrl(qrLabelExportService.buildTraceUrl(frontendBaseUrl, qr))
+                        .build())
                 .toList();
 
         QrCodeListResponse body = QrCodeListResponse.builder()
@@ -161,9 +164,6 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .batchCode(result.batch().getBatchCode())
                 .declaredUnitCount(result.pkg() != null ? result.pkg().getUnitCount() : 0)
                 .totalCodes(result.totalCodes())
-                .signedCodes(result.signedCodes())
-                .fromSerial(result.fromSerial())
-                .toSerial(result.toSerial())
                 .totalScans(result.totalScans())
                 .page(new PageResponse<>(items, page, size, result.total()))
                 .build();
@@ -195,9 +195,9 @@ public class PackagingFacadeImpl implements PackagingFacade {
                         .actorId(log.getActor() != null ? log.getActor().getId() : null)
                         .actorName(log.getActor() != null ? log.getActor().getFullName() : null)
                         .packageId(log.getEntityId())
-                        .detail(log.getDetail())
-                        .ipAddr(log.getIpAddr())
-                        .createdAt(log.getCreatedAt())
+                        .changes(log.getChanges())
+                        .ipAddress(log.getIpAddress())
+                        .timestamp(log.getTimestamp() != null ? log.getTimestamp() : log.getCreatedAt())
                         .build())
                 .toList();
         return BaseResponse.build(history);
@@ -213,10 +213,11 @@ public class PackagingFacadeImpl implements PackagingFacade {
         auditLogService.persist(buildAuditLog(AuditLogParam.builder()
                 .actorId(actorId)
                 .action("QR_EXTRA_GENERATED")
-                .entity("packages")
+                .entityType("packages")
                 .entityId(result.pkg().getId())
-                .detail(toJson(result.auditDetail()))
-                .ipAddr(actor != null ? actor.ipAddr() : null)
+                .changes(toJson(result.auditDetail()))
+                .ipAddress(actor != null ? actor.ipAddr() : null)
+                .timestamp(System.currentTimeMillis())
                 .build()));
 
         ExtraQrResponse resp = ExtraQrResponse.builder()
@@ -225,10 +226,8 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .previousUnitCount(result.previousUnitCount())
                 .addedCount(result.addedCount())
                 .totalUnitCount(result.totalUnitCount())
-                .fromSerial(result.fromSerial())
-                .toSerial(result.toSerial())
                 .reason(result.reason())
-                .codes(result.extraCodes().stream().map(QrCode::getCode).toList())
+                .codes(result.extraCodes().stream().map(QrCode::getQrCode).toList())
                 .build();
 
         return BaseResponse.build(resp);
@@ -240,10 +239,11 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .batchCode(view.batchCode())
                 .packageId(view.packageId())
                 .serial(view.serial())
-                .code(view.code())
+                .qrCode(view.qrCode())
+                .status(view.status())
+                .generatedAt(view.generatedAt())
+                .activatedAt(view.activatedAt())
                 .traceUrl(view.traceUrl())
-                .signed(view.signed())
-                .signedAt(view.signedAt())
                 .build();
     }
 
@@ -254,15 +254,15 @@ public class PackagingFacadeImpl implements PackagingFacade {
                 .status(view.status())
                 .greenhouseName(view.greenhouseName())
                 .varietyName(view.varietyName())
-                .harvestDate(view.harvestDate())
-                .activatedAt(view.activatedAt())
+                .actualHarvestDate(view.actualHarvestDate())
                 .packageId(view.packageId())
                 .packageCode(view.packageCode())
+                .weightKg(view.weightKg())
                 .unitCount(view.unitCount())
                 .qrTotal(view.qrTotal())
                 .qrPrinted(view.qrPrinted())
                 .qrGenerated(view.qrGenerated())
-                .reprintTotal(view.reprintTotal())
+                .qrSuperseded(view.qrSuperseded())
                 .anchorStatus(view.anchorStatus())
                 .privateTxHash(view.privateTxHash())
                 .publicTxHash(view.publicTxHash())
@@ -273,10 +273,12 @@ public class PackagingFacadeImpl implements PackagingFacade {
         if (param == null) return null;
         return AuditLog.builder()
                 .action(param.getAction())
-                .entity(param.getEntity())
+                .entityType(param.getEntityType())
                 .entityId(param.getEntityId())
-                .detail(param.getDetail())
-                .ipAddr(param.getIpAddr())
+                .changes(param.getChanges())
+                .ipAddress(param.getIpAddress())
+                .userAgent(param.getUserAgent())
+                .timestamp(param.getTimestamp())
                 .build();
     }
 

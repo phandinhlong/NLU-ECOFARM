@@ -1,7 +1,8 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import jakarta.ecofarm_backend.config.BlockchainConfig;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
+import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
@@ -39,18 +40,6 @@ class BlockchainAnchoringServiceImplTest {
     }
 
     @Test
-    void privateChainIdFailsOpenToNullWhenConfigInvalid() {
-        BlockchainConfig config = new BlockchainConfig();
-        config.setPrivateNetworkId("1337");
-        inject(service, "config", config);
-        assertEquals(1337, (int) invokePrivate(service, "privateChainId"));
-
-        config.setPrivateNetworkId("not-a-number");
-        assertNull(invokePrivate(service, "privateChainId"),
-                "invalid config currently maps to null chainId (fail-open)");
-    }
-
-    @Test
     void handleFailureDeadLettersAfterFiveAttempts() {
         List<String> calls = new ArrayList<>();
         OutboxEventService outbox = proxy(OutboxEventService.class, (p, m, a) -> {
@@ -60,22 +49,22 @@ class BlockchainAnchoringServiceImplTest {
         inject(service, "outboxEventService", outbox);
         inject(service, "auditLogService", proxy(AuditLogService.class, (p, m, a) -> null));
 
-        OutboxEvent retry = OutboxEvent.builder().id(1L).batchIdHash("h").seq(1).attempts(3).build();
+        OutboxEvent retry = OutboxEvent.builder().id(1L).batchIdHash("h").seq(1).retryCount(3).build();
         invokePrivate(service, "handleFailure", retry, new RuntimeException("boom"));
-        assertTrue(calls.contains("incrementAttempts"), "attempts+1=4 < 5 should retry");
+        assertTrue(calls.contains("incrementAttempts"), "retryCount+1=4 < 5 should retry");
 
         calls.clear();
-        OutboxEvent dead = OutboxEvent.builder().id(2L).batchIdHash("h").seq(2).attempts(4).build();
+        OutboxEvent dead = OutboxEvent.builder().id(2L).batchIdHash("h").seq(2).retryCount(4).build();
         invokePrivate(service, "handleFailure", dead, new RuntimeException("boom"));
-        assertTrue(calls.contains("markFailed"), "attempts+1=5 should go to DLQ");
+        assertTrue(calls.contains("markFailed"), "retryCount+1=5 should go to DLQ");
     }
 
     @Test
     void upsertAnchorReusesExistingAnchorForSameChain() {
-        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(11L).merkleRoot("0xROOT").build();
+        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(11L).rootHash("0xROOT").build();
         Anchor existing = new Anchor();
         inject(existing, "id", 100L);
-        existing.setChainId(1337);
+        existing.setChainName(BlockchainChainUtil.PRIVATE_CHAIN);
 
         AnchorService anchors = proxy(AnchorService.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return List.of(existing);
@@ -84,17 +73,17 @@ class BlockchainAnchoringServiceImplTest {
         });
         inject(service, "anchorService", anchors);
 
-        invokePrivate(service, "upsertAnchor", snapshot, 1337, "0xTX", 50L, "http://explorer/0xTX");
+        invokePrivate(service, "upsertAnchor", snapshot, BlockchainChainUtil.PRIVATE_CHAIN, "0xTX", 50L);
 
         assertEquals(100L, existing.getId(), "retry should update the existing anchor, not create a duplicate");
         assertEquals("SUBMITTED", existing.getStatus() != null ? existing.getStatus().name() : null);
-        assertEquals("0xTX", existing.getTxHash());
+        assertEquals("0xTX", existing.getBlockchainTxHash());
         assertEquals(50L, existing.getBlockNumber());
     }
 
     @Test
     void upsertAnchorCreatesFreshAnchorWhenNoneExists() {
-        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(12L).merkleRoot("0xROOT").build();
+        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(12L).rootHash("0xROOT").build();
         AtomicReference<Anchor> merged = new AtomicReference<>();
         AnchorService anchors = proxy(AnchorService.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return List.of();
@@ -103,11 +92,12 @@ class BlockchainAnchoringServiceImplTest {
         });
         inject(service, "anchorService", anchors);
 
-        invokePrivate(service, "upsertAnchor", snapshot, 80002, "0xPUBLIC", 99L, "http://explorer/0xPUBLIC");
+        invokePrivate(service, "upsertAnchor", snapshot, BlockchainChainUtil.PUBLIC_CHAIN, "0xPUBLIC", 99L);
 
         assertNotNull(merged.get());
         assertNull(merged.get().getId(), "brand-new anchor has no id yet");
-        assertEquals(80002, merged.get().getChainId());
+        assertEquals(BlockchainChainUtil.PUBLIC_CHAIN, merged.get().getChainName());
+        assertEquals("0xPUBLIC", merged.get().getBlockchainTxHash());
         assertEquals("SUBMITTED", merged.get().getStatus() != null ? merged.get().getStatus().name() : null);
     }
 
@@ -117,7 +107,7 @@ class BlockchainAnchoringServiceImplTest {
         Anchor anchor = new Anchor();
         anchor.setSnapshot(snapshot);
 
-        Batch anchoring = Batch.builder().id(1L).status(jakarta.ecofarm_backend.common.enums.BatchStatus.ANCHORING).build();
+        Batch anchoring = Batch.builder().id(1L).status(BatchStatus.ANCHORING).build();
         inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return anchoring;
             return null;
@@ -125,7 +115,7 @@ class BlockchainAnchoringServiceImplTest {
         invokePrivate(service, "markBatchActive", anchor);
         assertEquals("ACTIVE", anchoring.getStatus() != null ? anchoring.getStatus().name() : null);
 
-        Batch active = Batch.builder().id(2L).status(jakarta.ecofarm_backend.common.enums.BatchStatus.ACTIVE).build();
+        Batch active = Batch.builder().id(2L).status(BatchStatus.ACTIVE).build();
         inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return active;
             return null;

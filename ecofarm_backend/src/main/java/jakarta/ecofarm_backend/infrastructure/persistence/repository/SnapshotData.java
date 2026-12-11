@@ -14,6 +14,7 @@ import lombok.Setter;
 public class SnapshotData {
 
     private Long id;
-    private String merkleRoot;
-    private Integer leafCount;
+    private String rootHash;
+    private Integer eventCount;
+    private Long snapshotAt;
 }

@@ -20,7 +20,7 @@ public class GreenhouseRepositoryImpl implements GreenhouseRepository {
 
     private void appendFilters(StringBuilder jpql, GreenhouseCriteria criteria) {
         criteria.getStatusFilter().ifPresent(value -> jpql.append(" AND g.status = :status"));
-        criteria.getKeywordFilter().ifPresent(value -> jpql.append(" AND (LOWER(g.code) LIKE :keyword OR LOWER(g.name) LIKE :keyword)"));
+        criteria.getKeywordFilter().ifPresent(value -> jpql.append(" AND (LOWER(g.name) LIKE :keyword OR LOWER(g.location) LIKE :keyword)"));
     }
 
     private void bindFilters(TypedQuery<?> query, GreenhouseCriteria criteria) {
@@ -79,18 +79,18 @@ public class GreenhouseRepositoryImpl implements GreenhouseRepository {
     }
 
     @Override
-    public boolean existsByCode(String code) {
-        return existsByCodeAndIdNot(code, null);
+    public boolean existsByName(String name) {
+        return existsByNameAndIdNot(name, null);
     }
 
     @Override
-    public boolean existsByCodeAndIdNot(String code, Long id) {
-        StringBuilder jpql = new StringBuilder("SELECT COUNT(g) FROM Greenhouse g WHERE g.code = :code");
+    public boolean existsByNameAndIdNot(String name, Long id) {
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(g) FROM Greenhouse g WHERE LOWER(g.name) = LOWER(:name)");
         if (id != null) {
             jpql.append(" AND g.id <> :id");
         }
         TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
-        query.setParameter("code", code);
+        query.setParameter("name", name);
         if (id != null) {
             query.setParameter("id", id);
         }

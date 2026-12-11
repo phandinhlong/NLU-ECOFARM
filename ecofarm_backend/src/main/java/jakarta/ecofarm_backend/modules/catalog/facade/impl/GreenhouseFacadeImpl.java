@@ -59,7 +59,8 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
     @Override
     @Transactional
     public BaseResponse<GreenhouseResponse> createGreenhouse(GreenhouseRequest request) {
-        if (greenhouseService.existsByCode(request.getCode())) {
+        String name = request.getName().trim();
+        if (greenhouseService.existsByName(name)) {
             throw new ConflictException(ErrorCode.CODE_EXISTS);
         }
 
@@ -82,11 +83,8 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
             throw new ConflictException(ErrorCode.VERSION_CONFLICT);
         }
 
-        boolean codeChanged = !greenhouse.getCode().equals(request.getCode());
-        if (codeChanged && greenhouseService.countBatches(id) > 0) {
-            throw new ConflictException(ErrorCode.CATALOG_CODE_LOCKED);
-        }
-        if (codeChanged && greenhouseService.existsByCodeAndIdNot(request.getCode(), id)) {
+        String name = request.getName().trim();
+        if (!name.equalsIgnoreCase(greenhouse.getName()) && greenhouseService.existsByNameAndIdNot(name, id)) {
             throw new ConflictException(ErrorCode.CODE_EXISTS);
         }
 
@@ -114,14 +112,14 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
     }
 
     private void applyRequest(Greenhouse greenhouse, GreenhouseRequest request) {
-        greenhouse.setCode(request.getCode().trim());
         greenhouse.setName(request.getName().trim());
-        greenhouse.setGpsLat(request.getGpsLat() == null ? null : request.getGpsLat().doubleValue());
-        greenhouse.setGpsLng(request.getGpsLng() == null ? null : request.getGpsLng().doubleValue());
-        greenhouse.setAreaM2(request.getAreaM2() == null ? null : request.getAreaM2().doubleValue());
-        greenhouse.applyStatus(request.getStatus() == null
+        greenhouse.setLocation(request.getLocation() == null || request.getLocation().isBlank()
+                ? null : request.getLocation().trim());
+        greenhouse.setAreaSqm(request.getAreaSqm());
+        GreenhouseStatus parsedStatus = request.getStatus() == null
                 ? GreenhouseStatus.ACTIVE
-                : GreenhouseStatus.fromString(request.getStatus()));
+                : GreenhouseStatus.fromString(request.getStatus());
+        greenhouse.applyStatus(parsedStatus != null ? parsedStatus : GreenhouseStatus.ACTIVE);
         if (request.getActive() != null) {
             greenhouse.setActive(request.getActive());
         }
@@ -130,11 +128,9 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
     private GreenhouseResponse toResponse(Greenhouse greenhouse, Long batchCount) {
         return GreenhouseResponse.builder()
                 .id(greenhouse.getId())
-                .code(greenhouse.getCode())
                 .name(greenhouse.getName())
-                .gpsLat(greenhouse.getGpsLat())
-                .gpsLng(greenhouse.getGpsLng())
-                .areaM2(greenhouse.getAreaM2())
+                .location(greenhouse.getLocation())
+                .areaSqm(greenhouse.getAreaSqm())
                 .status(greenhouse.getStatus())
                 .batchCount(batchCount)
                 .active(greenhouse.isActive())

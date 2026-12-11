@@ -1,12 +1,16 @@
 package jakarta.ecofarm_backend.modules.packaging.dto;
 
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
+import java.math.BigDecimal;
 
 @Getter
 @Setter
@@ -18,7 +22,11 @@ public class ActivateBatchRequest {
     @Max(value = 100000, message = "unitCount must be at most 100000")
     private Integer unitCount;
 
-    private Integer version;
+    @DecimalMin(value = "0.001", message = "weightKg must be positive")
+    private BigDecimal weightKg;
 
-    private Boolean publishPublic;
+    @Size(max = 1000, message = "notes must be at most 1000 characters")
+    private String notes;
+
+    private Long version;
 }

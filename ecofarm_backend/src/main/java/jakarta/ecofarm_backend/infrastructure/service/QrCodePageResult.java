@@ -5,6 +5,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 
 import java.util.List;
+import java.util.Map;
 
 public record QrCodePageResult(
         Batch batch,
@@ -12,8 +13,6 @@ public record QrCodePageResult(
         List<QrCode> codes,
         long total,
         long totalCodes,
-        int signedCodes,
-        int fromSerial,
-        int toSerial,
-        long totalScans
+        long totalScans,
+        Map<Long, Long> scanCountByQrId
 ) {}

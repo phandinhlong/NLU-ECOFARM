@@ -2,7 +2,11 @@ package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.util.ArrayList;
@@ -17,20 +21,14 @@ import java.util.List;
 @NoArgsConstructor
 public class Variety extends BaseEntity {
 
-    @Column(name = "code", nullable = false, length = 32)
-    private String code;
-
-    @Column(name = "name", nullable = false, length = 128)
+    @Column(name = "name", nullable = false, length = 255)
     private String name;
 
-    @Column(name = "days_pollination_to_harvest")
-    private Integer daysPollinationToHarvest;
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
 
-    @Column(name = "min_brix")
-    private Double minBrix;
-
-    @Column(name = "min_isolation_days")
-    private Integer minIsolationDays;
+    @Column(name = "growth_cycle_days")
+    private Integer growthCycleDays;
 
     @Transient
     private Long batchCount;
@@ -42,6 +40,6 @@ public class Variety extends BaseEntity {
 
     @Override
     public String toString() {
-        return "Variety{id=" + getId() + ", code='" + code + "', name='" + name + "'}";
+        return "Variety{id=" + getId() + ", name='" + name + "'}";
     }
 }

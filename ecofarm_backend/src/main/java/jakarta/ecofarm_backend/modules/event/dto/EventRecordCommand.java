@@ -20,12 +20,12 @@ public class EventRecordCommand {
     @Positive
     private Long batchId;
     private EventType eventType;
-    @Size(max = 64, message = "clientEventId must be at most 64 characters")
-    private String clientEventId;
     @Positive
     private Long occurredAt;
     @Size(max = 50, message = "Event data must have at most 50 fields")
     private Map<String, Object> data;
+    @Size(max = 1000, message = "Notes must be at most 1000 characters")
+    private String notes;
     @Positive
     private Long actorId;
     @Positive

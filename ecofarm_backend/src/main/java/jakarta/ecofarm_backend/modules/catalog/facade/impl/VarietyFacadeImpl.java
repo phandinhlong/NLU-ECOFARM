@@ -58,23 +58,21 @@ public class VarietyFacadeImpl implements VarietyFacade {
     @Override
     @Transactional
     public BaseResponse<VarietyResponse> createVariety(VarietyRequest request) {
-        if (varietyService.existsByCode(request.getCode())) {
+        String name = request.getName().trim();
+        if (varietyService.existsByName(name)) {
             throw new ConflictException(ErrorCode.CODE_EXISTS);
         }
 
         Variety variety = Variety.builder()
-                .code(request.getCode().trim())
-                .name(request.getName().trim())
-                .daysPollinationToHarvest(request.getDaysPollinationToHarvest())
-                .minBrix(request.getMinBrix() == null ? null : request.getMinBrix().doubleValue())
-                .minIsolationDays(request.getMinIsolationDays())
+                .name(name)
+                .description(trimOrNull(request.getDescription()))
+                .growthCycleDays(request.getGrowthCycleDays())
                 .build();
         if (request.getActive() != null) {
             variety.setActive(request.getActive());
         }
 
         varietyService.save(variety);
-
         return BaseResponse.build(toResponse(variety, 0L));
     }
 
@@ -90,11 +88,8 @@ public class VarietyFacadeImpl implements VarietyFacade {
             throw new ConflictException(ErrorCode.VERSION_CONFLICT);
         }
 
-        boolean codeChanged = !variety.getCode().equals(request.getCode());
-        if (codeChanged && varietyService.countBatches(id) > 0) {
-            throw new ConflictException(ErrorCode.CATALOG_CODE_LOCKED);
-        }
-        if (codeChanged && varietyService.existsByCodeAndIdNot(request.getCode(), id)) {
+        String name = request.getName().trim();
+        if (!name.equalsIgnoreCase(variety.getName()) && varietyService.existsByNameAndIdNot(name, id)) {
             throw new ConflictException(ErrorCode.CODE_EXISTS);
         }
 
@@ -121,24 +116,24 @@ public class VarietyFacadeImpl implements VarietyFacade {
     }
 
     private void applyRequest(Variety variety, VarietyRequest request) {
-        variety.setCode(request.getCode().trim());
         variety.setName(request.getName().trim());
-        variety.setDaysPollinationToHarvest(request.getDaysPollinationToHarvest());
-        variety.setMinBrix(request.getMinBrix() == null ? null : request.getMinBrix().doubleValue());
-        variety.setMinIsolationDays(request.getMinIsolationDays());
+        variety.setDescription(trimOrNull(request.getDescription()));
+        variety.setGrowthCycleDays(request.getGrowthCycleDays());
         if (request.getActive() != null) {
             variety.setActive(request.getActive());
         }
     }
 
+    private String trimOrNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private VarietyResponse toResponse(Variety variety, Long batchCount) {
         return VarietyResponse.builder()
                 .id(variety.getId())
-                .code(variety.getCode())
                 .name(variety.getName())
-                .daysPollinationToHarvest(variety.getDaysPollinationToHarvest())
-                .minBrix(variety.getMinBrix())
-                .minIsolationDays(variety.getMinIsolationDays())
+                .description(variety.getDescription())
+                .growthCycleDays(variety.getGrowthCycleDays())
                 .batchCount(batchCount)
                 .active(variety.isActive())
                 .version(variety.getVersion())

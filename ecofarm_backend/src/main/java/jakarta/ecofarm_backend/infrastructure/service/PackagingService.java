@@ -2,11 +2,12 @@ package jakarta.ecofarm_backend.infrastructure.service;
 
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface PackagingService {
 
-    ActivationResult activateBatch(Long batchId, Integer unitCount, Boolean publishPublic, Integer version, Long actorId);
+    ActivationResult activateBatch(Long batchId, Integer unitCount, BigDecimal weightKg, String notes, Long version, Long actorId);
 
     QrExportResult prepareQrExport(Long batchId, boolean reprint, Integer fromSerial, Integer toSerial, String format);
 
