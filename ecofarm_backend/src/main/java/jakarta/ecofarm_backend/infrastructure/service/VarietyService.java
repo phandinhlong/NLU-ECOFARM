@@ -16,6 +16,10 @@ public interface VarietyService {
 
     Variety findById(Long id);
 
+    Boolean existsByCode(String code);
+
+    Boolean existsByCodeAndIdNot(String code, Long id);
+
     Boolean existsByName(String name);
 
     Boolean existsByNameAndIdNot(String name, Long id);

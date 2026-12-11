@@ -9,11 +9,12 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "varieties")
+@Table(name = "varieties", uniqueConstraints = @UniqueConstraint(name = "uk_varieties_code", columnNames = "code"))
 @Getter
 @Setter
 @SuperBuilder
@@ -21,14 +22,26 @@ import java.util.List;
 @NoArgsConstructor
 public class Variety extends BaseEntity {
 
+    @Column(name = "code", unique = true, length = 32)
+    private String code;
+
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "days_pollination_to_harvest")
+    private Integer daysPollinationToHarvest;
+
     @Column(name = "growth_cycle_days")
     private Integer growthCycleDays;
+
+    @Column(name = "min_brix", precision = 5, scale = 2)
+    private BigDecimal minBrix;
+
+    @Column(name = "min_isolation_days")
+    private Integer minIsolationDays;
 
     @Transient
     private Long batchCount;

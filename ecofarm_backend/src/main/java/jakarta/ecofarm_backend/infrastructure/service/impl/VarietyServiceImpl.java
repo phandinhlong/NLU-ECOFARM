@@ -37,6 +37,16 @@ public class VarietyServiceImpl implements VarietyService {
     }
 
     @Override
+    public Boolean existsByCode(String code) {
+        return this.varietyRepository.existsByCode(code);
+    }
+
+    @Override
+    public Boolean existsByCodeAndIdNot(String code, Long id) {
+        return this.varietyRepository.existsByCodeAndIdNot(code, id);
+    }
+
+    @Override
     public Boolean existsByName(String name) {
         return this.varietyRepository.existsByName(name);
     }

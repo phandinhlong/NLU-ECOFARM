@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "green_houses")
+@Table(name = "green_houses", uniqueConstraints = @UniqueConstraint(name = "uk_green_houses_code", columnNames = "code"))
 @Getter
 @Setter
 @SuperBuilder
@@ -24,11 +24,20 @@ import java.util.List;
 @NoArgsConstructor
 public class Greenhouse extends BaseEntity {
 
+    @Column(name = "code", unique = true, length = 32)
+    private String code;
+
     @Column(name = "name", nullable = false, length = 255)
     private String name;
 
     @Column(name = "location", length = 500)
     private String location;
+
+    @Column(name = "gps_lat", precision = 9, scale = 6)
+    private BigDecimal gpsLat;
+
+    @Column(name = "gps_lng", precision = 9, scale = 6)
+    private BigDecimal gpsLng;
 
     @Column(name = "area_sqm", precision = 10, scale = 2)
     private BigDecimal areaSqm;

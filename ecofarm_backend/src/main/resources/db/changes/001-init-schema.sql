@@ -41,15 +41,20 @@ CREATE TABLE "user_roles" (
 );
 
 CREATE TABLE "varieties" (
-    "id"                BIGSERIAL PRIMARY KEY,
-    "version"           BIGINT  NOT NULL DEFAULT 0,
-    "is_active"         BOOLEAN NOT NULL DEFAULT TRUE,
-    "created_at"        BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
-    "updated_at"        BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
+    "id"                         BIGSERIAL PRIMARY KEY,
+    "version"                    BIGINT  NOT NULL DEFAULT 0,
+    "is_active"                  BOOLEAN NOT NULL DEFAULT TRUE,
+    "created_at"                 BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
+    "updated_at"                 BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
 
-    "name"              VARCHAR(255) NOT NULL,
-    "description"       TEXT,
-    "growth_cycle_days" INTEGER
+    "code"                       VARCHAR(32),
+    "name"                       VARCHAR(255) NOT NULL,
+    "description"                TEXT,
+    "days_pollination_to_harvest" INTEGER,
+    "growth_cycle_days"          INTEGER,
+    "min_brix"                   DECIMAL(5,2),
+    "min_isolation_days"         INTEGER,
+    CONSTRAINT "uk_varieties_code" UNIQUE ("code")
 );
 
 CREATE TABLE "green_houses" (
@@ -59,10 +64,14 @@ CREATE TABLE "green_houses" (
     "created_at" BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
     "updated_at" BIGINT  NOT NULL DEFAULT (EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000)::BIGINT,
 
+    "code"       VARCHAR(32),
     "name"       VARCHAR(255) NOT NULL,
     "location"   VARCHAR(500),
+    "gps_lat"    DECIMAL(9,6),
+    "gps_lng"    DECIMAL(9,6),
     "area_sqm"   DECIMAL(10,2),
-    "status"     VARCHAR(50) NOT NULL
+    "status"     VARCHAR(50) NOT NULL,
+    CONSTRAINT "uk_green_houses_code" UNIQUE ("code")
 );
 
 CREATE TABLE "certificates" (

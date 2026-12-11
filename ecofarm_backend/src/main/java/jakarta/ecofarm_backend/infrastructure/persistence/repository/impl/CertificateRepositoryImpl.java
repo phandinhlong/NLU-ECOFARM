@@ -40,11 +40,12 @@ public class CertificateRepositoryImpl implements CertificateRepository {
                 WHERE c.isActive = true
                 """);
         appendFilters(jpql, criteria);
-        jpql.append(" AND (:lastId IS NULL OR c.id < :lastId) ORDER BY c.id DESC");
+        criteria.getLastIdFilter().ifPresent(value -> jpql.append(" AND c.id < :lastId"));
+        jpql.append(" ORDER BY c.id DESC");
 
         TypedQuery<Certificate> query = em.createQuery(jpql.toString(), Certificate.class);
         bindFilters(query, criteria);
-        query.setParameter("lastId", criteria.getLastIdFilter().orElse(null));
+        criteria.getLastIdFilter().ifPresent(value -> query.setParameter("lastId", value));
         query.setMaxResults(CertificateCriteria.LENGTH + 1);
         return query.getResultList();
     }

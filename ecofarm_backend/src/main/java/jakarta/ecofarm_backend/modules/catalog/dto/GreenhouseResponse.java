@@ -14,8 +14,11 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 public class GreenhouseResponse {
     private Long id;
+    private String code;
     private String name;
     private String location;
+    private BigDecimal gpsLat;
+    private BigDecimal gpsLng;
     private BigDecimal areaSqm;
     private GreenhouseStatus status;
     private Long batchCount;
