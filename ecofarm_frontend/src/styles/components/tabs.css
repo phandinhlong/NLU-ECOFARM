@@ -1,0 +1,85 @@
+/* =============================================================================
+   Tabs (EfTabs) — style toàn cục
+   Trước đây chỉ nằm trong <style scoped> của EfTabs, nên view nào tự viết
+   .ef-tabs__btn (QcHarvestView) lại nhận nút mặc định của trình duyệt.
+   ========================================================================== */
+
+.ef-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ef-tabs--full {
+  width: 100%;
+}
+
+.ef-tabs__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  position: relative;
+}
+
+.ef-tabs__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  white-space: nowrap;
+}
+
+.ef-tabs__btn:hover:not(:disabled):not(.is-active):not(.active) {
+  background: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+.ef-tabs__btn.is-active,
+.ef-tabs__btn.active {
+  background: var(--color-primary-teal);
+  border-color: var(--color-primary-teal);
+  color: var(--color-text-inverse);
+}
+
+.ef-tabs__btn:disabled,
+.ef-tabs__btn.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ef-tabs__btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.ef-tabs__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+  background: var(--color-primary-teal-soft);
+  color: var(--color-primary-teal-hover);
+}
+
+.ef-tabs__btn.is-active .ef-tabs__count,
+.ef-tabs__btn.active .ef-tabs__count {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--color-text-inverse);
+}
+

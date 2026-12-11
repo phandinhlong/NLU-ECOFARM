@@ -1,0 +1,97 @@
+/* Card lô trên mobile: trước đây .ef-mcard KHÔNG được định nghĩa nên mỗi lô là
+   một khối chữ trần dính sát mép phải, badge trạng thái bị cắt. */
+.ef-mcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.ef-mcard + .ef-mcard {
+  margin-top: var(--space-3);
+}
+
+.ef-mcard__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ef-mcard__id {
+  min-width: 0;
+}
+
+.ef-mcard__code {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-900);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ef-mcard__code:hover {
+  color: var(--brand-700);
+}
+
+.ef-mcard__sub {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+  overflow-wrap: anywhere;
+}
+
+.ef-mcard__meta {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 0;
+}
+
+.ef-mcard__meta > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.ef-mcard__meta dt {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--ink-500);
+}
+
+.ef-mcard__meta dd {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-900);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Mã lô dài (DL-GHMWZ4BG1Q-100926) không được tràn khỏi thẻ trên điện thoại. */
+.ef-mcard--event .ef-mcard__meta dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Ba nút duyệt/từ chối/xem: chia đều một hàng, đủ cao để bấm bằng ngón tay. */
+.ef-mcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ef-mcard__actions > * {
+  flex: 1 1 auto;
+  min-height: 40px;
+}

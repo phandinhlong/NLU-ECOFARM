@@ -1,0 +1,138 @@
+.ef-steps {
+  list-style: none;
+  margin: 0 0 var(--sp-4);
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-2);
+}
+
+@media (min-width: 768px) {
+
+.ef-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+}
+
+.ef-steps__btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  color: var(--ink-700);
+  /* Three steps are status, not navigation: no pointer cursor. */
+  cursor: default;
+  transition: border-color 0.12s var(--ease-out), background-color 0.12s var(--ease-out);
+}
+
+.ef-steps__btn.is-static {
+  cursor: default;
+}
+
+.ef-steps__item.is-active .ef-steps__btn {
+  border-color: var(--brand-300);
+  background: var(--brand-050);
+  /* Accent: green bar at left edge of active step. */
+  box-shadow: inset 3px 0 0 var(--brand-600);
+}
+
+.ef-steps__num {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.ef-steps__item.is-active .ef-steps__num {
+  border-color: var(--brand-600);
+  background: var(--brand-600);
+  color: #fff;
+}
+
+.ef-steps__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ef-steps__text strong {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.ef-steps__text small {
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+}
+
+.ef-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ef-checklist__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.ef-checklist__mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-top: 4px;
+  font-size: 0.85rem;
+}
+
+.ef-checklist__mark.is-ok {
+  color: var(--ok-600);
+}
+
+.ef-checklist__mark.is-bad {
+  color: var(--bad-600);
+}
+
+.ef-checklist__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ef-checklist__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.ef-checklist__desc {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--ink-500);
+}
+

@@ -1,0 +1,77 @@
+/* =============================================================================
+   Timeline — used by cultivation events and the public trace page
+   ========================================================================== */
+
+.ef-timeline {
+  position: relative;  display: flex;  flex-direction: column;  gap: var(--space-3);  padding-left: var(--space-5);}
+
+.ef-timeline::before {
+  content: '';  position: absolute;  left: 5px;  top: 6px;  bottom: 6px;  width: 1px;  background: var(--line);}
+
+.ef-timeline__item {
+  position: relative;  padding: var(--space-3) var(--space-4);  border: 1px solid var(--line);  border-radius: var(--radius-md);  background: var(--surface);}
+
+.ef-timeline__item::before {
+  content: '';  position: absolute;  left: calc(-1 * var(--space-5) + 2px);  top: 16px;  width: 7px;  height: 7px;  border-radius: 50%;  background: var(--surface);  box-shadow: 0 0 0 1.5px var(--line-strong);}
+
+.ef-timeline__item[data-tone='ok']::before {
+  background: var(--ok-600);  box-shadow: 0 0 0 1.5px var(--ok-600);}
+
+.ef-timeline__item[data-tone='warn']::before {
+  background: var(--warn-600);  box-shadow: 0 0 0 1.5px var(--warn-600);}
+
+.ef-timeline__item[data-tone='bad']::before {
+  background: var(--bad-600);  box-shadow: 0 0 0 1.5px var(--bad-600);}
+
+.ef-timeline__item.is-muted {
+  background: var(--surface-2);  opacity: 0.72;}
+
+.ef-timeline__head {
+  display: flex;  flex-wrap: wrap;  align-items: center;  gap: var(--space-2);}
+
+.ef-timeline__title {
+  font-size: var(--fs-base);  font-weight: 600;  color: var(--ink-900);}
+
+.ef-timeline__when {
+  font-size: var(--fs-xs);  color: var(--ink-500);}
+
+.ef-timeline__data {
+  display: grid;
+  /* Nhãn co lại trước, giá trị giữ nguyên cụm: trước đây cột giá trị chỉ còn 43px
+     nên "07:00:00 29/11/2026" bị bẻ giữa token thành "07:00:0 / 0". */
+  /* Cột nhãn là `auto` sẽ ăn hết chỗ theo max-content (nhãn "Thu hoạch dự kiến"
+     ~110px), bóp cột giá trị còn 43px. Chia theo tỉ lệ để giá trị đủ rộng cho
+     cụm giờ/ngày; nhãn dài thì xuống dòng. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 2px var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--fs-xs);
+}
+
+.ef-timeline__key {
+  color: var(--ink-500);
+}
+
+/* Chỉ ngắt dòng ở khoảng trắng, không bẻ giữa giờ/ngày/mã. */
+.ef-timeline__val {
+  color: var(--ink-700);
+  overflow-wrap: normal;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Giá trị dài (nội dung ghi chú, mô tả) căn trái và được xuống dòng: căn phải
+   đẩy chúng ra sát mép phải, cách nhãn cả một khoảng trống, rất khó đọc. */
+.ef-timeline__val--long {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* Trên điện thoại, cột giá trị chỉ còn ~150px nên một câu ghi chú bị bẻ thành
+   3 dòng răng cưa. Cho giá trị dài chiếm trọn bề ngang thẻ, nằm dưới nhãn. */
+@media (max-width: 575.98px) {
+  .ef-timeline__val--long {
+    grid-column: 1 / -1;
+  }
+}
+
