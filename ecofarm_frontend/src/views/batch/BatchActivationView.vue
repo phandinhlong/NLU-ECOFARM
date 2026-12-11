@@ -284,15 +284,31 @@ const anchorChainLabel = computed(() =>
 
 // Real Merkle Root & Polygon Blockchain data from API
 const merkleRoot = computed(() => {
-  return anchorStatusData.value?.snapshot?.merkleRoot || proofBundleData.value?.merkleRoot || ''
+  return (
+    anchorStatusData.value?.snapshot?.rootHash ||
+    anchorStatusData.value?.snapshot?.merkleRoot ||
+    proofBundleData.value?.merkleRoot ||
+    ''
+  )
 })
 
 const leafCount = computed(() => {
-  return anchorStatusData.value?.snapshot?.leafCount ?? proofBundleData.value?.leaves?.length ?? 142
+  return (
+    anchorStatusData.value?.snapshot?.eventCount ??
+    anchorStatusData.value?.snapshot?.leafCount ??
+    proofBundleData.value?.leaves?.length ??
+    0
+  )
 })
 
 const polygonTxHash = computed(() => {
-  return anchorStatusData.value?.publicChain?.txHash || proofBundleData.value?.anchor?.txHash || ''
+  return (
+    anchorStatusData.value?.publicChain?.blockchainTxHash ||
+    anchorStatusData.value?.publicChain?.txHash ||
+    proofBundleData.value?.anchor?.blockchainTxHash ||
+    proofBundleData.value?.anchor?.txHash ||
+    ''
+  )
 })
 
 const polygonStatus = computed(() => {
@@ -341,7 +357,7 @@ const checklistItems = computed<ChecklistItem[]>(() => {
   const trace = publicTraceData.value
   const isMatch = verify?.result === 'MATCH'
   const isMismatch = verify?.result === 'MISMATCH'
-  const hasTx = Boolean(verify?.txHash || polygonTxHash.value)
+  const hasTx = Boolean(verify?.blockchainTxHash || verify?.txHash || polygonTxHash.value)
   const isRecalled = Boolean(verify?.recalled)
   const isSuspicious = Boolean(trace?.scanInfo?.suspicious)
   const count = leafCount.value
@@ -376,7 +392,7 @@ const checklistItems = computed<ChecklistItem[]>(() => {
       statusText: 'HỢP LỆ',
       statusVariant: 'success',
       desc: hasTx
-        ? `Giao dịch neo chuỗi: ${(verify?.txHash || polygonTxHash.value).slice(0, 22)}... trên mạng Polygon Amoy đã được xác thực.`
+        ? `Giao dịch neo chuỗi: ${(verify?.blockchainTxHash || verify?.txHash || polygonTxHash.value).slice(0, 22)}... trên mạng Polygon Amoy đã được xác thực.`
         : `Đã chốt dữ liệu lô tại ${greenhouseName.value}. Không còn tồn dư chưa phân loại.`,
       valid: true,
     },

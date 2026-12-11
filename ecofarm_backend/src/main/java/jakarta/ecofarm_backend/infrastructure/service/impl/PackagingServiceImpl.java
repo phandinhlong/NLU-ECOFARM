@@ -13,6 +13,7 @@ import jakarta.ecofarm_backend.common.enums.QrCodeStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
+import jakarta.ecofarm_backend.common.util.MerkleHashUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
@@ -35,6 +36,7 @@ import jakarta.ecofarm_backend.infrastructure.service.ActivationResult;
 import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchPageResult;
 import jakarta.ecofarm_backend.infrastructure.service.ExportedBatchView;
 import jakarta.ecofarm_backend.infrastructure.service.ExtraQrResult;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.PackagingService;
@@ -95,6 +97,9 @@ public class PackagingServiceImpl implements PackagingService {
     MerkleTreeService merkleTreeService;
 
     @Inject
+    MerkleBatchingService merkleBatchingService;
+
+    @Inject
     QrLabelExportService qrLabelExportService;
 
     @Inject
@@ -143,12 +148,48 @@ public class PackagingServiceImpl implements PackagingService {
         pkg.setPackedAt(now);
         packageRepository.persist(pkg);
 
-        MerkleTreeService.MerkleResult merkle = merkleTreeService.buildTree(batch.getBatchCode(), events);
+        boolean alreadyAnchoredOnPublic = hasExistingPublicAnchor(batchId);
+        String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batchId);
+        String batchIdHash = Hash.sha3String(batchKey);
+
+        String rootHash;
+        int eventCount;
+        int fromSeq = events.isEmpty() || events.get(0).getSeq() == null ? 1 : events.get(0).getSeq();
+        int toSeq = events.isEmpty() || events.get(events.size() - 1).getSeq() == null ? events.size() : events.get(events.size() - 1).getSeq();
+        String snapshotMetadata = null;
+        if (merkleBatchingService != null) {
+            MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(events, batchKey);
+            rootHash = batchResult.merkleRoot();
+            eventCount = batchResult.count();
+            fromSeq = batchResult.fromSeq();
+            toSeq = batchResult.toSeq();
+            List<List<String>> proofs = batchResult.proofs();
+            for (int i = 0; i < events.size(); i++) {
+                CultivationEvent ev = events.get(i);
+                if (i < proofs.size()) {
+                    ev.setMerkleProof(toJson(proofs.get(i)));
+                    cultivationEventRepository.save(ev);
+                }
+            }
+            Map<String, Object> metaMap = new LinkedHashMap<>();
+            metaMap.put("fromSeq", fromSeq);
+            metaMap.put("toSeq", toSeq);
+            metaMap.put("count", eventCount);
+            metaMap.put("batchIdHash", batchIdHash);
+            metaMap.put("proofs", proofs);
+            snapshotMetadata = toJson(metaMap);
+        } else {
+            MerkleTreeService.MerkleResult merkle = merkleTreeService.buildTree(batch.getBatchCode(), events);
+            rootHash = merkle.merkleRoot();
+            eventCount = merkle.leafHashes().size();
+        }
+
         MerkleSnapshot snapshot = MerkleSnapshot.builder()
                 .batch(batch)
-                .rootHash(merkle.merkleRoot())
+                .rootHash(rootHash)
                 .snapshotAt(now)
-                .eventCount(merkle.leafHashes().size())
+                .eventCount(eventCount)
+                .metadata(snapshotMetadata)
                 .build();
         snapshotRepository.persist(snapshot);
 
@@ -182,10 +223,8 @@ public class PackagingServiceImpl implements PackagingService {
             anchorRepository.persist(publicAnchor);
         }
 
-        String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batchId);
-        String batchIdHash = Hash.sha3String(batchKey);
         int nextSeq = outboxEventService.findNextSeqByBatchIdHash(batchIdHash);
-        String eventPayload = buildFinalizePayload(batch, snapshot, pkg, merkle.merkleRoot());
+        String eventPayload = buildFinalizePayload(batch, batchIdHash, snapshot, pkg, rootHash, fromSeq, toSeq, eventCount, alreadyAnchoredOnPublic);
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(nextSeq)
@@ -205,11 +244,11 @@ public class PackagingServiceImpl implements PackagingService {
         }
         auditDetail.put("publishPublic", publishToPublic);
         auditDetail.put("snapshotId", snapshot.getId());
-        auditDetail.put("rootHash", merkle.merkleRoot());
-        auditDetail.put("eventCount", merkle.leafHashes().size());
+        auditDetail.put("rootHash", rootHash);
+        auditDetail.put("eventCount", eventCount);
         auditDetail.put("outboxId", outbox.getId());
 
-        return new ActivationResult(batch, pkg, snapshot, merkle.merkleRoot(), merkle.leafHashes().size(), outbox.getId(), auditDetail);
+        return new ActivationResult(batch, pkg, snapshot, rootHash, eventCount, outbox.getId(), auditDetail);
     }
 
     @Override
@@ -694,16 +733,43 @@ public class PackagingServiceImpl implements PackagingService {
         };
     }
 
-    private String buildFinalizePayload(Batch batch, MerkleSnapshot snapshot, PackageEntity pkg, String rootHash) {
+    private boolean hasExistingPublicAnchor(Long batchId) {
+        if (snapshotRepository == null || anchorRepository == null) {
+            return false;
+        }
+        try {
+            MerkleSnapshot previous = snapshotRepository.findByBatchId(batchId);
+            if (previous == null || previous.getId() == null) {
+                return false;
+            }
+            return anchorRepository.findBySnapshotId(previous.getId()).stream()
+                    .anyMatch(a -> BlockchainChainUtil.isPublicChainName(a.getChainName(), blockchainConfig)
+                            && (a.getStatus() == AnchorStatus.SUBMITTED || a.getStatus() == AnchorStatus.CONFIRMED));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String buildFinalizePayload(Batch batch, String batchIdHash, MerkleSnapshot snapshot, PackageEntity pkg,
+                                        String rootHash, int fromSeq, int toSeq, int eventCount, boolean update) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("action", "FINALIZE_BATCH");
-        payload.put("batchId", batch.getId());
+        payload.put("batchId", batchIdHash);
+        payload.put("batchNumericId", batch.getId());
         payload.put("batchCode", batch.getBatchCode());
         payload.put("snapshotId", snapshot.getId());
+        payload.put("root", rootHash);
         payload.put("rootHash", rootHash);
-        payload.put("eventCount", snapshot.getEventCount());
+        payload.put("merkleRoot", rootHash);
+        payload.put("eventHash", rootHash);
+        payload.put("prevHash", MerkleHashUtil.ZERO_HASH);
+        payload.put("fromSeq", fromSeq);
+        payload.put("toSeq", toSeq);
+        payload.put("count", eventCount);
+        payload.put("eventCount", eventCount);
         payload.put("packageId", pkg.getId());
         payload.put("unitCount", pkg.getUnitCount());
+        payload.put("update", update);
         return toJson(payload);
     }
 

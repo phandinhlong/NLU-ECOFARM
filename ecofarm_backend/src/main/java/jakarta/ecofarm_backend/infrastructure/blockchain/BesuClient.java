@@ -98,16 +98,25 @@ public class BesuClient implements BlockchainClient {
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     /**
-     * Encode appendHash(bytes32 eventHash, bytes32 prevHash) cho EventLogAnchor contract.
-     * Input là JSON chứa eventHash + prevHash (0x-prefixed 66 ký tự hoặc raw 64 ký tự hex).
+     * Encode appendBatchHash(bytes32 batchId, bytes32 eventHash, bytes32 prevHash) nếu có batchId hợp lệ,
+     * hoặc fallback sang appendHash(bytes32 eventHash, bytes32 prevHash) cho EventLogAnchor contract.
      */
-    private String encodeAppendHash(String data) {
+    String encodeAppendHash(String data) {
         try {
             JsonNode node = JSON_MAPPER.readTree(data);
-            String eventHash = node.has("eventHash") ? node.get("eventHash").asText() : null;
-            String prevHash = node.has("prevHash") ? node.get("prevHash").asText() : null;
+            String eventHash = node.hasNonNull("eventHash") ? node.get("eventHash").asText() : null;
+            String prevHash = node.hasNonNull("prevHash") ? node.get("prevHash").asText() : null;
+            String batchId = node.hasNonNull("batchId") ? node.get("batchId").asText()
+                    : (node.hasNonNull("batchIdHash") ? node.get("batchIdHash").asText() : null);
             if (eventHash == null || prevHash == null) {
                 throw new IllegalArgumentException("appendHash payload requires eventHash and prevHash");
+            }
+            if (isValidBytes32Hex(batchId)) {
+                Function function = new Function(
+                        "appendBatchHash",
+                        List.of(new Bytes32(toBytes32(batchId)), new Bytes32(toBytes32(eventHash)), new Bytes32(toBytes32(prevHash))),
+                        List.of());
+                return FunctionEncoder.encode(function);
             }
             Function function = new Function(
                     "appendHash",
@@ -119,6 +128,14 @@ public class BesuClient implements BlockchainClient {
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to encode appendHash function: " + e.getMessage(), e);
         }
+    }
+
+    private static boolean isValidBytes32Hex(String hex) {
+        if (hex == null || hex.isBlank()) {
+            return false;
+        }
+        String clean = hex.startsWith("0x") || hex.startsWith("0X") ? hex.substring(2) : hex;
+        return clean.length() == 64 && clean.matches("[0-9a-fA-F]{64}");
     }
 
     private static byte[] toBytes32(String hex) {
@@ -172,9 +189,25 @@ public class BesuClient implements BlockchainClient {
         if (receiptResp.getTransactionReceipt().isEmpty()) {
             return 0;
         }
-        long minedAt = receiptResp.getTransactionReceipt().get().getBlockNumber().longValueExact();
+        var receipt = receiptResp.getTransactionReceipt().get();
+        if ("0x0".equalsIgnoreCase(receipt.getStatus())) {
+            return -1;
+        }
+        long minedAt = receipt.getBlockNumber().longValueExact();
         long latest = web3j.ethBlockNumber().send().getBlockNumber().longValueExact();
-        return (int) Math.max(0L, latest - minedAt);
+        return (int) Math.max(1L, latest - minedAt + 1L);
+    }
+
+    public String getBatchChainRoot(String batchIdHash) throws Exception {
+        String contractAddr = config != null ? config.getPrivateContractAddress() : null;
+        if (contractAddr == null || contractAddr.isBlank() || !isValidBytes32Hex(batchIdHash)) {
+            return null;
+        }
+        Function function = new Function(
+                "getBatchChainRoot",
+                List.of(new Bytes32(toBytes32(batchIdHash))),
+                List.of());
+        return callContract(contractAddr, FunctionEncoder.encode(function));
     }
 
     @Override

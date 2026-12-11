@@ -12,6 +12,7 @@ import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
+import jakarta.ecofarm_backend.common.enums.LedgerRecordStatus;
 import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.common.enums.TaskStatus;
@@ -25,6 +26,7 @@ import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.BatchAssignment;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.LedgerRecord;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
@@ -33,6 +35,7 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.EventSchemaService;
+import jakarta.ecofarm_backend.infrastructure.service.LedgerRecordService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
@@ -93,6 +96,9 @@ public class EventFacadeImpl implements EventFacade {
 
     @Inject
     private BesuClient besuClient;
+
+    @Inject
+    private LedgerRecordService ledgerRecordService;
 
     @Override
     @Transactional
@@ -161,13 +167,7 @@ public class EventFacadeImpl implements EventFacade {
                 .build();
         cultivationEventService.save(event);
 
-        String outboxJson = CanonicalJsonUtil.toCanonicalJson(
-                Map.of(
-                        "eventHash", hash,
-                        "prevHash", prevHash,
-                        "payload", CanonicalJsonUtil.sortMap(payload)
-                )
-        );
+        String outboxJson = buildOutboxPayload(batchIdHash, event.getId(), hash, prevHash, payload);
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(seq)
@@ -313,7 +313,7 @@ public class EventFacadeImpl implements EventFacade {
         cultivationEventService.save(event);
 
         String targetHash = CanonicalJsonUtil.hashJson(event.getEventData());
-        createMetaEvent(batch, EventType.EVENT_APPROVED, targetHash, principal.getId(), now, OutboxTarget.BOTH);
+        createMetaEvent(batch, EventType.EVENT_APPROVED, targetHash, principal.getId(), now, OutboxTarget.PRIVATE);
         return BaseResponse.build(toResponse(event));
     }
 
@@ -376,17 +376,28 @@ public class EventFacadeImpl implements EventFacade {
                 .build();
         cultivationEventService.save(meta);
 
-        String outboxJson = CanonicalJsonUtil.toCanonicalJson(
-                Map.of(
-                        "eventHash", hash,
-                        "prevHash", prevHash,
-                        "payload", CanonicalJsonUtil.sortMap(payload)
-                )
-        );
+        String outboxJson = buildOutboxPayload(batchIdHash, meta.getId(), hash, prevHash, payload);
+        String txHash;
+        Long blockNumber = null;
         try {
-            besuClient.sendTransaction(outboxJson);
+            txHash = besuClient.sendTransaction(outboxJson);
+            try {
+                blockNumber = besuClient.getCurrentBlockNumber();
+            } catch (Exception ignored) {
+            }
         } catch (Exception e) {
             throw new ConflictException(ErrorCode.ANCHOR_FAILED, List.of("Không thể ghi từ chối lên chuỗi riêng: " + e.getMessage()));
+        }
+        if (ledgerRecordService != null && meta.getId() != null) {
+            LedgerRecord record = LedgerRecord.builder()
+                    .event(meta)
+                    .blockchainHash(hash)
+                    .transactionId(txHash)
+                    .blockNumber(blockNumber)
+                    .confirmedAt(now)
+                    .build();
+            record.applyStatus(LedgerRecordStatus.CONFIRMED);
+            ledgerRecordService.persist(record);
         }
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
@@ -577,13 +588,7 @@ public class EventFacadeImpl implements EventFacade {
                 .build();
         cultivationEventService.save(meta);
 
-        String outboxJson = CanonicalJsonUtil.toCanonicalJson(
-                Map.of(
-                        "eventHash", hash,
-                        "prevHash", prevHash,
-                        "payload", CanonicalJsonUtil.sortMap(payload)
-                )
-        );
+        String outboxJson = buildOutboxPayload(batchIdHash, meta.getId(), hash, prevHash, payload);
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(seq)
@@ -593,6 +598,19 @@ public class EventFacadeImpl implements EventFacade {
                 .retryCount(0)
                 .build();
         outboxEventService.persist(outbox);
+    }
+
+    private String buildOutboxPayload(String batchIdHash, Long eventId, String eventHash, String prevHash,
+                                      Map<String, Object> payload) {
+        Map<String, Object> outboxMap = new LinkedHashMap<>();
+        outboxMap.put("batchId", batchIdHash);
+        if (eventId != null) {
+            outboxMap.put("eventId", eventId);
+        }
+        outboxMap.put("eventHash", eventHash);
+        outboxMap.put("prevHash", prevHash);
+        outboxMap.put("payload", CanonicalJsonUtil.sortMap(payload));
+        return CanonicalJsonUtil.toCanonicalJson(outboxMap);
     }
 
     private String resolvePrevHash(Long batchId) {

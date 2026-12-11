@@ -49,6 +49,7 @@ public class TraceData {
     private String rootHash;
     private Integer eventCount;
     private Long snapshotId;
+    private String snapshotMetadata;
 
     private List<AnchorData> anchors;
     private List<RecallData> recalls;

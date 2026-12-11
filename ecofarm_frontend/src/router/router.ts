@@ -227,6 +227,12 @@ const router = createRouter({
           component: () => import('@/views/admin/AuditLogView.vue'),
           meta: { title: 'Nhật ký hệ thống', roles: ['ADMIN'], breadcrumb: ['Quản trị', 'Nhật ký hệ thống'] },
         },
+        {
+          path: 'blockchain',
+          name: 'blockchain-admin',
+          component: () => import('@/views/admin/BlockchainAdminView.vue'),
+          meta: { title: 'Quản trị sổ cái Blockchain', roles: ['ADMIN', 'ENGINEER'], breadcrumb: ['Quản trị', 'Sổ cái Blockchain'] },
+        },
       ],
     },
     {

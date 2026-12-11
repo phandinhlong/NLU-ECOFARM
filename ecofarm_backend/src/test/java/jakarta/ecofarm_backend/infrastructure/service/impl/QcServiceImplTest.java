@@ -83,6 +83,7 @@ class QcServiceImplTest {
         });
         CultivationEventService eventService = proxy(CultivationEventService.class, (p, m, a) -> switch (m.getName()) {
             case "findByBatchIdOrderBySeqAsc" -> List.of(linkedEvent);
+            case "findTopByBatchIdOrderBySeqDesc" -> Optional.empty();
             case "save" -> { savedEvents++; yield a[0]; }
             default -> unexpected(m.getName());
         });

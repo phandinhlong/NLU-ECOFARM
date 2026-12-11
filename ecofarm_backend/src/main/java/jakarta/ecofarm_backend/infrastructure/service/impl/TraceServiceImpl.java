@@ -1,7 +1,10 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.response.AnchorResponse;
 import jakarta.ecofarm_backend.common.enums.AnchorStatus;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.VerifyResultStatus;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
@@ -10,6 +13,7 @@ import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
 import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 import jakarta.ecofarm_backend.infrastructure.cache.AnchorRootCache;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.VerTraceRepository;
@@ -34,6 +38,7 @@ import java.util.List;
 public class TraceServiceImpl implements TraceService {
 
     private static final Logger log = LogManager.getLogger(TraceServiceImpl.class);
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Inject
     private PolygonClient polygonClient;
@@ -139,7 +144,7 @@ public class TraceServiceImpl implements TraceService {
                 data.getGreenhouseId(), data.getGreenhouseName(), data.getGreenhouseLocation(),
                 data.getVarietyName(), data.getVarietyDescription(), data.getGrowthCycleDays(),
                 certs, timeline, metric,
-                data.getRootHash(), data.getEventCount(), data.getSnapshotId(),
+                data.getRootHash(), data.getEventCount(), data.getSnapshotId(), data.getSnapshotMetadata(),
                 anchors, recalls,
                 data.getBatchActive(), data.getRecalled()
         );
@@ -214,7 +219,10 @@ public class TraceServiceImpl implements TraceService {
         TraceView.AnchorView anchor = selectAnchor(view.anchors());
 
         String storedRoot = view.rootHash();
-        Integer requiredConfirmations = blockchainConfig.getRequiredConfirmations();
+        boolean isPublicAnchor = anchor != null && BlockchainChainUtil.isPublicChainName(anchor.chainName(), blockchainConfig);
+        Integer requiredConfirmations = anchor == null || isPublicAnchor
+                ? blockchainConfig.getRequiredConfirmations()
+                : blockchainConfig.getPrivateRequiredConfirmations();
 
         VerifyResultView.VerifyResultViewBuilder builder = VerifyResultView.builder()
                 .code(code)
@@ -238,10 +246,13 @@ public class TraceServiceImpl implements TraceService {
         }
 
         TraceData rawData = verTraceRepository.load(code);
+        List<CultivationEvent> targetEvents = filterSnapshotEvents(
+                rawData != null ? rawData.getEvents() : List.of(),
+                rawData != null ? rawData.getSnapshotMetadata() : view.snapshotMetadata());
         String computedRoot;
         try {
             String salt = rawData != null ? rawData.getBatchCode() : view.batchCode();
-            computedRoot = merkleTreeService.buildTree(salt, rawData != null ? rawData.getEvents() : List.of()).merkleRoot();
+            computedRoot = merkleTreeService.buildTree(salt, targetEvents).merkleRoot();
         } catch (IllegalArgumentException e) {
             return builder.result(VerifyResultStatus.UNAVAILABLE.name())
                     .message("Snapshot không có sự kiện để dựng lại Merkle root").build();
@@ -356,14 +367,21 @@ public class TraceServiceImpl implements TraceService {
 
         if (rawData != null && rawData.getEvents() != null && !rawData.getEvents().isEmpty()) {
             try {
-                MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(rawData.getEvents(), batchKey);
+                List<CultivationEvent> targetEvents = filterSnapshotEvents(
+                        rawData.getEvents(),
+                        rawData.getSnapshotMetadata() != null ? rawData.getSnapshotMetadata() : view.snapshotMetadata());
+                MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(targetEvents, batchKey);
                 List<String> leafHashes = batchResult.leafHashes();
                 for (int i = 0; i < leafHashes.size(); i++) {
-                    TraceView.EventView ev = i < events.size() ? events.get(i) : null;
+                    CultivationEvent evEntity = i < targetEvents.size() ? targetEvents.get(i) : null;
+                    Integer seq = evEntity != null ? evEntity.getSeq() : (i + 1);
+                    String eventHash = evEntity != null
+                            ? jakarta.ecofarm_backend.common.util.CanonicalJsonUtil.hashJson(evEntity.getEventData())
+                            : (i < events.size() ? events.get(i).eventHash() : null);
                     List<String> proof = batchResult.proofs().get(i);
                     leaves.add(new ProofBundleView.LeafView(
-                            i + 1,
-                            ev != null ? ev.eventHash() : null,
+                            seq,
+                            eventHash,
                             leafHashes.get(i),
                             proof
                     ));
@@ -409,5 +427,26 @@ public class TraceServiceImpl implements TraceService {
                 anchor,
                 System.currentTimeMillis()
         );
+    }
+
+    private List<CultivationEvent> filterSnapshotEvents(List<CultivationEvent> allEvents, String metadata) {
+        if (allEvents == null || allEvents.isEmpty() || metadata == null || metadata.isBlank()) {
+            return allEvents != null ? allEvents : List.of();
+        }
+        try {
+            JsonNode meta = MAPPER.readTree(metadata);
+            if (!meta.hasNonNull("fromSeq") || !meta.hasNonNull("toSeq")) {
+                return allEvents;
+            }
+            int fromSeq = meta.get("fromSeq").asInt();
+            int toSeq = meta.get("toSeq").asInt();
+            List<CultivationEvent> subset = allEvents.stream()
+                    .filter(e -> e.getSeq() != null && e.getSeq() >= fromSeq && e.getSeq() <= toSeq)
+                    .filter(e -> e.getStatus() == null || e.getStatus() == EventChainStatus.CONFIRMED)
+                    .toList();
+            return subset.isEmpty() ? allEvents : subset;
+        } catch (Exception e) {
+            return allEvents;
+        }
     }
 }

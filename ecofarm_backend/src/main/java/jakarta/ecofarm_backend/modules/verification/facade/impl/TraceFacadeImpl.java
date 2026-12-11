@@ -229,7 +229,8 @@ public class TraceFacadeImpl implements TraceFacade {
             explorerUrl = traceService.explorerUrl(anchor);
             if (AnchorStatus.CONFIRMED.name().equalsIgnoreCase(anchor.status())) {
                 status = VerificationStatus.VERIFIED;
-            } else if (AnchorStatus.PENDING.name().equalsIgnoreCase(anchor.status())) {
+            } else if (AnchorStatus.PENDING.name().equalsIgnoreCase(anchor.status())
+                    || AnchorStatus.SUBMITTED.name().equalsIgnoreCase(anchor.status())) {
                 status = VerificationStatus.PENDING;
             }
         }

@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.dto.response.AnchorResponse;
 import jakarta.ecofarm_backend.common.enums.AnchorEvent;
@@ -11,7 +12,9 @@ import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
+import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
 import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
+import jakarta.ecofarm_backend.common.util.MerkleHashUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
@@ -29,6 +32,7 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
+import jakarta.ecofarm_backend.infrastructure.service.DailyAnchorSummaryView;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
@@ -104,6 +108,9 @@ public class BlockchainServiceImpl implements BlockchainService {
 
     @Inject
     private MerkleBatchingService merkleBatchingService;
+
+    @Inject
+    private DailyAnchorJob dailyAnchorJob;
 
     @Override
     public List<Anchor> getAllAnchors(int page, int size) {
@@ -259,19 +266,18 @@ public class BlockchainServiceImpl implements BlockchainService {
 
         String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batch.getId());
         String batchIdHash = Hash.sha3String(batchKey);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("action", "FINALIZE_BATCH");
-        payload.put("batchId", batch.getId());
-        payload.put("batchCode", batch.getBatchCode());
-        payload.put("snapshotId", snapshot.getId());
-        payload.put("rootHash", snapshot.getRootHash());
-        payload.put("merkleRoot", snapshot.getRootHash());
-        payload.put("eventCount", snapshot.getEventCount());
+        OutboxTarget target = BlockchainChainUtil.isPublicChainName(anchor.getChainName(), config)
+                ? OutboxTarget.PUBLIC : OutboxTarget.PRIVATE;
+        boolean updatePublic = target == OutboxTarget.PUBLIC && anchorService.findBySnapshotId(snapshot.getId()).stream()
+                .anyMatch(a -> !java.util.Objects.equals(a.getId(), anchor.getId())
+                        && BlockchainChainUtil.isPublicChainName(a.getChainName(), config)
+                        && (a.getStatus() == AnchorStatus.SUBMITTED || a.getStatus() == AnchorStatus.CONFIRMED));
+        Map<String, Object> payload = buildAnchorOutboxPayload(batch, batchIdHash, snapshot, updatePublic);
         try {
             outboxEventService.persist(OutboxEvent.builder()
                     .batchIdHash(batchIdHash)
                     .seq(outboxEventService.findNextSeqByBatchIdHash(batchIdHash))
-                    .targetChain(OutboxTarget.BOTH)
+                    .targetChain(target)
                     .payload(JSON.writeValueAsString(payload))
                     .status(OutboxEvent.OutboxStatus.PENDING)
                     .retryCount(0)
@@ -411,6 +417,26 @@ public class BlockchainServiceImpl implements BlockchainService {
     }
 
     @Override
+    public PolygonStatusView getBesuStatus() {
+        long chainId = 1337L;
+        try {
+            chainId = Long.parseLong(config.getPrivateNetworkId());
+        } catch (Exception ignored) {
+        }
+        boolean connected = false;
+        Long currentBlockNumber = null;
+        String error = null;
+        try {
+            besuClient.connect();
+            connected = besuClient.isConnected();
+            currentBlockNumber = besuClient.getCurrentBlockNumber();
+        } catch (Exception e) {
+            error = e.getMessage();
+        }
+        return new PolygonStatusView(connected, chainId, currentBlockNumber, error);
+    }
+
+    @Override
     public PolygonConfirmationsView getPolygonConfirmations(String txHash) throws Exception {
         int confirmations = polygonClient.getConfirmations(txHash);
         return new PolygonConfirmationsView(txHash, confirmations, config.publicTxUrl(txHash));
@@ -442,10 +468,25 @@ public class BlockchainServiceImpl implements BlockchainService {
     }
 
     @Override
+    public DailyAnchorSummaryView triggerDailyAnchor() {
+        if (dailyAnchorJob == null) {
+            return new DailyAnchorSummaryView(0, 0, 0, List.of(), List.of("DailyAnchorJob unavailable"));
+        }
+        return dailyAnchorJob.runDailyAnchor();
+    }
+
+    @Override
     @Transactional
     public Anchor anchorToPolygon(Long batchId) {
         MerkleSnapshot snapshot = Optional.ofNullable(snapshotService.findByBatchId(batchId))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.ANCHOR_NOT_FOUND));
+        Batch batch = snapshot.getBatch() != null ? snapshot.getBatch() : batchService.findById(batchId);
+        String batchKey = (batch != null && batch.getBatchCode() != null) ? batch.getBatchCode() : String.valueOf(batchId);
+        String batchIdHash = Hash.sha3String(batchKey);
+        boolean update = anchorService.findBySnapshotId(snapshot.getId()).stream()
+                .anyMatch(a -> BlockchainChainUtil.isPublicChainName(a.getChainName(), config)
+                        && (a.getStatus() == AnchorStatus.SUBMITTED || a.getStatus() == AnchorStatus.CONFIRMED));
+
         Anchor anchor = Anchor.builder()
                 .snapshot(snapshot)
                 .chainName(BlockchainChainUtil.publicChainName(config))
@@ -453,7 +494,8 @@ public class BlockchainServiceImpl implements BlockchainService {
                 .build();
         anchorService.persist(anchor);
         try {
-            String txHash = polygonClient.sendTransaction(snapshot.getRootHash());
+            String polygonPayload = JSON.writeValueAsString(buildAnchorOutboxPayload(batch, batchIdHash, snapshot, update));
+            String txHash = polygonClient.sendTransaction(polygonPayload);
             anchor.applyStatus(anchor.fire(AnchorEvent.SUBMIT));
             anchor.setBlockchainTxHash(txHash);
             anchor.setBlockNumber(polygonClient.getCurrentBlockNumber());
@@ -493,7 +535,8 @@ public class BlockchainServiceImpl implements BlockchainService {
             try {
                 BlockchainClient client = getClientForChain(request.getChainId());
                 if (client != null) {
-                    onChainRoot = queryContractRoot(client, request.getContractAddress(), request.getChainId());
+                    String batchIdHash = resolveRequestBatchIdHash(request);
+                    onChainRoot = queryContractRoot(client, request.getContractAddress(), batchIdHash);
                 }
             } catch (Exception e) {
                 log.warn("Failed to query on-chain root: {}", e.getMessage());
@@ -511,6 +554,52 @@ public class BlockchainServiceImpl implements BlockchainService {
         return builder.build();
     }
 
+    private String resolveRequestBatchIdHash(ProofVerificationRequest request) {
+        if (request.getBatchIdHash() != null && !request.getBatchIdHash().isBlank()) {
+            String normalized = BlockchainPayloadUtil.normalizeRoot(request.getBatchIdHash());
+            if (normalized != null) {
+                return normalized;
+            }
+        }
+        if (request.getBatchCode() != null && !request.getBatchCode().isBlank()) {
+            return Hash.sha3String(request.getBatchCode().trim());
+        }
+        return MerkleHashUtil.ZERO_HASH;
+    }
+
+    private Map<String, Object> buildAnchorOutboxPayload(Batch batch, String batchIdHash, MerkleSnapshot snapshot, boolean update) {
+        int eventCount = snapshot.getEventCount() != null ? snapshot.getEventCount() : 1;
+        int fromSeq = 1;
+        int toSeq = Math.max(1, eventCount);
+        if (snapshot.getMetadata() != null && !snapshot.getMetadata().isBlank()) {
+            try {
+                JsonNode meta = JSON.readTree(snapshot.getMetadata());
+                if (meta.hasNonNull("fromSeq")) fromSeq = meta.get("fromSeq").asInt();
+                if (meta.hasNonNull("toSeq")) toSeq = meta.get("toSeq").asInt();
+            } catch (Exception ignored) {
+            }
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("action", "FINALIZE_BATCH");
+        payload.put("batchId", batchIdHash);
+        if (batch != null) {
+            payload.put("batchNumericId", batch.getId());
+            payload.put("batchCode", batch.getBatchCode());
+        }
+        payload.put("snapshotId", snapshot.getId());
+        payload.put("root", snapshot.getRootHash());
+        payload.put("rootHash", snapshot.getRootHash());
+        payload.put("merkleRoot", snapshot.getRootHash());
+        payload.put("eventHash", snapshot.getRootHash());
+        payload.put("prevHash", MerkleHashUtil.ZERO_HASH);
+        payload.put("fromSeq", fromSeq);
+        payload.put("toSeq", toSeq);
+        payload.put("count", eventCount);
+        payload.put("eventCount", eventCount);
+        payload.put("update", update);
+        return payload;
+    }
+
     private BlockchainClient getClientForChain(Integer chainId) {
         if (BlockchainChainUtil.isPublicChain(chainId, config)) {
             return polygonClient;
@@ -521,25 +610,30 @@ public class BlockchainServiceImpl implements BlockchainService {
         return null;
     }
 
-    private String queryContractRoot(BlockchainClient client, String contractAddress, Integer chainId) throws Exception {
-        String calldata = buildGetRootCalldata("0x" + "0".repeat(64));
-        return client.callContract(contractAddress, calldata);
+    private String queryContractRoot(BlockchainClient client, String contractAddress, String batchIdHash) throws Exception {
+        try {
+            String raw = client.callContract(contractAddress, buildCalldata("getRoot", batchIdHash));
+            if (raw != null && raw.length() >= 66) {
+                String rootWord = raw.substring(0, 66);
+                String normalized = BlockchainPayloadUtil.normalizeRoot(rootWord);
+                if (normalized != null) {
+                    return normalized;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        String fallback = client.callContract(contractAddress, buildCalldata("getMerkleRoot", batchIdHash));
+        return BlockchainPayloadUtil.normalizeRoot(fallback);
     }
 
-    private String buildGetRootCalldata(String batchIdHash) {
-        Function function = new Function("getMerkleRoot",
+    private String buildCalldata(String functionName, String batchIdHash) {
+        Function function = new Function(functionName,
                 Collections.singletonList(new Bytes32(Numeric.hexStringToByteArray(batchIdHash))),
                 Collections.emptyList());
         return FunctionEncoder.encode(function);
     }
 
     private String verifyMerkleProof(String leaf, List<String> proof) {
-        String current = leaf;
-        for (String sibling : proof) {
-            String min = current.compareTo(sibling) <= 0 ? current : sibling;
-            String max = current.compareTo(sibling) <= 0 ? sibling : current;
-            current = Hash.sha3String(min + max);
-        }
-        return current;
+        return MerkleHashUtil.verifyProof(leaf, proof);
     }
 }

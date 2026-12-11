@@ -88,11 +88,9 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     @Override
     public boolean existsPendingByBatchIdHashAndRange(String batchIdHash, int fromSeq, int toSeq, OutboxTarget targetChain) {
         TypedQuery<Long> q = em.createQuery(
-                "select count(e) from OutboxEvent e where e.batchIdHash = :bid and e.seq >= :fromSeq and e.seq <= :toSeq and e.targetChain = :targetChain and e.status in (:statuses)",
+                "select count(e) from OutboxEvent e where e.batchIdHash = :bid and e.targetChain = :targetChain and e.status in (:statuses)",
                 Long.class);
         q.setParameter("bid", batchIdHash);
-        q.setParameter("fromSeq", fromSeq);
-        q.setParameter("toSeq", toSeq);
         q.setParameter("targetChain", targetChain);
         q.setParameter("statuses", List.of(OutboxEvent.OutboxStatus.PENDING, OutboxEvent.OutboxStatus.PROCESSING));
         Long count = q.getSingleResult();

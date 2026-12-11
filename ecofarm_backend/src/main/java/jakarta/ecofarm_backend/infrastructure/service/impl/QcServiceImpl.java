@@ -6,6 +6,9 @@ import jakarta.ecofarm_backend.common.enums.*;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
+import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
+import jakarta.ecofarm_backend.common.util.MerkleHashUtil;
+import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.*;
 import jakarta.ecofarm_backend.infrastructure.service.*;
@@ -47,6 +50,12 @@ public class QcServiceImpl implements QcService {
 
     @Inject
     private BesuClient besuClient;
+
+    @Inject
+    private LedgerRecordService ledgerRecordService;
+
+    @Inject
+    private BlockchainConfig blockchainConfig;
 
     public QcServiceImpl() {
     }
@@ -180,9 +189,12 @@ public class QcServiceImpl implements QcService {
         String batchKey = Optional.ofNullable(batch.getBatchCode()).orElse(String.valueOf(command.batchId()));
         String batchIdHash = Hash.sha3String(batchKey);
         int nextSeq = outboxEventService.findNextSeqByBatchIdHash(batchIdHash);
+        String prevHash = resolvePrevHash(batch.getId());
 
         Map<String, Object> payloadMap = buildQcPayload(evalParam, assessment, actorRef, now);
-        String eventPayloadJson = toJson(payloadMap);
+        payloadMap.put("prevHash", prevHash);
+        String eventPayloadJson = CanonicalJsonUtil.toCanonicalJson(payloadMap);
+        String eventHash = CanonicalJsonUtil.hashJson(eventPayloadJson);
 
         EventChainStatus chainStatus = QcRecordStatus.PENDING_REVIEW == assessment.status()
                 ? EventChainStatus.PENDING : EventChainStatus.CONFIRMED;
@@ -199,17 +211,16 @@ public class QcServiceImpl implements QcService {
                 .recordedAt(Optional.ofNullable(command.occurredAt()).orElse(now))
                 .eventData(eventPayloadJson)
                 .notes(command.notes())
+                .prevHash(prevHash)
                 .build();
         cultivationEventService.save(cultivationEvent);
 
-        OutboxTarget targetChain = QcRecordStatus.PENDING_REVIEW == assessment.status()
-                ? OutboxTarget.PRIVATE
-                : OutboxTarget.BOTH;
+        String outboxPayloadJson = buildBesuOutboxPayload(batchIdHash, cultivationEvent.getId(), eventHash, prevHash, payloadMap);
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(nextSeq)
-                .targetChain(targetChain)
-                .payload(eventPayloadJson)
+                .targetChain(OutboxTarget.PRIVATE)
+                .payload(outboxPayloadJson)
                 .status(OutboxEvent.OutboxStatus.PENDING)
                 .retryCount(0)
                 .build();
@@ -368,23 +379,25 @@ public class QcServiceImpl implements QcService {
         String batchKey = Optional.ofNullable(batch.getBatchCode()).orElse(String.valueOf(command.batchId()));
         String batchIdHash = Hash.sha3String(batchKey);
         int nextSeq = outboxEventService.findNextSeqByBatchIdHash(batchIdHash);
+        String prevHash = resolvePrevHash(batch.getId());
 
-        Map<String, Object> payloadMap = Map.of(
-                "schemaVersion", "1.0",
-                "eventType", "HARVEST",
-                "batchCode", Optional.ofNullable(batch.getBatchCode()).orElse(""),
-                "occurredAt", occurredAt,
-                "actorRef", actorRef,
-                "data", Map.of(
-                        "estimatedQuantity", Optional.ofNullable(command.estimatedQuantity()).orElse(0),
-                        "area", Optional.ofNullable(command.area()).orElse(""),
-                        "harvestDate", harvestDate.toString(),
-                        "notes", Optional.ofNullable(command.notes()).orElse("")
-                )
-        );
+        Map<String, Object> harvestDataMap = new LinkedHashMap<>();
+        harvestDataMap.put("estimatedQuantity", Optional.ofNullable(command.estimatedQuantity()).orElse(0));
+        harvestDataMap.put("area", Optional.ofNullable(command.area()).orElse(""));
+        harvestDataMap.put("harvestDate", harvestDate.toString());
+        harvestDataMap.put("notes", Optional.ofNullable(command.notes()).orElse(""));
 
-        String payloadJson = toJson(payloadMap);
-        String eventHash = Hash.sha3String(payloadJson);
+        Map<String, Object> payloadMap = new LinkedHashMap<>();
+        payloadMap.put("schemaVersion", "1.0");
+        payloadMap.put("eventType", "HARVEST");
+        payloadMap.put("batchCode", Optional.ofNullable(batch.getBatchCode()).orElse(""));
+        payloadMap.put("occurredAt", occurredAt);
+        payloadMap.put("actorRef", actorRef);
+        payloadMap.put("prevHash", prevHash);
+        payloadMap.put("data", harvestDataMap);
+
+        String payloadJson = CanonicalJsonUtil.toCanonicalJson(payloadMap);
+        String eventHash = CanonicalJsonUtil.hashJson(payloadJson);
 
         CultivationEvent harvestEvent = CultivationEvent.builder()
                 .batch(batch)
@@ -396,26 +409,42 @@ public class QcServiceImpl implements QcService {
                 .recordedAt(occurredAt)
                 .eventData(payloadJson)
                 .notes(command.notes())
+                .prevHash(prevHash)
                 .build();
         cultivationEventService.save(harvestEvent);
 
+        String outboxPayloadJson = buildBesuOutboxPayload(batchIdHash, harvestEvent.getId(), eventHash, prevHash, payloadMap);
         String besuTxHash = null;
         Long besuBlockNumber = null;
         String explorerUrl = null;
 
         try {
-            besuTxHash = besuClient.sendTransaction(payloadJson);
+            besuTxHash = besuClient.sendTransaction(outboxPayloadJson);
             besuBlockNumber = besuClient.getCurrentBlockNumber();
-            explorerUrl = "http://localhost:8545/tx/" + besuTxHash;
+            explorerUrl = blockchainConfig != null
+                    ? blockchainConfig.privateTxUrl(besuTxHash)
+                    : "http://localhost:8545/tx/" + besuTxHash;
         } catch (Exception besuEx) {
             System.err.println("Besu anchoring error during harvest: " + besuEx.getMessage());
+        }
+
+        if (besuTxHash != null && ledgerRecordService != null && harvestEvent.getId() != null) {
+            LedgerRecord ledgerRecord = LedgerRecord.builder()
+                    .event(harvestEvent)
+                    .blockchainHash(eventHash)
+                    .transactionId(besuTxHash)
+                    .blockNumber(besuBlockNumber)
+                    .confirmedAt(now)
+                    .build();
+            ledgerRecord.applyStatus(LedgerRecordStatus.CONFIRMED);
+            ledgerRecordService.persist(ledgerRecord);
         }
 
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(nextSeq)
-                .targetChain(OutboxTarget.BOTH)
-                .payload(payloadJson)
+                .targetChain(OutboxTarget.PRIVATE)
+                .payload(outboxPayloadJson)
                 .status(besuTxHash != null ? OutboxEvent.OutboxStatus.SUCCESS : OutboxEvent.OutboxStatus.PENDING)
                 .processedAt(besuTxHash != null ? now : null)
                 .retryCount(besuTxHash != null ? 1 : 0)
@@ -771,6 +800,33 @@ public class QcServiceImpl implements QcService {
                 .orElseGet(() -> batch.getActualHarvestDate() != null
                         ? LocalDate.ofInstant(Instant.ofEpochMilli(batch.getActualHarvestDate()), ZoneId.systemDefault())
                         : LocalDate.now());
+    }
+
+    private String resolvePrevHash(Long batchId) {
+        if (batchId == null || cultivationEventService == null) {
+            return MerkleHashUtil.ZERO_HASH;
+        }
+        Optional<CultivationEvent> latest = cultivationEventService.findTopByBatchIdOrderBySeqDesc(batchId);
+        if (latest == null) {
+            return MerkleHashUtil.ZERO_HASH;
+        }
+        return latest
+                .map(CultivationEvent::getEventData)
+                .map(CanonicalJsonUtil::hashJson)
+                .orElse(MerkleHashUtil.ZERO_HASH);
+    }
+
+    private static String buildBesuOutboxPayload(String batchIdHash, Long eventId, String eventHash,
+                                                String prevHash, Map<String, Object> payloadMap) {
+        Map<String, Object> outboxMap = new LinkedHashMap<>();
+        outboxMap.put("batchId", batchIdHash);
+        if (eventId != null) {
+            outboxMap.put("eventId", eventId);
+        }
+        outboxMap.put("eventHash", eventHash);
+        outboxMap.put("prevHash", prevHash != null ? prevHash : MerkleHashUtil.ZERO_HASH);
+        outboxMap.put("payload", CanonicalJsonUtil.sortMap(payloadMap));
+        return CanonicalJsonUtil.toCanonicalJson(outboxMap);
     }
 
     private static String toJson(Object obj) {

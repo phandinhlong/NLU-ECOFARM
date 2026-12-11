@@ -1,6 +1,7 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService.BatchResult;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService.MerkleResult;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MerkleTreeServiceImplTest {
     private final MerkleTreeServiceImpl service = new MerkleTreeServiceImpl();
+    private final MerkleBatchingServiceImpl batchingService = new MerkleBatchingServiceImpl();
 
     private static CultivationEvent event(int seq, String eventData) {
         return CultivationEvent.builder().seq(seq).eventData(eventData).build();
@@ -25,6 +27,20 @@ class MerkleTreeServiceImplTest {
     }
 
     @Test
+    void matchesMerkleBatchingServiceRootAndLeaves() {
+        List<CultivationEvent> events = List.of(
+                event(1, "{\"v\":\"a\"}"),
+                event(2, "{\"v\":\"b\"}"),
+                event(3, "{\"v\":\"c\"}")
+        );
+        MerkleResult tree = service.buildTree("BATCH-2026", events);
+        BatchResult batch = batchingService.buildBatch(events, "BATCH-2026");
+
+        assertEquals(batch.leafHashes(), tree.leafHashes());
+        assertEquals(batch.merkleRoot(), tree.merkleRoot());
+    }
+
+    @Test
     void buildIsDeterministicForSameInput() {
         List<CultivationEvent> events = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"), event(3, "{\"v\":\"c\"}"));
         MerkleResult first = service.buildTree(7L, events);
@@ -35,11 +51,11 @@ class MerkleTreeServiceImplTest {
     }
 
     @Test
-    void saltAndOrderChangeRoot() {
-        List<CultivationEvent> events = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"));
+    void saltAndOrderChangeRootWithThreeLeaves() {
+        List<CultivationEvent> events = List.of(event(1, "{\"v\":\"a\"}"), event(2, "{\"v\":\"b\"}"), event(3, "{\"v\":\"c\"}"));
         String salted = service.buildTree(7L, events).merkleRoot();
         String unsalted = service.buildTree((Long) null, events).merkleRoot();
-        String reordered = service.buildTree(7L, List.of(event(2, "{\"v\":\"b\"}"), event(1, "{\"v\":\"a\"}"))).merkleRoot();
+        String reordered = service.buildTree(7L, List.of(event(1, "{\"v\":\"a\"}"), event(3, "{\"v\":\"c\"}"), event(2, "{\"v\":\"b\"}"))).merkleRoot();
         assertNotEquals(salted, unsalted);
         assertNotEquals(salted, reordered);
         assertEquals(unsalted, service.buildTree(0L, events).merkleRoot());

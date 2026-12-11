@@ -13,6 +13,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CertificateData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QcMetricData;
@@ -53,11 +54,23 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
     @Inject
     private BlockchainConfig blockchainConfig;
 
+    @Inject
+    private BatchRepository batchRepository;
+
     @Override
     public TraceData load(String code) {
         QrCode qr = qrCodeRepository.findByCode(code);
         if (qr == null) {
-            return null;
+            Batch batch = batchRepository != null ? batchRepository.findByBatchCode(code) : null;
+            if (batch == null) {
+                return null;
+            }
+            TraceData batchData = TraceData.builder()
+                    .qrCode(batch.getBatchCode())
+                    .batchStatus(batch.getStatus() == null ? null : batch.getStatus().name())
+                    .build();
+            fillBatch(batchData, batch);
+            return batchData;
         }
 
         TraceData data = TraceData.builder()
@@ -120,6 +133,7 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
             data.setRootHash(snapshot.getRootHash());
             data.setEventCount(snapshot.getEventCount());
             data.setSnapshotId(snapshot.getId());
+            data.setSnapshotMetadata(snapshot.getMetadata());
             data.setAnchors(mapAnchors(anchorRepository.findBySnapshotId(snapshot.getId())));
         }
     }
@@ -215,7 +229,7 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
 
     private SnapshotData findLatestSnapshotByBatchId(Long batchId) {
         return em.createQuery(
-                "select new jakarta.ecofarm_backend.infrastructure.persistence.repository.SnapshotData(s.id, s.rootHash, s.eventCount, s.snapshotAt) "
+                "select new jakarta.ecofarm_backend.infrastructure.persistence.repository.SnapshotData(s.id, s.rootHash, s.eventCount, s.snapshotAt, s.metadata) "
                         + "from MerkleSnapshot s where s.batch.id = :batchId order by s.id desc",
                 SnapshotData.class)
                 .setParameter("batchId", batchId)

@@ -32,6 +32,7 @@ public record TraceView(
         String rootHash,
         Integer eventCount,
         Long snapshotId,
+        String snapshotMetadata,
         List<AnchorView> anchors,
         List<RecallView> recalls,
         Boolean batchActive,

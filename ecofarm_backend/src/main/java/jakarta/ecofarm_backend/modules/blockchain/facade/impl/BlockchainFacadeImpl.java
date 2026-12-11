@@ -26,6 +26,7 @@ import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
 import jakarta.ecofarm_backend.infrastructure.service.TransactionDetailView;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.modules.blockchain.dto.AnchorStatusResponse;
+import jakarta.ecofarm_backend.modules.blockchain.dto.DailyAnchorRunResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.OutboxProcessResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonConfirmationsResponse;
 import jakarta.ecofarm_backend.modules.blockchain.dto.PolygonStatusResponse;
@@ -207,6 +208,17 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
     }
 
     @Override
+    public PolygonStatusResponse getBesuStatus() throws Exception {
+        PolygonStatusView view = blockchainService.getBesuStatus();
+        return PolygonStatusResponse.builder()
+                .connected(view.connected())
+                .chainId(view.chainId())
+                .currentBlockNumber(view.currentBlockNumber())
+                .error(view.error())
+                .build();
+    }
+
+    @Override
     public PolygonConfirmationsResponse getPolygonConfirmations(String txHash) throws Exception {
         PolygonConfirmationsView view = blockchainService.getPolygonConfirmations(txHash);
         return PolygonConfirmationsResponse.builder()
@@ -241,6 +253,24 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
                 .elapsedMs(view.elapsedMs())
                 .message(view.message())
                 .build();
+    }
+
+    @Override
+    public DailyAnchorRunResponse triggerDailyAnchor() {
+        var summary = blockchainService.triggerDailyAnchor();
+        return DailyAnchorRunResponse.builder()
+                .batchesScanned(summary.batchesScanned())
+                .batchesAnchored(summary.batchesAnchored())
+                .totalEventsAnchored(summary.totalEventsAnchored())
+                .snapshotIds(summary.snapshotIds())
+                .errors(summary.errors())
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public Anchor anchorToPolygon(Long batchId) {
+        return blockchainService.anchorToPolygon(batchId);
     }
 
     @Override

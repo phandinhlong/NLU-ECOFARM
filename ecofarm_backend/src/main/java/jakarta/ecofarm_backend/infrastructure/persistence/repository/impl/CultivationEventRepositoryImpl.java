@@ -16,7 +16,8 @@ import java.util.Optional;
 @Stateless
 public class CultivationEventRepositoryImpl implements CultivationEventRepository {
 
-    private static final String UNANCHORED_CONDITION = "e.merkleProof is null";
+    private static final String UNANCHORED_CONDITION =
+            "e.merkleProof is null and (e.reviewStatus is null or e.reviewStatus <> :rejectedStatus)";
 
     @PersistenceContext
     private EntityManager em;
@@ -158,6 +159,7 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                         CultivationEvent.class)
                 .setParameter("batchId", batchId)
                 .setParameter("status", EventChainStatus.CONFIRMED)
+                .setParameter("rejectedStatus", EventReviewStatus.REJECTED)
                 .getResultList();
     }
 
@@ -168,6 +170,7 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                                 + UNANCHORED_CONDITION + " order by e.batch.id asc, e.seq asc, e.id asc",
                         CultivationEvent.class)
                 .setParameter("status", EventChainStatus.CONFIRMED)
+                .setParameter("rejectedStatus", EventReviewStatus.REJECTED)
                 .getResultList();
     }
 
@@ -178,6 +181,7 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                                 + UNANCHORED_CONDITION + " and e.batch.id is not null",
                         Long.class)
                 .setParameter("status", EventChainStatus.CONFIRMED)
+                .setParameter("rejectedStatus", EventReviewStatus.REJECTED)
                 .getResultList();
     }
 

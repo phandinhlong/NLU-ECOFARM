@@ -49,8 +49,12 @@ export interface ExtraQrResponse {
 
 export interface SnapshotInfo {
   id: number
-  merkleRoot: string
-  leafCount: number
+  rootHash?: string | null
+  eventCount?: number | null
+  snapshotAt?: number | null
+  /** Legacy aliases kept optional for compatibility */
+  merkleRoot?: string | null
+  leafCount?: number | null
 }
 
 export interface PrivateChainStatus {
@@ -61,13 +65,18 @@ export interface PrivateChainStatus {
 export interface PublicChainStatus {
   id: number | null
   snapshotId: number | null
-  chainId: number | null
-  contractAddress: string | null
-  txHash: string | null
+  chainName?: string | null
+  blockchainTxHash?: string | null
   blockNumber: number | null
   status: string | null
   confirmations: number | null
   requiredConfirmations: number | null
+  explorerUrl?: string | null
+  anchoredAt?: number | null
+  /** Legacy aliases kept optional for compatibility */
+  chainId?: number | null
+  contractAddress?: string | null
+  txHash?: string | null
 }
 
 export interface AnchorStatus {
@@ -111,12 +120,18 @@ export interface ProofEvent {
 
 export interface AnchorEntity {
   id: number
-  chainId: number
-  contractAddress: string
-  txHash: string
-  blockNumber: number
-  status: string
-  createdAt: number
+  snapshotId?: number | null
+  chainName?: string | null
+  blockchainTxHash?: string | null
+  blockNumber: number | null
+  status: string | null
+  anchoredAt?: number | null
+  explorerUrl?: string | null
+  /** Legacy aliases kept optional for compatibility */
+  chainId?: number | null
+  contractAddress?: string | null
+  txHash?: string | null
+  createdAt?: number | null
 }
 
 export interface ProofBundle {
@@ -242,11 +257,17 @@ export interface TimelineEvent {
 
 export interface BlockchainStatus {
   anchored: boolean
-  chainName?: string
-  merkleRoot?: string
-  txHash?: string
-  anchoredAt?: number
-  explorerUrl?: string
+  chainName?: string | null
+  rootHash?: string | null
+  blockchainTxHash?: string | null
+  anchoredAt?: number | null
+  explorerUrl?: string | null
+  status?: string | null
+  eventCount?: number | null
+  blockNumber?: number | null
+  /** Legacy aliases kept optional */
+  merkleRoot?: string | null
+  txHash?: string | null
 }
 
 export interface ScanInfo {
@@ -273,16 +294,24 @@ export interface PublicTrace {
 }
 
 export interface VerifyResult {
+  code?: string
   result: string
-  computedRoot?: string
-  onChainRoot?: string
-  txHash?: string
-  blockNumber?: number
-  anchoredAt?: number
-  explorerUrl?: string
+  storedRoot?: string | null
+  computedRoot?: string | null
+  onChainRoot?: string | null
+  blockchainTxHash?: string | null
+  blockNumber?: number | null
+  anchoredAt?: number | null
+  explorerUrl?: string | null
+  chainName?: string | null
+  confirmations?: number | null
+  requiredConfirmations?: number | null
+  snapshotId?: number | null
   recalled: boolean
   checkedAt: number
   message: string
+  /** Legacy alias kept optional */
+  txHash?: string | null
 }
 
 export type BatchStatus =

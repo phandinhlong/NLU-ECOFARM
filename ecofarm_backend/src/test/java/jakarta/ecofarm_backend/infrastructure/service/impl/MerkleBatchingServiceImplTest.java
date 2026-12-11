@@ -1,9 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
+import jakarta.ecofarm_backend.common.util.MerkleHashUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService.BatchResult;
 import org.junit.jupiter.api.Test;
-import org.web3j.crypto.Hash;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -181,15 +181,7 @@ class MerkleBatchingServiceImplTest {
     }
 
     private String verifyProof(String leaf, List<String> proof) {
-        String current = leaf;
-        for (String sibling : proof) {
-            current = Hash.sha3String(minMax(current, sibling));
-        }
-        return current;
-    }
-
-    private String minMax(String a, String b) {
-        return a.compareTo(b) <= 0 ? a + b : b + a;
+        return MerkleHashUtil.verifyProof(leaf, proof);
     }
 
     private String rebuildRoot(List<String> leafHashes) {
@@ -199,7 +191,7 @@ class MerkleBatchingServiceImplTest {
             for (int i = 0; i < current.size(); i += 2) {
                 String left = current.get(i);
                 String right = i + 1 < current.size() ? current.get(i + 1) : left;
-                next.add(Hash.sha3String(minMax(left, right)));
+                next.add(MerkleHashUtil.hashPair(left, right));
             }
             current = next;
         }
