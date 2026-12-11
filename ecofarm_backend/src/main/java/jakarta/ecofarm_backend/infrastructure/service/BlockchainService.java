@@ -25,6 +25,8 @@ public interface BlockchainService {
 
     ProofBundleView getProofBundle(@Positive Long batchId);
 
+    ProofVerificationView verifyProof(ProofVerificationRequest request);
+
     OutboxEvent createTestOutbox(String data);
 
     PolygonStatusView getPolygonStatus() throws Exception;

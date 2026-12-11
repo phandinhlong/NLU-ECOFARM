@@ -1,5 +1,7 @@
 package jakarta.ecofarm_backend.modules.blockchain.facade.impl;
 
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationRequest;
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationView;
 import jakarta.ecofarm_backend.common.annotation.DatabaseTransactional;
 import jakarta.ecofarm_backend.common.dto.response.AnchorResponse;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
@@ -241,5 +243,10 @@ public class BlockchainFacadeImpl implements BlockchainFacade {
                 .elapsedMs(view.elapsedMs())
                 .message(view.message())
                 .build();
+    }
+
+    @Override
+    public ProofVerificationView verifyProof(ProofVerificationRequest request) {
+        return blockchainService.verifyProof(request);
     }
 }

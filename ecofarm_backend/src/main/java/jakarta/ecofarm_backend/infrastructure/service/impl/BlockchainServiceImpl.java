@@ -23,6 +23,9 @@ import jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationRequest;
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationView;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.RecallService;
@@ -35,6 +38,18 @@ import jakarta.ecofarm_backend.infrastructure.service.PolygonStatusView;
 import jakarta.ecofarm_backend.infrastructure.service.ProofBundleView;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationPageView;
 import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.web3j.abi.FunctionEncoder;
+import org.web3j.abi.datatypes.Function;
+import org.web3j.abi.datatypes.generated.Bytes32;
+import org.web3j.utils.Numeric;
+
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import jakarta.ecofarm_backend.infrastructure.service.RecallCommand;
 import jakarta.ecofarm_backend.infrastructure.service.TransactionDetailView;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -57,6 +72,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class BlockchainServiceImpl implements BlockchainService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Logger log = LogManager.getLogger(BlockchainServiceImpl.class);
 
     @Inject
     private AnchorService anchorService;
@@ -83,10 +99,16 @@ public class BlockchainServiceImpl implements BlockchainService {
     private PolygonClient polygonClient;
 
     @Inject
+    private BesuClient besuClient;
+
+    @Inject
     private BlockchainConfig config;
 
     @Inject
     private CultivationEventService cultivationEventService;
+
+    @Inject
+    private MerkleBatchingService merkleBatchingService;
 
     @Inject
     private MerkleTreeService merkleTreeService;
@@ -306,18 +328,20 @@ public class BlockchainServiceImpl implements BlockchainService {
             List<String> leafHashes = List.of();
             if (cultivateEvents != null && !cultivateEvents.isEmpty()) {
                 try {
-                    leafHashes = merkleTreeService.buildTree(batch != null ? batch.getSaltEnc() : null, cultivateEvents).leafHashes();
+                    MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(cultivateEvents, batch != null ? batch.getSaltEnc() : null);
+                    leafHashes = batchResult.leafHashes();
+                    for (int i = 0; i < leafHashes.size(); i++) {
+                        CultivationEvent ev = i < cultivateEvents.size() ? cultivateEvents.get(i) : null;
+                        List<String> proof = batchResult.proofs().get(i);
+                        leaves.add(new ProofBundleView.LeafView(
+                                i + 1,
+                                ev != null ? ev.getEventHash() : null,
+                                leafHashes.get(i),
+                                proof
+                        ));
+                    }
                 } catch (IllegalArgumentException ignored) {
                 }
-            }
-            for (int i = 0; i < leafHashes.size(); i++) {
-                CultivationEvent ev = i < cultivateEvents.size() ? cultivateEvents.get(i) : null;
-                leaves.add(new ProofBundleView.LeafView(
-                        i + 1,
-                        ev != null ? ev.getEventHash() : null,
-                        leafHashes.get(i),
-                        null
-                ));
             }
             for (CultivationEvent ev : cultivateEvents != null ? cultivateEvents : List.<CultivationEvent>of()) {
                 String eventTypeName = ev.getEventType() != null ? ev.getEventType().name() : null;
@@ -445,5 +469,85 @@ public class BlockchainServiceImpl implements BlockchainService {
             throw new RuntimeException("Không thể neo lên Polygon: " + e.getMessage(), e);
         }
         return anchor;
+    }
+
+    @Override
+    public ProofVerificationView verifyProof(ProofVerificationRequest request) {
+        if (request == null || request.getLeaf() == null || request.getProof() == null || request.getExpectedRoot() == null) {
+            return ProofVerificationView.builder()
+                    .valid(false)
+                    .message("Invalid request: leaf, proof, and expectedRoot are required")
+                    .build();
+        }
+
+        String computedRoot = verifyMerkleProof(request.getLeaf(), request.getProof());
+        boolean valid = computedRoot != null && computedRoot.equalsIgnoreCase(request.getExpectedRoot());
+
+        ProofVerificationView.ProofVerificationViewBuilder builder = ProofVerificationView.builder()
+                .valid(valid)
+                .computedRoot(computedRoot)
+                .expectedRoot(request.getExpectedRoot())
+                .message(valid ? "Proof is valid" : "Proof verification failed: computed root does not match expected root");
+
+        if (request.getContractAddress() != null && !request.getContractAddress().isBlank()
+                && request.getChainId() != null) {
+            String onChainRoot = null;
+            try {
+                BlockchainClient client = getClientForChain(request.getChainId());
+                if (client != null) {
+                    onChainRoot = queryContractRoot(client, request.getContractAddress(), request.getChainId());
+                }
+            } catch (Exception e) {
+                log.warn("Failed to query on-chain root: {}", e.getMessage());
+            }
+            if (onChainRoot != null) {
+                boolean onChainMatch = onChainRoot.equalsIgnoreCase(computedRoot);
+                builder.onChainRoot(onChainRoot)
+                        .onChainMatch(onChainMatch)
+                        .message(valid
+                                ? (onChainMatch ? "Proof valid and matches on-chain root" : "Proof valid but does not match on-chain root")
+                                : "Proof invalid; on-chain root available for manual verification");
+            }
+        }
+
+        return builder.build();
+    }
+
+    private BlockchainClient getClientForChain(Integer chainId) {
+        if (BlockchainChainUtil.isPublicChain(chainId, config)) {
+            return polygonClient;
+        }
+        if (BlockchainChainUtil.isPrivateChain(chainId, config)) {
+            return besuClient;
+        }
+        return null;
+    }
+
+    private String queryContractRoot(BlockchainClient client, String contractAddress, Integer chainId) throws Exception {
+        if (BlockchainChainUtil.isPublicChain(chainId, config)) {
+            String batchIdHash = "0x" + "0".repeat(64); // placeholder - not used for getMerkleRoot
+            String calldata = buildGetRootCalldata(batchIdHash);
+            return client.callContract(contractAddress, calldata);
+        } else {
+            String calldata = buildGetRootCalldata("0x" + "0".repeat(64));
+            return client.callContract(contractAddress, calldata);
+        }
+    }
+
+    private String buildGetRootCalldata(String batchIdHash) {
+        Function function = new Function("getMerkleRoot",
+                Collections.singletonList(new Bytes32(Numeric.hexStringToByteArray(batchIdHash))),
+                Collections.emptyList());
+        return FunctionEncoder.encode(function);
+    }
+
+    private String verifyMerkleProof(String leaf, List<String> proof) {
+        String current = leaf;
+        for (String sibling : proof) {
+            String min = current.compareTo(sibling) <= 0 ? current : sibling;
+            String max = current.compareTo(sibling) <= 0 ? sibling : current;
+            current = org.web3j.crypto.Hash.sha3String(min + max);
+        }
+        return current;
     }
 }

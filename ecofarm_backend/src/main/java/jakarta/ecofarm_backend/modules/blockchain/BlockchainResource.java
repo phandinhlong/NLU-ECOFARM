@@ -1,5 +1,7 @@
 package jakarta.ecofarm_backend.modules.blockchain;
 
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationRequest;
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationView;
 import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
@@ -102,6 +104,14 @@ public class BlockchainResource {
     @Operation(summary = "Kích hoạt xử lý outbox thủ công", description = "Chạy tiến trình neo ngay lập tức")
     public OutboxProcessResponse triggerProcessOutbox() {
         return this.blockchainFacade.triggerProcessOutbox();
+    }
+
+    @POST
+    @Path("/verify-proof")
+    @RequireRoles({"ADMIN", "ENGINEER", "PACKER"})
+    @Operation(summary = "Xác thực Merkle proof", description = "Xác thực một Merkle proof so với root kỳ vọng, có thể kiểm tra thêm trên on-chain")
+    public ProofVerificationView verifyProof(@Valid ProofVerificationRequest request) {
+        return this.blockchainFacade.verifyProof(request);
     }
 
     @GET
