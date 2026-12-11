@@ -11,6 +11,16 @@ public interface CultivationEventRepository {
 
     List<CultivationEvent> findByBatchIdOrderBySeqAsc(Long batchId);
 
+    List<CultivationEvent> findUnanchoredByBatchIdOrderBySeqAsc(Long batchId);
+
+    List<CultivationEvent> findByBatchIdAndAnchoredFalseOrderBySeqAsc(Long batchId);
+
+    List<CultivationEvent> findUnanchoredConfirmedEvents();
+
+    List<Long> findBatchIdsWithUnanchoredEvents();
+
+    Optional<CultivationEvent> findTopByBatchIdOrderBySeqDesc(Long batchId);
+
     List<CultivationEvent> findPage(EventPageCriteria criteria);
 
     List<CultivationEvent> findReviewPage(Long greenhouseId, EventPageCriteria criteria);

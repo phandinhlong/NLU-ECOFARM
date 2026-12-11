@@ -11,6 +11,8 @@ public class BlockchainConfig {
 
     private String privateAccountKey = EnvConfig.getKey("PRIVATE_ACCOUNT_KEY");
 
+    private String privateContractAddress = EnvConfig.getKey("PRIVATE_CONTRACT_ADDRESS");
+
     private Long privateGasPrice = 1000000000L;
 
     private String publicRpcEndpoint = EnvConfig.getKey("PUBLIC_RPC_ENDPOINT", "https://polygon-amoy-bor-rpc.publicnode.com");
@@ -23,6 +25,8 @@ public class BlockchainConfig {
 
     private String publicAccountKey = EnvConfig.getKey("PUBLIC_ACCOUNT_KEY");
 
+    private String publicContractAddress = EnvConfig.getKey("PUBLIC_CONTRACT_ADDRESS");
+
     private String privateExplorerUrl = EnvConfig.getKey("PRIVATE_EXPLORER_URL", "http://localhost:8545/tx/");
     private String publicExplorerUrl = EnvConfig.getKey("PUBLIC_EXPLORER_URL", "https://amoy.polygonscan.com/tx/");
 
@@ -34,6 +38,10 @@ public class BlockchainConfig {
     public void setPublicRpcEndpoint(String publicRpcEndpoint) { this.publicRpcEndpoint = publicRpcEndpoint; }
     public String getPrivateAccountKey() { return privateAccountKey; }
     public void setPrivateAccountKey(String privateAccountKey) { this.privateAccountKey = privateAccountKey; }
+    public String getPrivateContractAddress() { return privateContractAddress; }
+    public void setPrivateContractAddress(String privateContractAddress) { this.privateContractAddress = privateContractAddress; }
+    public String getPublicContractAddress() { return publicContractAddress; }
+    public void setPublicContractAddress(String publicContractAddress) { this.publicContractAddress = publicContractAddress; }
     public Integer getPublicChainId() { return publicChainId; }
     public void setPublicChainId(Integer publicChainId) { this.publicChainId = publicChainId; }
     public Long getPrivateGasPrice() { return privateGasPrice; }

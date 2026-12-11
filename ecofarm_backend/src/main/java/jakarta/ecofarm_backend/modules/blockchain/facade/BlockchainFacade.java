@@ -1,5 +1,7 @@
 package jakarta.ecofarm_backend.modules.blockchain.facade;
 
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationRequest;
+import jakarta.ecofarm_backend.infrastructure.service.ProofVerificationView;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
@@ -29,6 +31,8 @@ public interface BlockchainFacade {
     Recall recallBatch(@Positive Long batchId, @Valid RecallCommand command);
 
     ProofBundle getProofBundle(@Positive Long batchId);
+
+    ProofVerificationView verifyProof(@Valid ProofVerificationRequest request);
 
     OutboxEvent createTestOutbox(String data);
 

@@ -1,6 +1,6 @@
 package jakarta.ecofarm_backend.modules.event.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -10,6 +10,6 @@ import lombok.Setter;
 @NoArgsConstructor
 public class CancelTaskRequest {
 
-    @NotBlank
+    @Size(max = 1000)
     private String reason;
 }

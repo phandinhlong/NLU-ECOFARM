@@ -155,15 +155,23 @@ public class PackagingServiceImpl implements PackagingService {
         batch.setActivatedAt(now);
         batchRepository.save(batch);
 
-        Integer anchorChainId = batch.isPublishPublic()
-                ? blockchainConfig.getPublicChainId()
-                : BlockchainChainUtil.privateChainId(blockchainConfig);
-        Anchor anchor = Anchor.builder()
+        Integer privateChainId = BlockchainChainUtil.privateChainId(blockchainConfig);
+        Anchor privateAnchor = Anchor.builder()
                 .snapshot(snapshot)
-                .chainId(anchorChainId)
+                .chainId(privateChainId)
                 .status(AnchorStatus.PENDING)
                 .build();
-        anchorRepository.persist(anchor);
+        anchorRepository.persist(privateAnchor);
+
+        if (blockchainConfig.getPublicRpcEndpoint() != null
+                && !blockchainConfig.getPublicRpcEndpoint().isBlank()) {
+            Anchor publicAnchor = Anchor.builder()
+                    .snapshot(snapshot)
+                    .chainId(blockchainConfig.getPublicChainId())
+                    .status(AnchorStatus.PENDING)
+                    .build();
+            anchorRepository.persist(publicAnchor);
+        }
 
         String batchKey = batch.getBatchCode() != null ? batch.getBatchCode() : String.valueOf(batchId);
         String batchIdHash = Hash.sha3String(batchKey);

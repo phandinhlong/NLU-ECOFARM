@@ -39,32 +39,6 @@ class BlockchainAnchoringServiceImplTest {
     }
 
     @Test
-    void shouldAnchorPublicRequiresBatchIdAndPublishFlag() {
-        BatchRepository batches = proxy(BatchRepository.class, (p, m, a) ->
-                "findById".equals(m.getName()) && Long.valueOf(7L).equals(a[0])
-                        ? Batch.builder().id(7L).publishPublic(true).build()
-                        : null);
-        inject(service, "batchRepository", batches);
-
-        JsonNode withId = invokePrivate(service, "parsePayload", "{\"batchId\":7}");
-        JsonNode empty = invokePrivate(service, "parsePayload", "{}");
-        boolean yes = invokePrivate(service, "shouldAnchorPublic", withId);
-        assertTrue(yes, "publishPublic batch should anchor publicly");
-
-        inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) ->
-                "findById".equals(m.getName())
-                        ? Batch.builder().id(7L).publishPublic(false).build()
-                        : null));
-        boolean no = invokePrivate(service, "shouldAnchorPublic", withId);
-        assertFalse(no, "non-public batch must stay private-only");
-
-        boolean nullPayload = invokePrivate(service, "shouldAnchorPublic", (JsonNode) null);
-        boolean noId = invokePrivate(service, "shouldAnchorPublic", empty);
-        assertFalse(nullPayload);
-        assertFalse(noId, "missing batchId defaults to private-only");
-    }
-
-    @Test
     void privateChainIdFailsOpenToNullWhenConfigInvalid() {
         BlockchainConfig config = new BlockchainConfig();
         config.setPrivateNetworkId("1337");

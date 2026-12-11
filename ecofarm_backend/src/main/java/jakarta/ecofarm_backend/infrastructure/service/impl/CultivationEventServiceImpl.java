@@ -14,12 +14,24 @@ import java.util.Optional;
 @ApplicationScoped
 public class CultivationEventServiceImpl implements CultivationEventService {
 
+    private static final String GENESIS_PREV_HASH = "0x" + "0".repeat(64);
+
     @Inject
     private CultivationEventRepository cultivationEventRepository;
 
     @Override
     public List<CultivationEvent> findByBatchIdOrderBySeqAsc(Long batchId) {
         return cultivationEventRepository.findByBatchIdOrderBySeqAsc(batchId);
+    }
+
+    @Override
+    public List<CultivationEvent> findUnanchoredByBatchIdOrderBySeqAsc(Long batchId) {
+        return this.cultivationEventRepository.findUnanchoredByBatchIdOrderBySeqAsc(batchId);
+    }
+
+    @Override
+    public List<Long> findBatchIdsWithUnanchoredEvents() {
+        return this.cultivationEventRepository.findBatchIdsWithUnanchoredEvents();
     }
 
     @Override
@@ -44,7 +56,27 @@ public class CultivationEventServiceImpl implements CultivationEventService {
 
     @Override
     public CultivationEvent save(CultivationEvent event) {
+        if (event.getId() == null) {
+            applyPrevHash(event);
+        }
         return this.cultivationEventRepository.save(event);
+    }
+
+    /**
+     * Hash chain: event mới phải trỏ tới eventHash của event cuối cùng trong batch.
+     * Event đầu tiên của batch dùng GENESIS_PREV_HASH (0x000...0).
+     */
+    private void applyPrevHash(CultivationEvent event) {
+        if (event.getBatch() == null || event.getBatch().getId() == null) {
+            event.setPrevHash(GENESIS_PREV_HASH);
+            return;
+        }
+        CultivationEvent lastEvent = this.cultivationEventRepository
+                .findTopByBatchIdOrderBySeqDesc(event.getBatch().getId())
+                .orElse(null);
+        event.setPrevHash(lastEvent != null && lastEvent.getEventHash() != null
+                ? lastEvent.getEventHash()
+                : GENESIS_PREV_HASH);
     }
 
     @Override

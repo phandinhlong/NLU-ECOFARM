@@ -4,6 +4,7 @@ import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface AnchorRepository {
     void persist(Anchor anchor);
@@ -19,4 +20,6 @@ public interface AnchorRepository {
     long count();
 
     List<Anchor> findBySnapshotId(Long snapshotId);
+
+    Optional<Anchor> findLatestByChainIdAndSnapshotIsNull(Integer chainId);
 }

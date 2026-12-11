@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository.impl;
 
+import jakarta.ecofarm_backend.common.enums.OutboxTarget;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.OutboxEventRepository;
 import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
@@ -7,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 
 import java.util.List;
+import java.util.Optional;
 
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 
@@ -74,5 +76,30 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                 .setParameter("bid", batchIdHash)
                 .getSingleResult();
         return maxSeq != null ? maxSeq + 1 : 1;
+    }
+
+    public boolean existsPendingByBatchIdHashAndRange(String batchIdHash, int fromSeq, int toSeq, OutboxTarget targetChain) {
+        TypedQuery<Long> q = em.createQuery(
+                "select count(e) from OutboxEvent e where e.batchIdHash = :bid and e.seq >= :fromSeq and e.seq <= :toSeq and e.targetChain = :targetChain and e.status in (:statuses)",
+                Long.class);
+        q.setParameter("bid", batchIdHash);
+        q.setParameter("fromSeq", fromSeq);
+        q.setParameter("toSeq", toSeq);
+        q.setParameter("targetChain", targetChain);
+        q.setParameter("statuses", List.of(OutboxEvent.OutboxStatus.PENDING, OutboxEvent.OutboxStatus.PROCESSING));
+        Long count = q.getSingleResult();
+        return count > 0;
+    }
+
+    @Override
+    public Optional<OutboxEvent> findLatestProcessedByBatchIdHash(String batchIdHash) {
+        TypedQuery<OutboxEvent> q = em.createQuery(
+                "select e from OutboxEvent e where e.batchIdHash = :bid and e.status = :status order by e.createdAt desc",
+                OutboxEvent.class);
+        q.setParameter("bid", batchIdHash);
+        q.setParameter("status", OutboxEvent.OutboxStatus.SUCCESS);
+        q.setMaxResults(1);
+        List<OutboxEvent> result = q.getResultList();
+        return result.isEmpty() ? Optional.empty() : Optional.of(result.get(0));
     }
 }

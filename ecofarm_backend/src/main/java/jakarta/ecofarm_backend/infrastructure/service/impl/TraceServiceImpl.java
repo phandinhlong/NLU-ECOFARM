@@ -19,6 +19,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.TraceEventData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.VerTraceRepository;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleBatchingService;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.ecofarm_backend.infrastructure.service.ProofBundleView;
 import jakarta.ecofarm_backend.infrastructure.service.QrCodeService;
@@ -59,6 +60,9 @@ public class TraceServiceImpl implements TraceService {
 
     @Inject
     private BlockchainConfig blockchainConfig;
+
+    @Inject
+    private MerkleBatchingService merkleBatchingService;
 
     @Inject
     private MerkleTreeService merkleTreeService;
@@ -446,19 +450,27 @@ public class TraceServiceImpl implements TraceService {
 
     @Override
     public ProofBundleView buildProof(TraceView view) {
-        // Load raw data for merkle computation (CultivationEvent entities needed by MerkleTreeService)
         TraceData rawData = verTraceRepository.load(view.code());
-        List<String> leafHashes = buildLeafHashes(rawData);
-
-        List<TraceView.EventView> events = view.timeline() != null ? view.timeline() : List.of();
+        List<String> leafHashes = List.of();
         List<ProofBundleView.LeafView> leaves = new ArrayList<>();
-        for (int i = 0; i < leafHashes.size(); i++) {
-            leaves.add(new ProofBundleView.LeafView(
-                    i + 1,
-                    i < events.size() ? events.get(i).eventHash() : null,
-                    leafHashes.get(i),
-                    null
-            ));
+        List<TraceView.EventView> events = view.timeline() != null ? view.timeline() : List.of();
+
+        if (rawData != null && rawData.getEvents() != null && !rawData.getEvents().isEmpty()) {
+            try {
+                MerkleBatchingService.BatchResult batchResult = merkleBatchingService.buildBatch(rawData.getEvents(), rawData.getSaltEnc());
+                leafHashes = batchResult.leafHashes();
+                for (int i = 0; i < leafHashes.size(); i++) {
+                    TraceView.EventView ev = i < events.size() ? events.get(i) : null;
+                    List<String> proof = batchResult.proofs().get(i);
+                    leaves.add(new ProofBundleView.LeafView(
+                            i + 1,
+                            ev != null ? ev.eventHash() : null,
+                            leafHashes.get(i),
+                            proof
+                    ));
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
         }
 
         List<ProofBundleView.EventView> proofEvents = new ArrayList<>();

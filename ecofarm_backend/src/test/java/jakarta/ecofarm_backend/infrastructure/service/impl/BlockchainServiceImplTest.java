@@ -62,6 +62,7 @@ class BlockchainServiceImplTest {
         inject(service, "outboxEventService", proxy(OutboxEventService.class, (p, m, a) -> switch (m.getName()) {
             case "findNextSeqByBatchIdHash" -> 1;
             case "persist" -> { outboxPersisted++; yield null; }
+            case "findLatestProcessedByBatchIdHash" -> java.util.Optional.empty();
             default -> throw new AssertionError("Unexpected: " + m.getName());
         }));
     }

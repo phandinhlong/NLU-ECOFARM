@@ -34,11 +34,12 @@ public class BatchTaskRepositoryImpl implements BatchTaskRepository {
     }
 
     @Override
-    public List<BatchTask> findPageByBatchId(Long batchId, Long lastIndex, TaskStatus status, int limit) {
+    public List<BatchTask> findPageByBatchId(Long batchId, Long workerId, Long lastIndex, TaskStatus status, int limit) {
         return em.createQuery(
-                "select distinct t from BatchTask t left join fetch t.worker left join fetch t.assignedBy where t.batch.id = :batchId and (t.isActive is null or t.isActive = true) and (:status is null or t.status = :status) and (:lastIndex is null or t.id < :lastIndex) order by t.id desc",
+                "select distinct t from BatchTask t left join fetch t.worker left join fetch t.assignedBy where t.batch.id = :batchId and (t.isActive is null or t.isActive = true) and (:workerId is null or t.worker.id = :workerId) and (:status is null or t.status = :status) and (:lastIndex is null or t.id < :lastIndex) order by t.id desc",
                 BatchTask.class)
                 .setParameter("batchId", batchId)
+                .setParameter("workerId", workerId)
                 .setParameter("status", status)
                 .setParameter("lastIndex", lastIndex)
                 .setMaxResults(limit)

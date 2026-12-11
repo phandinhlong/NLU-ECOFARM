@@ -27,7 +27,7 @@ public class BatchTaskServiceImpl implements BatchTaskService {
     }
 
     @Override
-    public List<BatchTask> findPage(Long batchId, Long lastIndex, TaskStatus status, int limit) {
-        return this.batchTaskRepository.findPageByBatchId(batchId, lastIndex, status, limit);
+    public List<BatchTask> findPage(Long batchId, Long workerId, Long lastIndex, TaskStatus status, int limit) {
+        return this.batchTaskRepository.findPageByBatchId(batchId, workerId, lastIndex, status, limit);
     }
 }
