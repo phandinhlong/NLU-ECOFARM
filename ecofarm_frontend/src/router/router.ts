@@ -313,7 +313,7 @@ router.beforeEach(async (to) => {
   // resolveUser(false) returns null without hitting the API when there is no
   // session hint, so guest-only routes stay request-free for real guests while
   // an existing session still redirects /login to the role home.
-  const user = userStore.user ?? (await resolveUser(false));
+  const user = userStore.user ?? (await resolveUser(requiresAuth));
 
 
   if (requiresAuth && !user) {
