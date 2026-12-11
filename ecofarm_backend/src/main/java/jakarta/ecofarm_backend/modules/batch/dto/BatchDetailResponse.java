@@ -33,6 +33,7 @@ public class BatchDetailResponse {
     private Long workerCount;
     private Long eventCount;
     private List<WorkerSummaryResponse> assignedUsers;
+    private List<String> allowedNextEvents;
     private Long version;
     private Long createdAt;
     private Long updatedAt;

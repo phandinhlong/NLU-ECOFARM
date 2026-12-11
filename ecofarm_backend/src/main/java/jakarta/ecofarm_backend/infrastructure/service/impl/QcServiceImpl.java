@@ -13,6 +13,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.web3j.crypto.Hash;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -86,14 +87,27 @@ public class QcServiceImpl implements QcService {
         BatchStatus currentStatus = Optional.ofNullable(batch.getStatus())
                 .orElse(BatchStatus.DRAFT);
 
-        if (currentStatus == BatchStatus.REJECTED || currentStatus.isLocked()) {
+        if (currentStatus != BatchStatus.QUARANTINE && currentStatus != BatchStatus.SAMPLE_TESTING) {
             throw new ConflictException(ErrorCode.QC_BATCH_STATUS_INVALID,
-                    List.of("Lô đang ở trạng thái " + currentStatus + ", không thể thực hiện kiểm định chất lượng"));
+                    List.of("Lô đang ở trạng thái " + currentStatus + ", chỉ kiểm định QC được khi lô ở QUARANTINE hoặc SAMPLE_TESTING"));
         }
 
         if (command.brixSamples() == null || command.brixSamples().size() != 5 ||
                 command.weightSamples() == null || command.weightSamples().size() != 5) {
             throw new ConflictException(ErrorCode.QC_SAMPLE_COUNT_INVALID);
+        }
+
+        for (Double b : command.brixSamples()) {
+            if (b == null || Double.isNaN(b) || b < 0.0 || b > 30.0) {
+                throw new ConflictException(ErrorCode.QC_SAMPLE_VALUE_INVALID,
+                        List.of("Giá trị độ Brix phải nằm trong khoảng 0.0 - 30.0"));
+            }
+        }
+        for (Double w : command.weightSamples()) {
+            if (w == null || Double.isNaN(w) || w < 0.1 || w > 20.0) {
+                throw new ConflictException(ErrorCode.QC_SAMPLE_VALUE_INVALID,
+                        List.of("Khối lượng mẫu phải nằm trong khoảng 0.1 - 20.0 kg"));
+            }
         }
 
         double sumBrix = command.brixSamples().stream().mapToDouble(Double::doubleValue).sum();
@@ -121,9 +135,8 @@ public class QcServiceImpl implements QcService {
 
         if (QcRecordStatus.REJECTED == assessment.status()) {
             batch.applyStatus(BatchStatus.REJECTED);
-        } else if (QcRecordStatus.QC_PASSED == assessment.status()
-                && currentStatus != BatchStatus.HARVESTED) {
-            batch.applyStatus(BatchStatus.SAMPLE_TESTING);
+        } else if (currentStatus == BatchStatus.QUARANTINE) {
+            batch.fire(BatchEvent.START_SAMPLE_TESTING);
         }
 
         supersedePreviousQcRecordsAndEvents(events, command.batchId());
@@ -189,9 +202,13 @@ public class QcServiceImpl implements QcService {
                 .build();
         cultivationEventService.save(cultivationEvent);
 
+        OutboxTarget targetChain = QcRecordStatus.PENDING_REVIEW == assessment.status()
+                ? OutboxTarget.PRIVATE
+                : OutboxTarget.BOTH;
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(nextSeq)
+                .targetChain(targetChain)
                 .payload(eventPayloadJson)
                 .status(OutboxEvent.OutboxStatus.PENDING)
                 .retryCount(0)
@@ -219,7 +236,7 @@ public class QcServiceImpl implements QcService {
                 .build();
         auditLogService.persist(auditLog);
 
-        return new QcResult(newQcRecord, assessment.message());
+        return new QcResult(newQcRecord, assessment.message(), cultivationEvent.getId());
     }
 
     @Override
@@ -397,6 +414,7 @@ public class QcServiceImpl implements QcService {
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(nextSeq)
+                .targetChain(OutboxTarget.BOTH)
                 .payload(payloadJson)
                 .status(besuTxHash != null ? OutboxEvent.OutboxStatus.SUCCESS : OutboxEvent.OutboxStatus.PENDING)
                 .processedAt(besuTxHash != null ? now : null)
@@ -452,10 +470,16 @@ public class QcServiceImpl implements QcService {
         double avgBrix = evalParam.avgBrix();
         double avgWeight = evalParam.avgWeight();
 
-        int minIsolationDays = DEFAULT_MIN_ISOLATION_DAYS;
+        int minIsolationDays = Optional.ofNullable(batch.getVariety())
+                .map(Variety::getMinIsolationDays)
+                .orElse(DEFAULT_MIN_ISOLATION_DAYS);
         int growthCycleDays = Optional.ofNullable(batch.getVariety())
-                .map(Variety::getGrowthCycleDays)
+                .map(v -> v.getDaysPollinationToHarvest() != null ? v.getDaysPollinationToHarvest() : v.getGrowthCycleDays())
                 .orElse(DEFAULT_GROWTH_CYCLE_DAYS);
+        double minBrix = Optional.ofNullable(batch.getVariety())
+                .map(Variety::getMinBrix)
+                .map(BigDecimal::doubleValue)
+                .orElse(13.0);
 
         LocalDate startDate = resolveStartDate(batch, events);
         Long expectedHarvestMs = batch.getExpectedHarvestDate() != null
@@ -465,7 +489,9 @@ public class QcServiceImpl implements QcService {
                 : null);
         Long daysSinceSowing = startDate != null ? ChronoUnit.DAYS.between(startDate, LocalDate.now()) : null;
 
-        boolean brixPass = avgBrix >= 13.0 && avgBrix <= 15.0;
+        boolean brixPass = minBrix > 15.0
+                ? avgBrix >= minBrix
+                : (avgBrix >= minBrix && avgBrix <= 15.0);
         boolean weightPass = avgWeight >= 1.2 && avgWeight <= 1.8;
 
         Optional<CultivationEvent> isolationEventOpt = events.stream()

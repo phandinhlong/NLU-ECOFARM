@@ -48,11 +48,12 @@ public class BatchRepositoryImpl implements BatchRepository {
                 WHERE (b.isActive IS NULL OR b.isActive = true)
                 """);
         appendFilters(jpql, criteria);
-        jpql.append(" AND (:lastIndex IS NULL OR b.id < :lastIndex) ORDER BY b.id DESC");
+        criteria.getLastIndexFilter().ifPresent(value -> jpql.append(" AND b.id < :lastIndex"));
+        jpql.append(" ORDER BY b.id DESC");
 
         TypedQuery<Batch> query = em.createQuery(jpql.toString(), Batch.class);
         bindFilters(query, criteria);
-        query.setParameter("lastIndex", criteria.getLastIndexFilter().orElse(null));
+        criteria.getLastIndexFilter().ifPresent(value -> query.setParameter("lastIndex", value));
         query.setMaxResults(PageCriteria.LENGTH + 1);
         return query.getResultList();
     }
@@ -93,12 +94,18 @@ public class BatchRepositoryImpl implements BatchRepository {
         if (hasKeyword) {
             jpql.append(" AND LOWER(b.batchCode) LIKE :batchCodeKeyword");
         }
-        jpql.append(" AND (:lastIndex IS NULL OR b.id < :lastIndex) ORDER BY b.id DESC");
+        boolean hasLastIndex = lastIndex != null && lastIndex > 0;
+        if (hasLastIndex) {
+            jpql.append(" AND b.id < :lastIndex");
+        }
+        jpql.append(" ORDER BY b.id DESC");
 
         TypedQuery<Batch> query = em.createQuery(jpql.toString(), Batch.class)
                 .setParameter("statuses", List.of(BatchStatus.ACTIVE, BatchStatus.SHIPPED))
-                .setParameter("lastIndex", lastIndex)
                 .setMaxResults(limit + 1);
+        if (hasLastIndex) {
+            query.setParameter("lastIndex", lastIndex);
+        }
         if (hasKeyword) {
             query.setParameter("batchCodeKeyword", "%" + batchCodeKeyword.trim().toLowerCase() + "%");
         }

@@ -77,6 +77,8 @@ class QcServiceImplTest {
             case "findLatestByBatchId" -> pendingRecord;
             case "merge" -> { merged++; yield pendingRecord; }
             case "findByBatchId" -> List.of();
+            case "countByBatchId" -> 0;
+            case "persist" -> a[0];
             default -> unexpected(m.getName());
         });
         CultivationEventService eventService = proxy(CultivationEventService.class, (p, m, a) -> switch (m.getName()) {
@@ -274,5 +276,45 @@ class QcServiceImplTest {
         assertNotNull(result.eventHash());
         assertEquals(1, savedEvents);
         assertEquals(1, auditLogs);
+    }
+
+    @Test
+    void recordQcRejectsBatchOutsideQuarantineOrSampleTesting() {
+        batch.applyStatus(BatchStatus.SEEDED);
+        QcRecordCommand cmd = new QcRecordCommand(
+                1L,
+                List.of(13.5, 14.0, 14.2, 13.8, 14.5),
+                List.of(1.4, 1.5, 1.6, 1.4, 1.5),
+                true, null, System.currentTimeMillis(), "ok", null, 9L, "127.0.0.1"
+        );
+        ConflictException ex = assertThrows(ConflictException.class, () -> service.recordQc(cmd));
+        assertEquals(ErrorCode.QC_BATCH_STATUS_INVALID.getCode(), ex.getCode());
+    }
+
+    @Test
+    void recordQcRejectsOutOfRangeSampleValues() {
+        batch.applyStatus(BatchStatus.QUARANTINE);
+        QcRecordCommand cmd = new QcRecordCommand(
+                1L,
+                List.of(35.0, 14.0, 14.2, 13.8, 14.5),
+                List.of(1.4, 1.5, 1.6, 1.4, 1.5),
+                true, null, System.currentTimeMillis(), "ok", null, 9L, "127.0.0.1"
+        );
+        ConflictException ex = assertThrows(ConflictException.class, () -> service.recordQc(cmd));
+        assertEquals(ErrorCode.QC_SAMPLE_VALUE_INVALID.getCode(), ex.getCode());
+    }
+
+    @Test
+    void recordQcAdvancesQuarantineBatchToSampleTesting() {
+        batch.applyStatus(BatchStatus.QUARANTINE);
+        QcRecordCommand cmd = new QcRecordCommand(
+                1L,
+                List.of(13.5, 14.0, 14.2, 13.8, 14.5),
+                List.of(1.4, 1.5, 1.6, 1.4, 1.5),
+                true, null, System.currentTimeMillis(), "ok", null, 9L, "127.0.0.1"
+        );
+        QcResult res = service.recordQc(cmd);
+        assertEquals(BatchStatus.SAMPLE_TESTING, batch.getStatus());
+        assertEquals(QcRecordStatus.QC_PASSED, res.record().getStatus());
     }
 }

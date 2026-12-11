@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -24,5 +25,6 @@ public class HarvestRequest {
 
     private String area;
 
+    @JsonAlias("note")
     private String notes;
 }

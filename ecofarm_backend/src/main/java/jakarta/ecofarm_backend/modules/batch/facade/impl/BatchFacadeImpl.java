@@ -8,6 +8,7 @@ import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
+import jakarta.ecofarm_backend.common.enums.BatchEvent;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.ReviewAction;
@@ -38,6 +39,22 @@ public class BatchFacadeImpl implements BatchFacade {
 
     private static final DateTimeFormatter BATCH_CODE_DATE = DateTimeFormatter.ofPattern("ddMMyy");
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final EnumSet<BatchEvent> MANUAL_STAGE_EVENTS = EnumSet.of(
+            BatchEvent.SEED,
+            BatchEvent.REACH_TWO_LEAVES,
+            BatchEvent.REACH_SIX_LEAVES,
+            BatchEvent.TRAIN_VINE,
+            BatchEvent.TOP_VINE,
+            BatchEvent.SELECT_FLOWER,
+            BatchEvent.POLLINATE,
+            BatchEvent.SELECT_FRUIT,
+            BatchEvent.GROW_FRUIT,
+            BatchEvent.START_NETTING,
+            BatchEvent.START_SWEETENING,
+            BatchEvent.START_QUARANTINE,
+            BatchEvent.START_SAMPLE_TESTING,
+            BatchEvent.REJECT
+    );
 
     @Inject
     private BatchService batchService;
@@ -251,6 +268,57 @@ public class BatchFacadeImpl implements BatchFacade {
     }
 
     @Override
+    @Transactional
+    public BaseResponse<BatchDetailResponse> transitionStatus(Long batchId, TransitionBatchStatusRequest request) {
+        Long actorId = resolveActorId();
+        String ipAddr = resolveClientIp();
+        requireEngineer(actorId);
+
+        Batch batch = batchService.findById(batchId);
+        if (batch == null) {
+            throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
+        }
+
+        BatchStatus fromStatus = statusOf(batch);
+        if (fromStatus.isLocked()) {
+            throw new ConflictException(ErrorCode.BATCH_LOCKED);
+        }
+
+        BatchEvent event = request.getEvent();
+        if (!MANUAL_STAGE_EVENTS.contains(event)) {
+            throw new ConflictException(ErrorCode.EVENT_ORDER_INVALID,
+                    List.of("Sự kiện " + event + " phải thực hiện qua quy trình chuyên biệt"));
+        }
+        if (!batch.canFire(event)) {
+            throw new ConflictException(ErrorCode.EVENT_ORDER_INVALID,
+                    List.of("Không thể chuyển từ trạng thái " + fromStatus + " bằng " + event));
+        }
+
+        BatchStatus toStatus = batch.fire(event);
+        Batch saved = batchService.save(batch);
+
+        Map<String, Object> changeMap = new LinkedHashMap<>();
+        changeMap.put("fromStatus", fromStatus.name());
+        changeMap.put("toStatus", toStatus.name());
+        changeMap.put("event", event.name());
+        if (request.getNotes() != null && !request.getNotes().isBlank()) {
+            changeMap.put("notes", request.getNotes().trim());
+        }
+        auditLogService.persist(buildAuditLog(AuditLogParam.builder()
+                .actorId(actorId)
+                .action("BATCH_STATUS_TRANSITION")
+                .entityType("batches")
+                .entityId(batchId)
+                .changes(toJson(changeMap))
+                .ipAddress(ipAddr)
+                .userAgent(resolveUserAgent())
+                .timestamp(System.currentTimeMillis())
+                .build()));
+
+        return BaseResponse.build(toDetail(saved));
+    }
+
+    @Override
     public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex) {
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
         List<User> users = userService.findActiveWorkerPage(cursor, PageCriteria.LENGTH + 1);
@@ -387,7 +455,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 clientIp
         );
         QcResult result = qcService.recordQc(command);
-        return BaseResponse.build(toQcResponse(result.record(), result.message()));
+        return BaseResponse.build(toQcResponse(result.record(), result.message(), result.eventId()));
     }
 
     @Override
@@ -442,6 +510,11 @@ public class BatchFacadeImpl implements BatchFacade {
         BatchStatus status = statusOf(batch);
         Long pollinationDate = batchService.findPollinationDate(batch.getId());
 
+        List<String> allowedNextEvents = MANUAL_STAGE_EVENTS.stream()
+                .filter(batch::canFire)
+                .map(Enum::name)
+                .toList();
+
         return BatchDetailResponse.builder()
                 .id(batch.getId())
                 .batchCode(batch.getBatchCode())
@@ -462,6 +535,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 .workerCount(batchService.countAssignmentsByBatchIds(List.of(batch.getId())).getOrDefault(batch.getId(), 0L))
                 .eventCount(batchService.countEvents(batch.getId()))
                 .assignedUsers(batchService.findAssignments(batch.getId()).stream().map(BatchAssignment::getAssignee).map(this::toWorker).toList())
+                .allowedNextEvents(allowedNextEvents)
                 .version(batch.getVersion())
                 .createdAt(batch.getCreatedAt())
                 .updatedAt(batch.getUpdatedAt())
@@ -635,6 +709,11 @@ public class BatchFacadeImpl implements BatchFacade {
     }
 
     private QcResponse toQcResponse(QcRecord record, String message) {
+        return toQcResponse(record, message, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private QcResponse toQcResponse(QcRecord record, String message, Long eventId) {
         Map<String, Object> testResults = Optional.ofNullable(
                         fromJson(record.getTestResults(), new TypeReference<Map<String, Object>>() {}))
                 .orElse(Map.of());
@@ -652,9 +731,13 @@ public class BatchFacadeImpl implements BatchFacade {
         Long inspectedById = Optional.ofNullable(record.getInspectedByUser()).map(User::getId).orElse(null);
         Long reviewedById = Optional.ofNullable(record.getReviewedByUser()).map(User::getId).orElse(null);
         String actorRef = inspectedById != null ? "usr_" + inspectedById : null;
+        Map<String, Object> criteriaEvaluation = testResults.get("criteriaEvaluation") instanceof Map<?, ?> map
+                ? (Map<String, Object>) map
+                : null;
 
         return QcResponse.builder()
                 .id(record.getId())
+                .eventId(eventId)
                 .batchId(batchId)
                 .batchCode(batchCode)
                 .status(record.getStatus())
@@ -666,6 +749,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 .passed(asBoolean(testResults.get("passed")))
                 .attemptNumber(asInteger(testResults.get("attemptNumber")))
                 .failureReason(asString(testResults.get("failureReason")))
+                .quarantineDaysActual(asLong(testResults.get("quarantineDaysActual")))
                 .quarantineDaysRequired(asInteger(testResults.get("quarantineDaysRequired")))
                 .quarantineDaysDeficit(asInteger(testResults.get("quarantineDaysDeficit")))
                 .brixSamples(asDoubleList(testResults.get("brixSamples")))
@@ -674,15 +758,22 @@ public class BatchFacadeImpl implements BatchFacade {
                 .inspectedBy(inspectedById)
                 .inspectedAt(record.getInspectedAt())
                 .actorRef(actorRef)
+                .adminDecision(asString(testResults.get("adminDecision")))
+                .adminNote(asString(testResults.get("adminNote")))
                 .reviewedBy(reviewedById)
                 .reviewedAt(record.getReviewedAt())
                 .systemSuggestedPassed(asBoolean(testResults.get("systemSuggestedPassed")))
                 .expectedHarvestDate(expectedHarvestMs)
                 .daysSinceSowing(daysSinceSowing)
+                .criteriaEvaluation(criteriaEvaluation)
                 .testResults(testResults)
                 .notes(record.getNotes())
                 .message(message)
                 .build();
+    }
+
+    private static Long asLong(Object value) {
+        return value instanceof Number n ? n.longValue() : null;
     }
 
     private static Double asDouble(Object value) {

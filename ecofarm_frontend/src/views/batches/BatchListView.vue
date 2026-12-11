@@ -17,7 +17,10 @@ import { batchService } from '@/api/services/batch.service'
 import { useBatchFormStore, useUserStore } from '@/stores'
 import {
   STATUS_META,
+  dateInputToEpochMs,
+  epochMsToDateInput,
   formatDate,
+  isCultivatingStatus,
   previewBatchCode,
   type Batch,
   type BatchCreateInput,
@@ -29,9 +32,9 @@ import {
 type BatchSortKey =
   | 'createdAt'
   | 'batchCode'
-  | 'greenhouseCode'
+  | 'greenhouseName'
   | 'varietyName'
-  | 'sowDate'
+  | 'startDate'
   | 'status'
   | 'workerCount'
 type SortDirection = 'asc' | 'desc'
@@ -54,9 +57,9 @@ const queryNumber = (value: unknown) => {
 const validSortKeys = new Set<BatchSortKey>([
   'createdAt',
   'batchCode',
-  'greenhouseCode',
+  'greenhouseName',
   'varietyName',
-  'sowDate',
+  'startDate',
   'status',
   'workerCount',
 ])
@@ -97,7 +100,7 @@ const statuses = Object.entries(STATUS_META) as [BatchStatus, (typeof STATUS_MET
 
 const greenhouseFilterItems = computed(() => [
   { value: '', label: 'Tất cả nhà màng' },
-  ...greenhouseOptions.value.map((item) => ({ value: item.id, label: item.code, meta: item.name })),
+  ...greenhouseOptions.value.map((item) => ({ value: item.id, label: item.name, meta: item.location ?? undefined })),
 ])
 
 const sortOptions: { value: string; label: string }[] = [
@@ -105,8 +108,8 @@ const sortOptions: { value: string; label: string }[] = [
   { value: 'createdAt:asc', label: 'Cũ nhất trước' },
   { value: 'batchCode:asc', label: 'Mã lô A–Z' },
   { value: 'batchCode:desc', label: 'Mã lô Z–A' },
-  { value: 'sowDate:desc', label: 'Ngày xuống giống mới nhất' },
-  { value: 'sowDate:asc', label: 'Ngày xuống giống cũ nhất' },
+  { value: 'startDate:desc', label: 'Ngày bắt đầu mới nhất' },
+  { value: 'startDate:asc', label: 'Ngày bắt đầu cũ nhất' },
   { value: 'workerCount:desc', label: 'Nhiều công nhân nhất' },
   { value: 'workerCount:asc', label: 'Ít công nhân nhất' },
 ]
@@ -133,10 +136,8 @@ const statusLabel = (status: BatchStatus) => STATUS_META[status].label
 const expectedOf = (row: Batch) => formatDate(row.expectedHarvestDate)
 
 const daysInCultivation = (row: Batch) => {
-  if (!row.sowDate) return null
-  const sown = new Date(row.sowDate)
-  if (Number.isNaN(sown.getTime())) return null
-  const days = Math.floor((Date.now() - sown.getTime()) / 86_400_000)
+  if (!row.startDate) return null
+  const days = Math.floor((Date.now() - row.startDate) / 86_400_000)
   return days >= 0 ? days : null
 }
 
@@ -170,9 +171,9 @@ const focus = computed(() => {
   const count = (status: Batch['status']) => list.filter((r) => r.status === status).length
   return {
     total: list.length,
-    growing: count('GROWING'),
+    cultivating: list.filter((r) => isCultivatingStatus(r.status)).length,
     draft: count('DRAFT'),
-    harvested: count('HARVESTED') + count('QC_PASSED'),
+    testingOrHarvested: count('SAMPLE_TESTING') + count('HARVESTED'),
     active: count('ACTIVE') + count('SHIPPED'),
     open: list.filter((r) => !['ACTIVE', 'SHIPPED', 'RECALLED'].includes(r.status)).length,
   }
@@ -181,7 +182,7 @@ const focus = computed(() => {
 const filteredRows = computed(() => {
   const filtered = loadedRows.value.filter((row) => {
     if (!dateFrom.value && !dateTo.value) return true
-    const value = row.sowDate?.slice(0, 10)
+    const value = epochMsToDateInput(row.startDate)
     if (!value) return false
     if (dateFrom.value && value < dateFrom.value) return false
     if (dateTo.value && value > dateTo.value) return false
@@ -356,26 +357,34 @@ const generalError = ref('')
 const greenhouseOptionItems = computed(() =>
   greenhouseOptions.value.map((item) => ({
     value: item.id,
-    label: item.code,
-    meta: item.name,
+    label: item.code ? `${item.code} · ${item.name}` : item.name,
+    meta: item.location ?? undefined,
   })),
 )
 
 const varietyOptionItems = computed(() =>
-  varietyOptions.value.map((item) => ({
-    value: item.id,
-    label: item.name,
-    meta: item.code,
-  })),
+  varietyOptions.value.map((item) => {
+    const days = item.daysPollinationToHarvest ?? item.growthCycleDays
+    const parts = [
+      days ? `${days} ngày` : null,
+      item.minBrix != null ? `Brix ≥ ${item.minBrix}°` : null,
+      item.minIsolationDays != null ? `Cách ly ${item.minIsolationDays} ngày` : null,
+    ].filter(Boolean)
+    return {
+      value: item.id,
+      label: item.code ? `${item.code} · ${item.name}` : item.name,
+      meta: parts.length ? parts.join(' · ') : undefined,
+    }
+  }),
 )
 
 const selectedVariety = computed(() => varietyOptions.value.find((item) => item.id === form.varietyId))
 const selectedGreenhouse = computed(() => greenhouseOptions.value.find((item) => item.id === form.greenhouseId))
 const codePreview = computed(() => {
-  if (!selectedGreenhouse.value || !form.sowDate) return '—'
+  if (!selectedGreenhouse.value || !form.startDate) return '—'
   return previewBatchCode(
-    selectedGreenhouse.value.code,
-    form.sowDate,
+    selectedGreenhouse.value.id,
+    form.startDate,
     loadedRows.value.map((row) => row.batchCode),
   )
 })
@@ -397,10 +406,18 @@ const submitCreate = () => {
   if (createMutation.isPending.value) return
   formErrors.value = {}
   generalError.value = ''
+  const startMs = dateInputToEpochMs(form.startDate)
+  if (!startMs) {
+    formErrors.value = { startDate: 'Vui lòng chọn ngày bắt đầu.' }
+    return
+  }
+  const qty = Number(form.quantityPlanted)
   const input: BatchCreateInput = {
     greenhouseId: Number(form.greenhouseId) || 0,
     varietyId: Number(form.varietyId) || 0,
-    sowDate: form.sowDate,
+    startDate: startMs,
+    quantityPlanted: Number.isFinite(qty) && qty > 0 ? Math.trunc(qty) : null,
+    notes: form.notes.trim() || null,
   }
   createMutation.mutate(input, {
     onSuccess: (batch) => {
@@ -436,7 +453,8 @@ onMounted(reload)
       :tone="focus.open > 0 ? 'agri' : 'tech'"
       :items="[
         { label: 'Bản nháp', value: focus.draft, tone: 'muted' },
-        { label: 'Sẵn sàng thu hoạch', value: focus.harvested, tone: focus.harvested > 0 ? 'warn' : 'muted' },
+        { label: 'Đang canh tác', value: focus.cultivating },
+        { label: 'Kiểm định / Thu hoạch', value: focus.testingOrHarvested, tone: focus.testingOrHarvested > 0 ? 'warn' : 'muted' },
         { label: 'Đã kích hoạt tem', value: focus.active, tone: 'ok' },
       ]"
     />
@@ -583,11 +601,11 @@ onMounted(reload)
                       />
                     </button>
                   </th>
-                  <th scope="col" :aria-sort="ariaSort('greenhouseCode')">
-                    <button type="button" class="ef-sort" @click="toggleSort('greenhouseCode')">
+                  <th scope="col" :aria-sort="ariaSort('greenhouseName')">
+                    <button type="button" class="ef-sort" @click="toggleSort('greenhouseName')">
                       Nhà màng
                       <FontAwesomeIcon
-                        v-if="sortKey === 'greenhouseCode'"
+                        v-if="sortKey === 'greenhouseName'"
                         :icon="sortDir === 'asc' ? 'sort-up' : 'sort-down'"
                         aria-hidden="true"
                       />
@@ -630,7 +648,7 @@ onMounted(reload)
                       {{ row.batchCode }}
                     </RouterLink>
                   </td>
-                  <td class="ef-nowrap">{{ row.greenhouseCode }}</td>
+                  <td class="ef-nowrap">{{ row.greenhouseName }}</td>
                   <td class="ef-variety-cell">{{ row.varietyName }}</td>
                   <td class="ef-nowrap">
                     <span v-if="daysInCultivation(row) !== null" class="ef-daycount">
@@ -661,7 +679,7 @@ onMounted(reload)
                 >
                   {{ row.batchCode }}
                 </RouterLink>
-                <span class="ef-mcard__sub">{{ row.varietyName }} · {{ row.greenhouseCode }}</span>
+                <span class="ef-mcard__sub">{{ row.varietyName }} · {{ row.greenhouseName }}</span>
               </div>
               <SoftBadge :variant="badgeTone(row.status)" :label="statusLabel(row.status)" />
             </div>
@@ -670,8 +688,8 @@ onMounted(reload)
 
             <dl class="ef-mcard__meta">
               <div>
-                <dt>Xuống giống</dt>
-                <dd>{{ formatDate(row.sowDate) }}</dd>
+                <dt>Ngày bắt đầu</dt>
+                <dd>{{ formatDate(row.startDate) }}</dd>
               </div>
               <div>
                 <dt>Thu hoạch dự kiến</dt>
@@ -752,14 +770,31 @@ onMounted(reload)
             :options="varietyOptionItems"
           />
           <p v-if="selectedVariety" class="ef-help">
-            Thu hoạch sau thụ phấn: {{ selectedVariety.daysPollinationToHarvest }} ngày
+            <template v-if="selectedVariety.daysPollinationToHarvest ?? selectedVariety.growthCycleDays">
+              Thu hoạch dự kiến: {{ selectedVariety.daysPollinationToHarvest ?? selectedVariety.growthCycleDays }} ngày
+            </template>
+            <template v-if="selectedVariety.minBrix != null">
+              · Độ Brix tối thiểu: {{ selectedVariety.minBrix }}°Bx
+            </template>
+            <template v-if="selectedVariety.minIsolationDays != null">
+              · Cách ly tối thiểu: {{ selectedVariety.minIsolationDays }} ngày
+            </template>
           </p>
           <p v-if="formErrors.varietyId" class="ef-error">{{ formErrors.varietyId }}</p>
         </div>
         <div>
-          <span class="form-label d-block">Ngày xuống giống</span>
-          <EfDatePicker id="new-sow" v-model="form.sowDate" label="ngày xuống giống" />
-          <p v-if="formErrors.sowDate" class="ef-error">{{ formErrors.sowDate }}</p>
+          <span class="form-label d-block">Ngày bắt đầu</span>
+          <EfDatePicker id="new-start" v-model="form.startDate" label="ngày bắt đầu" />
+          <p v-if="formErrors.startDate" class="ef-error">{{ formErrors.startDate }}</p>
+        </div>
+        <div>
+          <label class="form-label" for="new-qty">Số lượng cây trồng</label>
+          <BFormInput id="new-qty" v-model="form.quantityPlanted" type="number" min="1" placeholder="Tuỳ chọn" />
+          <p v-if="formErrors.quantityPlanted" class="ef-error">{{ formErrors.quantityPlanted }}</p>
+        </div>
+        <div>
+          <label class="form-label" for="new-notes">Ghi chú</label>
+          <BFormTextarea id="new-notes" v-model="form.notes" rows="2" placeholder="Ghi chú thêm (tuỳ chọn)" />
         </div>
         <div>
           <label class="form-label" for="new-code">Mã lô (dự kiến)</label>

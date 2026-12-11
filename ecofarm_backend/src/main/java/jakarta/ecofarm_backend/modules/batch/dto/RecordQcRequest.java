@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.batch.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -35,6 +36,7 @@ public class RecordQcRequest {
     private Long harvestDate;
 
     @Size(max = 1000, message = "Ghi chú không quá 1000 ký tự")
+    @JsonAlias("note")
     private String notes;
 
     @Positive(message = "Thời gian xảy ra phải là số dương")

@@ -17,6 +17,7 @@ import java.util.Map;
 @NoArgsConstructor
 public class QcResponse {
     private Long id;
+    private Long eventId;
     private Long batchId;
     private String batchCode;
     private QcRecordStatus status;
@@ -28,6 +29,7 @@ public class QcResponse {
     private Boolean passed;
     private Integer attemptNumber;
     private String failureReason;
+    private Long quarantineDaysActual;
     private Integer quarantineDaysRequired;
     private Integer quarantineDaysDeficit;
     private List<Double> brixSamples;
@@ -36,11 +38,14 @@ public class QcResponse {
     private Long inspectedBy;
     private Long inspectedAt;
     private String actorRef;
+    private String adminDecision;
+    private String adminNote;
     private Long reviewedBy;
     private Long reviewedAt;
     private Boolean systemSuggestedPassed;
     private Long expectedHarvestDate;
     private Long daysSinceSowing;
+    private Map<String, Object> criteriaEvaluation;
     private Map<String, Object> testResults;
     private String notes;
     private String message;
