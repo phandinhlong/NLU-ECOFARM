@@ -39,6 +39,9 @@ public class CultivationEvent extends BaseEntity {
     @Column(name = "event_hash")
     private String eventHash;
 
+    @Column(name = "prev_hash", columnDefinition = "VARCHAR(66)")
+    private String prevHash;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status")
     private EventChainStatus status;
@@ -81,6 +84,12 @@ public class CultivationEvent extends BaseEntity {
 
     @Column(name = "recorded_at")
     private Long recordedAt;
+
+    @Column(name = "anchored")
+    private Boolean anchored;
+
+    @Column(name = "merkle_proof", columnDefinition = "TEXT")
+    private String merkleProof;
 
     @Column(name = "client_event_id", unique = true)
     private String clientEventId;

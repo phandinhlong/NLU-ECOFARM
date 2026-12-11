@@ -39,32 +39,6 @@ class BlockchainAnchoringServiceImplTest {
     }
 
     @Test
-    void shouldAnchorPublicRequiresBatchIdAndPublishFlag() {
-        BatchRepository batches = proxy(BatchRepository.class, (p, m, a) ->
-                "findById".equals(m.getName()) && Long.valueOf(7L).equals(a[0])
-                        ? Batch.builder().id(7L).publishPublic(true).build()
-                        : null);
-        inject(service, "batchRepository", batches);
-
-        JsonNode withId = invokePrivate(service, "parsePayload", "{\"batchId\":7}");
-        JsonNode empty = invokePrivate(service, "parsePayload", "{}");
-        boolean yes = invokePrivate(service, "shouldAnchorPublic", withId);
-        assertTrue(yes, "publishPublic batch should anchor publicly");
-
-        inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) ->
-                "findById".equals(m.getName())
-                        ? Batch.builder().id(7L).publishPublic(false).build()
-                        : null));
-        boolean no = invokePrivate(service, "shouldAnchorPublic", withId);
-        assertFalse(no, "non-public batch must stay private-only");
-
-        boolean nullPayload = invokePrivate(service, "shouldAnchorPublic", (JsonNode) null);
-        boolean noId = invokePrivate(service, "shouldAnchorPublic", empty);
-        assertFalse(nullPayload);
-        assertFalse(noId, "missing batchId defaults to private-only");
-    }
-
-    @Test
     void privateChainIdFailsOpenToNullWhenConfigInvalid() {
         BlockchainConfig config = new BlockchainConfig();
         config.setPrivateNetworkId("1337");
@@ -113,7 +87,7 @@ class BlockchainAnchoringServiceImplTest {
         invokePrivate(service, "upsertAnchor", snapshot, 1337, "0xTX", 50L, "http://explorer/0xTX");
 
         assertEquals(100L, existing.getId(), "retry should update the existing anchor, not create a duplicate");
-        assertEquals("SUBMITTED", existing.getStatus());
+        assertEquals("SUBMITTED", existing.getStatus() != null ? existing.getStatus().name() : null);
         assertEquals("0xTX", existing.getTxHash());
         assertEquals(50L, existing.getBlockNumber());
     }
@@ -134,7 +108,7 @@ class BlockchainAnchoringServiceImplTest {
         assertNotNull(merged.get());
         assertNull(merged.get().getId(), "brand-new anchor has no id yet");
         assertEquals(80002, merged.get().getChainId());
-        assertEquals("SUBMITTED", merged.get().getStatus());
+        assertEquals("SUBMITTED", merged.get().getStatus() != null ? merged.get().getStatus().name() : null);
     }
 
     @Test
@@ -143,21 +117,21 @@ class BlockchainAnchoringServiceImplTest {
         Anchor anchor = new Anchor();
         anchor.setSnapshot(snapshot);
 
-        Batch anchoring = Batch.builder().id(1L).status("ANCHORING").build();
+        Batch anchoring = Batch.builder().id(1L).status(jakarta.ecofarm_backend.common.enums.BatchStatus.ANCHORING).build();
         inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return anchoring;
             return null;
         }));
         invokePrivate(service, "markBatchActive", anchor);
-        assertEquals("ACTIVE", anchoring.getStatus());
+        assertEquals("ACTIVE", anchoring.getStatus() != null ? anchoring.getStatus().name() : null);
 
-        Batch active = Batch.builder().id(2L).status("ACTIVE").build();
+        Batch active = Batch.builder().id(2L).status(jakarta.ecofarm_backend.common.enums.BatchStatus.ACTIVE).build();
         inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> {
             if ("findBySnapshotId".equals(m.getName())) return active;
             return null;
         }));
         invokePrivate(service, "markBatchActive", anchor);
-        assertEquals("ACTIVE", active.getStatus(), "idempotent: already-active batch unchanged");
+        assertEquals("ACTIVE", active.getStatus() != null ? active.getStatus().name() : null, "idempotent: already-active batch unchanged");
 
         Anchor noSnapshot = new Anchor();
         assertDoesNotThrow(() -> invokePrivate(service, "markBatchActive", noSnapshot));

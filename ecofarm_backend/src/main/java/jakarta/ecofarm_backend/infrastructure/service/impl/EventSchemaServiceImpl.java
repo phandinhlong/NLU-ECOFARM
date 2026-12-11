@@ -29,7 +29,7 @@ public class EventSchemaServiceImpl implements EventSchemaService {
     public List<String> validate(EventType type, Map<String, Object> data) {
         List<String> fields = REQUIRED.get(type);
         if (fields == null) {
-            return Collections.emptyList();
+            return List.of("Invalid event type: " + type.name());
         }
         if (data == null) {
             data = Collections.emptyMap();

@@ -1,0 +1,113 @@
+/* =============================================================================
+   Empty, loading, meta
+   ========================================================================== */
+
+.ef-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-5);
+  text-align: center;
+}
+
+.ef-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: 1.5rem;
+}
+
+.ef-empty__title {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.ef-empty__text {
+  max-width: 46ch;
+  font-size: var(--fs-sm);
+  color: var(--ink-500);
+}
+
+.ef-skeleton {
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--color-border) 25%,
+    var(--color-surface-muted) 50%,
+    var(--color-border) 75%
+  );
+  background-size: 200% 100%;
+  animation: ef-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes ef-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-skeleton {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.ef-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+/* Mã lô / mã nhà màng / mã giống phải nằm nguyên một dòng: trình duyệt coi dấu
+   "-" là điểm ngắt dòng hợp lệ nên "GH-MWZ4BG1Q" từng bị bẻ thành "GH-" +
+   "MWZ4BG1Q". Bọc mã trong lớp này để cả mã xuống dòng như một khối. */
+.ef-nowrap {
+  white-space: nowrap;
+}
+
+.ef-meta__label {
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+}
+
+.ef-meta__value {
+  margin-top: 4px;
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--ink-900);
+  /* `break-word` thay vì `anywhere`: mã "GH-MWZ4BG1Q" đủ ngắn nên xuống dòng
+     tại dấu "·" giữa mã nhà màng và tên, thay vì bị bẻ đôi thành "GH-" /
+     "MWZ4BG1Q" như trước. */
+  overflow-wrap: break-word;
+}
+
+.ef-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+  color: var(--ink-700);}
+
+.ef-hash {
+  padding: 8px 8px;
+  border: 1px solid var(--line);  border-radius: var(--radius-md);  background: var(--tech-soft);  border-color: var(--tech-border);  font-family: var(--font-mono);  font-size: var(--fs-xs);  line-height: 1.5;  overflow-wrap: anywhere;  color: var(--tech-700);}
+
+.ef-divider {
+  height: 1px;  background: var(--line);  border: 0;  margin: var(--space-4) 0;}
+

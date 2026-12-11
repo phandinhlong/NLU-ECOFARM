@@ -1,7 +1,10 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import jakarta.ecofarm_backend.common.enums.ShipmentEvent;
+import jakarta.ecofarm_backend.common.enums.ShipmentStatus;
 import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,14 +37,33 @@ public class Shipment extends BaseEntity {
     @Column(name = "received_at")
     private Long receivedAt;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status")
-    private String status;
+    @Setter(AccessLevel.NONE)
+    private ShipmentStatus status;
 
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
+    public ShipmentStatus fire(ShipmentEvent event) {
+        if (status == null) {
+            throw new IllegalStateException("Cannot fire event " + event + " on null status");
+        }
+        ShipmentStatus target = status.fire(event);
+        this.status = target;
+        return target;
+    }
+
+    public boolean canFire(ShipmentEvent event) {
+        return status != null && status.canFire(event);
+    }
+
+    public void applyStatus(ShipmentStatus next) {
+        this.status = next;
+    }
+
     @Override
     public String toString() {
-        return "Shipment{id=" + getId() + ", destination='" + destination + "', status='" + status + "'}";
+        return "Shipment{id=" + getId() + ", destination='" + destination + "', status=" + status + "}";
     }
 }

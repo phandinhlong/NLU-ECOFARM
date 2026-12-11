@@ -2,6 +2,7 @@ package jakarta.ecofarm_backend.modules.catalog;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.GreenhouseStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
@@ -33,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CatalogActiveUpdateTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final Greenhouse greenhouse = Greenhouse.builder()
-            .id(1L).code("GH-1").name("Greenhouse").status("ACTIVE").version(3L).build();
+            .id(1L).code("GH-1").name("Greenhouse").status(GreenhouseStatus.ACTIVE).version(3L).build();
     private final Variety variety = Variety.builder()
             .id(2L).code("VAR-1").name("Variety").version(3L).build();
     private final Certificate certificate = Certificate.builder()
@@ -107,7 +108,7 @@ class CatalogActiveUpdateTest {
         assertSame(greenhouse, variety.getBatches().get(0).getGreenhouse());
         assertEquals(1, greenhouse.getBatches().size());
         assertEquals(1, greenhouse.getCertificates().size());
-        assertEquals("ACTIVE", greenhouse.getStatus());
+        assertEquals(GreenhouseStatus.ACTIVE, greenhouse.getStatus());
         assertEquals(3, saves);
     }
 

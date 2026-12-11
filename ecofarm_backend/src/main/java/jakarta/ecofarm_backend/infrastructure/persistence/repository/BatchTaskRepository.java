@@ -12,5 +12,5 @@ public interface BatchTaskRepository {
 
     Optional<BatchTask> findById(Long id);
 
-    List<BatchTask> findPageByBatchId(Long batchId, Long lastIndex, TaskStatus status, int limit);
+    List<BatchTask> findPageByBatchId(Long batchId, Long workerId, Long lastIndex, TaskStatus status, int limit);
 }

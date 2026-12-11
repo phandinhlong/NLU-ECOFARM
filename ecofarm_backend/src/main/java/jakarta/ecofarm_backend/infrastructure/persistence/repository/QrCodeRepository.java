@@ -1,6 +1,7 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
+import jakarta.ecofarm_backend.common.enums.QrCodeStatus;
 import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -66,7 +67,7 @@ public class QrCodeRepository {
         return max != null ? max : 0;
     }
 
-    public int countByPackageIdAndStatus(Long packageId, String status) {
+    public int countByPackageIdAndStatus(Long packageId, QrCodeStatus status) {
         Long cnt = em.createQuery(
                         "select count(q) from QrCode q where q.pkg.id = :packageId and q.status = :status",
                         Long.class)

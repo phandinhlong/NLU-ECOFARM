@@ -1,12 +1,11 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.common.dto.request.HarvestBatchParam;
-import jakarta.ecofarm_backend.common.dto.request.HarvestRequest;
-import jakarta.ecofarm_backend.common.dto.request.RecordQcRequest;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcParam;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcRequest;
-import jakarta.ecofarm_backend.common.dto.response.HarvestResponse;
-import jakarta.ecofarm_backend.common.dto.response.QcResponse;
+import jakarta.ecofarm_backend.common.enums.ReviewAction;
+import jakarta.ecofarm_backend.infrastructure.service.HarvestCommand;
+import jakarta.ecofarm_backend.infrastructure.service.HarvestResult;
+import jakarta.ecofarm_backend.infrastructure.service.QcRecordCommand;
+import jakarta.ecofarm_backend.infrastructure.service.QcReviewCommand;
+import jakarta.ecofarm_backend.infrastructure.service.QcResult;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
@@ -17,16 +16,18 @@ import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QcRecord;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Role;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.Role;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
+import jakarta.ecofarm_backend.common.enums.QcRecordStatus;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.QcRecordService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
-import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -50,9 +51,9 @@ class QcServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        batch = Batch.builder().id(1L).batchCode("DL-TEST").status("QC_PASSED").build();
+        batch = Batch.builder().id(1L).batchCode("DL-TEST").status(BatchStatus.QC_PASSED).build();
         reviewer = user(9L, RoleEnum.ADMIN);
-        pendingRecord = QcRecord.builder().id(5L).batch(batch).status("PENDING_REVIEW")
+        pendingRecord = QcRecord.builder().id(5L).batch(batch).status(QcRecordStatus.PENDING_REVIEW)
                 .clientEventId("evt-1").build();
         linkedEvent = CultivationEvent.builder().id(7L).clientEventId("evt-1").build();
         merged = savedEvents = savedBatches = auditLogs = 0;
@@ -112,10 +113,12 @@ class QcServiceImplTest {
                 .variety(Variety.builder().minIsolationDays(15).build())
                 .sowDate(LocalDate.now().minusDays(60)).build();
         List<CultivationEvent> events = isolation == null ? List.of() : List.of(isolation);
-        RecordQcRequest request = RecordQcRequest.builder().passed(passed)
-                .harvestDate(LocalDate.now().toString()).build();
+        QcRecordCommand command = new QcRecordCommand(
+                2L, List.of(), List.of(), passed, null,
+                LocalDate.now().toString(), null, null, "evt-test", 9L, "127.0.0.1"
+        );
         return invokePrivate(service, "evaluateQc", QcServiceImpl.EvaluateQcParam.builder()
-                .batch(varietyBatch).events(events).request(request)
+                .batch(varietyBatch).events(events).command(command)
                 .currentAttempt(attempt).avgBrix(brix).avgWeight(weight).build());
     }
 
@@ -128,7 +131,7 @@ class QcServiceImplTest {
     void noIsolationEventEngineerConfirmsPass() {
         QcServiceImpl.QcAssessment a = assess(true, 14.0, 1.5, null, 1);
         assertTrue(a.passed());
-        assertEquals("QC_PASSED", a.status());
+        assertEquals(QcRecordStatus.QC_PASSED, a.status());
         assertEquals(0, a.deficitDays());
         assertFalse(a.systemSuggestedPassed());
     }
@@ -137,7 +140,7 @@ class QcServiceImplTest {
     void noIsolationEventWithoutEngineerConfirmationWaitsForReview() {
         QcServiceImpl.QcAssessment a = assess(false, 14.0, 1.5, null, 1);
         assertFalse(a.passed());
-        assertEquals("PENDING_REVIEW", a.status());
+        assertEquals(QcRecordStatus.PENDING_REVIEW, a.status());
         assertEquals("WAITING_ADMIN_ISOLATION_APPROVAL", a.failureReason());
     }
 
@@ -145,7 +148,7 @@ class QcServiceImplTest {
     void enoughIsolationDaysAndQualityPass() {
         QcServiceImpl.QcAssessment a = assess(true, 14.0, 1.5, isolationDaysAgo(20), 1);
         assertTrue(a.passed());
-        assertEquals("QC_PASSED", a.status());
+        assertEquals(QcRecordStatus.QC_PASSED, a.status());
         assertEquals(0, a.deficitDays());
         assertEquals(20L, a.actualIsolationDays());
         assertTrue(a.systemSuggestedPassed());
@@ -155,7 +158,7 @@ class QcServiceImplTest {
     void isolationDeficitWithoutOverrideRejectsWithDeficit() {
         QcServiceImpl.QcAssessment a = assess(false, 14.0, 1.5, isolationDaysAgo(5), 1);
         assertFalse(a.passed());
-        assertEquals("REJECTED", a.status());
+        assertEquals(QcRecordStatus.REJECTED, a.status());
         assertEquals(10, a.deficitDays());
         assertEquals("QUARANTINE_NOT_MET:DEFICIT_10", a.failureReason());
     }
@@ -164,53 +167,53 @@ class QcServiceImplTest {
     void isolationDeficitWithEngineerOverrideStillPassesButSuggestionIsFalse() {
         QcServiceImpl.QcAssessment a = assess(true, 14.0, 1.5, isolationDaysAgo(5), 1);
         assertTrue(a.passed());
-        assertEquals("QC_PASSED", a.status());
+        assertEquals(QcRecordStatus.QC_PASSED, a.status());
         assertFalse(a.systemSuggestedPassed());
     }
 
     @Test
     void thirdFailedAttemptBecomesRejected() {
         QcServiceImpl.QcAssessment a = assess(false, 12.0, 2.0, isolationDaysAgo(20), 3);
-        assertEquals("REJECTED", a.status());
+        assertEquals(QcRecordStatus.REJECTED, a.status());
         assertEquals("QUALITY_NOT_MET", a.failureReason());
     }
 
     @Test
     void earlierFailedAttemptAllowsRetry() {
         QcServiceImpl.QcAssessment a = assess(false, 12.0, 2.0, isolationDaysAgo(20), 1);
-        assertEquals("FAILED", a.status());
+        assertEquals(QcRecordStatus.FAILED, a.status());
         assertFalse(a.systemSuggestedPassed());
     }
 
-    private ReviewQcParam reviewParam(String decision, String note) {
-        return ReviewQcParam.builder().batchId(1L).adminId(9L)
-                .request(ReviewQcRequest.builder().decision(decision).note(note).build()).build();
+    private QcReviewCommand reviewCommand(String decision, String note) {
+        ReviewAction action = ReviewAction.fromCode(decision);
+        return new QcReviewCommand(1L, action, note, 9L, "127.0.0.1");
     }
 
     @Test
     void approveMovesRecordAndBatchToQcPassed() {
-        QcResponse response = service.reviewQc(reviewParam("approved", "  hop le  "));
-        assertEquals("QC_PASSED", pendingRecord.getStatus());
+        QcResult result = service.reviewQc(reviewCommand("APPROVED", "  hop le  "));
+        assertEquals(QcRecordStatus.QC_PASSED, pendingRecord.getStatus());
         assertTrue(pendingRecord.getPassed());
         assertEquals("APPROVED", pendingRecord.getAdminDecision());
         assertEquals("hop le", pendingRecord.getAdminNote());
-        assertEquals("QC_PASSED", batch.getStatus());
+        assertEquals(BatchStatus.QC_PASSED, batch.getStatus());
         assertEquals(EventReviewStatus.APPROVED, linkedEvent.getReviewStatus());
         assertEquals(EventChainStatus.CONFIRMED, linkedEvent.getStatus());
         assertEquals(1, merged);
         assertEquals(1, savedEvents);
         assertEquals(1, savedBatches);
         assertEquals(1, auditLogs);
-        assertEquals("QC_PASSED", response.getStatus());
+        assertEquals(QcRecordStatus.QC_PASSED, result.record().getStatus());
     }
 
     @Test
     void rejectSetsFailureReasonAndEventRejectReason() {
-        service.reviewQc(reviewParam("REJECTED", "khong dat"));
-        assertEquals("REJECTED", pendingRecord.getStatus());
+        service.reviewQc(reviewCommand("REJECTED", "khong dat"));
+        assertEquals(QcRecordStatus.REJECTED, pendingRecord.getStatus());
         assertFalse(pendingRecord.getPassed());
         assertEquals("REVIEW_REJECTED: khong dat", pendingRecord.getFailureReason());
-        assertEquals("REJECTED", batch.getStatus());
+        assertEquals(BatchStatus.REJECTED, batch.getStatus());
         assertEquals(EventReviewStatus.REJECTED, linkedEvent.getReviewStatus());
         assertEquals(EventChainStatus.SUPERSEDED, linkedEvent.getStatus());
         assertEquals("khong dat", linkedEvent.getRejectReason());
@@ -219,7 +222,7 @@ class QcServiceImplTest {
     @Test
     void blankNoteIsRejectedBeforeAnyMutation() {
         ConflictException ex = assertThrows(ConflictException.class,
-                () -> service.reviewQc(reviewParam("APPROVED", "   ")));
+                () -> service.reviewQc(reviewCommand("APPROVED", "   ")));
         assertEquals(ErrorCode.QC_ADMIN_NOTE_REQUIRED.getCode(), ex.getCode());
         assertEquals(0, merged);
     }
@@ -228,45 +231,39 @@ class QcServiceImplTest {
     void nonReviewerRoleIsDenied() {
         reviewer = user(9L, RoleEnum.FARMER);
         assertThrows(PermissionDeniedException.class,
-                () -> service.reviewQc(reviewParam("APPROVED", "hop le")));
+                () -> service.reviewQc(reviewCommand("APPROVED", "hop le")));
         assertEquals(0, merged);
     }
 
     @Test
     void documentsCurrentNpeOnNullDecision() {
-
-        assertThrows(NullPointerException.class, () -> service.reviewQc(reviewParam(null, "hop le")));
+        assertThrows(NullPointerException.class, () -> service.reviewQc(reviewCommand(null, "hop le")));
     }
 
     @Test
     void documentsCurrentNpeOnNullRoles() {
-
         reviewer = User.builder().id(9L).roles(null).build();
-        assertThrows(NullPointerException.class, () -> service.reviewQc(reviewParam("APPROVED", "hop le")));
+        assertThrows(NullPointerException.class, () -> service.reviewQc(reviewCommand("APPROVED", "hop le")));
     }
 
     @Test
     void harvestRequiresQcPassedStatus() {
-        batch.setStatus("GROWING");
+        batch.applyStatus(BatchStatus.GROWING);
         ConflictException ex = assertThrows(ConflictException.class,
-                () -> service.harvestBatch(HarvestBatchParam.builder().batchId(1L).actorId(9L)
-                        .request(HarvestRequest.builder().clientEventId("h-1").build()).build()));
+                () -> service.harvestBatch(new HarvestCommand(1L, null, null, null, null, "h-1", 9L, "127.0.0.1")));
         assertEquals(ErrorCode.PRE_HARVEST_QC_REQUIRED.getCode(), ex.getCode());
     }
 
     @Test
     void harvestIsIdempotentByClientEventId() {
-
         CultivationEvent existing = CultivationEvent.builder().eventHash("0xHARVEST").build();
         inject(service, "cultivationEventService", proxy(CultivationEventService.class, (p, m, a) ->
                 "findByClientEventId".equals(m.getName()) ? Optional.of(existing) : unexpected(m.getName())));
 
-        HarvestResponse response = service.harvestBatch(HarvestBatchParam.builder()
-                .batchId(1L).actorId(9L)
-                .request(HarvestRequest.builder().clientEventId("h-1").estimatedQuantity(100).build()).build());
+        HarvestResult result = service.harvestBatch(new HarvestCommand(1L, null, 100, null, null, "h-1", 9L, "127.0.0.1"));
 
-        assertEquals("0xHARVEST", response.getEventHash());
-        assertTrue(response.getMessage().contains("da duoc ghi nhan truoc") || response.getMessage().contains("trước đó"));
-        assertEquals("QC_PASSED", batch.getStatus());
+        assertEquals("0xHARVEST", result.eventHash());
+        assertTrue(result.message().contains("da duoc ghi nhan truoc") || result.message().contains("trước đó"));
+        assertEquals(BatchStatus.QC_PASSED, batch.getStatus());
     }
 }

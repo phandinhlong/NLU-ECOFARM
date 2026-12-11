@@ -23,10 +23,10 @@ import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
-import jakarta.ecofarm_backend.common.dto.response.BatchTaskResponse;
-import jakarta.ecofarm_backend.common.dto.request.CompleteTaskRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateTaskRequest;
-import jakarta.ecofarm_backend.common.dto.request.EventRecordCommand;
+import jakarta.ecofarm_backend.modules.event.dto.BatchTaskResponse;
+import jakarta.ecofarm_backend.modules.event.dto.CompleteTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.CreateTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.EventRecordCommand;
 import jakarta.ecofarm_backend.modules.event.facade.BatchTaskFacade;
 import jakarta.ecofarm_backend.modules.event.facade.EventFacade;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -41,6 +41,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @ApplicationScoped
@@ -145,7 +146,8 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         }
 
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
-        List<BatchTask> tasks = batchTaskService.findPage(batchId, cursor, status, PageCriteria.LENGTH + 1);
+        Long workerId = farmerOnly ? principal.getId() : null;
+        List<BatchTask> tasks = batchTaskService.findPage(batchId, workerId, cursor, status, PageCriteria.LENGTH + 1);
         boolean hasMore = tasks.size() > PageCriteria.LENGTH;
         List<BatchTask> page = hasMore ? tasks.subList(0, PageCriteria.LENGTH) : tasks;
         Long nextIndex = page.isEmpty() ? null : page.get(page.size() - 1).getId();
@@ -161,6 +163,10 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.TASK_NOT_FOUND));
         if (task.getWorker() == null || !task.getWorker().getId().equals(principal.getId())) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
+        }
+        Optional<CultivationEvent> replay = cultivationEventService.findByClientEventId(request.getClientEventId());
+        if (replay.isPresent()) {
+            return BaseResponse.build(toResponse(task));
         }
         if (task.getStatus() != TaskStatus.ASSIGNED) {
             throw new ConflictException(ErrorCode.TASK_ALREADY_COMPLETED);
@@ -243,7 +249,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
     }
 
     private boolean isLocked(Batch batch) {
-        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : BatchStatus.valueOf(batch.getStatus());
+        BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
         return status.isLocked();
     }
 

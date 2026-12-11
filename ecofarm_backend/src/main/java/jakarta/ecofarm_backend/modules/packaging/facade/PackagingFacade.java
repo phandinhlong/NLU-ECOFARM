@@ -1,18 +1,18 @@
 package jakarta.ecofarm_backend.modules.packaging.facade;
 
 import jakarta.ecofarm_backend.common.dto.ActorContext;
-import jakarta.ecofarm_backend.common.dto.request.ActivateBatchRequest;
-import jakarta.ecofarm_backend.common.dto.request.ExportedBatchCriteria;
-import jakarta.ecofarm_backend.common.dto.request.ExportQrLabelsRequest;
-import jakarta.ecofarm_backend.common.dto.request.ExtraQrRequest;
-import jakarta.ecofarm_backend.common.dto.response.ActivateResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.common.dto.response.QrCodeListResponse;
-import jakarta.ecofarm_backend.common.dto.response.ExportedBatchResponse;
-import jakarta.ecofarm_backend.common.dto.response.ExtraQrResponse;
-import jakarta.ecofarm_backend.common.dto.response.QrExportHistoryResponse;
-import jakarta.ecofarm_backend.common.dto.response.QrLabelResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.ActivateBatchRequest;
+import jakarta.ecofarm_backend.modules.packaging.dto.ActivateResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExportedBatchCriteria;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExportedBatchResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExportQrLabelsRequest;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExtraQrRequest;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExtraQrResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.QrCodeListResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.QrExportHistoryResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.QrLabelResponse;
 
 public interface PackagingFacade {
 

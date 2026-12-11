@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.catalog.dto;
 
+import jakarta.ecofarm_backend.common.enums.GreenhouseStatus;
 import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,7 +19,7 @@ public class GreenhouseResponse {
     private Double gpsLat;
     private Double gpsLng;
     private Double areaM2;
-    private String status;
+    private GreenhouseStatus status;
     @Positive
     private Long batchCount;
     private Boolean active;

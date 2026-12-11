@@ -1,19 +1,20 @@
 package jakarta.ecofarm_backend.modules.batch;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.common.dto.request.AssignWorkersRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateBatchRequest;
-import jakarta.ecofarm_backend.common.dto.request.HarvestRequest;
-import jakarta.ecofarm_backend.common.dto.request.RecordQcRequest;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcRequest;
-import jakarta.ecofarm_backend.common.dto.response.BatchDetailResponse;
-import jakarta.ecofarm_backend.common.dto.response.BatchListItemResponse;
-import jakarta.ecofarm_backend.common.dto.response.HarvestResponse;
-import jakarta.ecofarm_backend.common.dto.response.QcResponse;
-import jakarta.ecofarm_backend.common.dto.request.UpdateBatchRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.AssignWorkersRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.CreateBatchRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.HarvestRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.RecordQcRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.ReviewQcRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.BatchListItemResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.HarvestResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.QcResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.UpdateBatchRequest;
+import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
 import jakarta.ecofarm_backend.modules.batch.facade.BatchFacade;
 import jakarta.inject.Inject;
@@ -32,6 +33,8 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+
+import java.util.List;
 
 @Path("/v1/batches")
 @Tag(name = "Batch", description = "Quản lý lô canh tác")
@@ -72,7 +75,7 @@ public class BatchResource {
     @GET
     @Path("/{id}/history")
     @RequireRoles({"ADMIN", "ENGINEER", "PACKER", "QUALITY_CONTROL"})
-    public BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse>> findHistory(@PathParam("id") Long id) {
+    public BaseResponse<List<AuditLogResponse>> findHistory(@PathParam("id") Long id) {
         return batchFacade.findHistory(id);
     }
 

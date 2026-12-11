@@ -1,0 +1,176 @@
+/* =============================================================================
+   Lexicon primitives — guidewords & shoulder plate
+   ========================================================================== */
+
+/* Guidewords: first and last entry currently visible, printed right on column header rule. */
+.ef-guidewords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  border-bottom: 2px solid var(--brand-600);
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.ef-guidewords__code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-900);
+}
+
+.ef-guidewords__rule {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line-strong);
+  transform: translateY(-3px);
+}
+
+/* Workfield: table in middle, shoulder at far right. */
+.ef-workfield {
+  display: flex;
+  align-items: flex-start;
+}
+
+.ef-workfield > .ef-table-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* On tablet (768–1279) and narrow laptop, three least-valuable columns hide so
+   table stays scannable instead of horizontal scroll. Data still lives in batch detail
+   and as cards on phone. Measured: seven-col table needs 950px, four-col only 646px —
+   fits 710px content area at 1024px. */
+.ef-col-wide {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .ef-col-wide {
+    display: table-cell;
+  }
+}
+
+/* Shoulder only shows when there's truly room for both it and seven columns.
+   Measured: table needs minimum 950px, so 1440px is the just-right threshold;
+   Below that shoulder hides completely instead of squeezing reading area. */
+.ef-shoulder {
+  display: none;
+}
+
+@media (min-width: 1440px) {
+  .ef-shoulder {
+    display: block;
+    flex: 0 0 176px;
+    /* Khe thật giữa bảng và panel phụ: trước đây padding nằm trong panel nên
+       viền bảng và viền panel dính sát nhau (khe đo được = 0px). */
+    padding: var(--space-4) 0 var(--space-4) var(--space-4);
+    margin-left: var(--space-4);
+  }
+}
+
+/* Inside workfield, table cells tighten — printed denser than screen. */
+.ef-workfield .table > thead > tr > th,
+.ef-workfield .table > tbody > tr > td {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* Plate: the ONLY place colour is allowed outside black ink. */
+.ef-plate {
+  border: 1px solid var(--plate-rule);
+  background: var(--surface);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.ef-plate__title {
+  margin: 0 0 var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 2px solid var(--brand-600);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-900);
+}
+
+.ef-plate__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ef-index {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 5px var(--space-2);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--ink-700);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ef-index:hover {
+  background: var(--surface-2);
+}
+
+.ef-index.is-current {
+  color: var(--ink-900);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--brand-600);
+}
+
+.ef-index__label {
+  flex: 1 1 auto;
+}
+
+.ef-index__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-500);
+}
+
+.ef-index--success {
+  color: var(--ok-700);
+}
+
+.ef-index--warning {
+  color: var(--warn-700);
+}
+
+.ef-index--danger {
+  color: var(--bad-700);
+}
+
+.ef-index--info {
+  color: var(--info-700);
+}
+
+.ef-index--muted {
+  color: var(--ink-500);
+}
+
+.ef-plate__note {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-2xs);
+  color: var(--ink-400);
+}
+

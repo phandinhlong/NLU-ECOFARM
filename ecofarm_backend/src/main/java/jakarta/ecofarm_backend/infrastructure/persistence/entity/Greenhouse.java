@@ -1,8 +1,14 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
+import jakarta.ecofarm_backend.common.enums.GreenhouseStatus;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
-import lombok.*;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.util.ArrayList;
@@ -32,8 +38,10 @@ public class Greenhouse extends BaseEntity {
     @Column(name = "area_m2")
     private Double areaM2;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status")
-    private String status;
+    @Setter(AccessLevel.NONE)
+    private GreenhouseStatus status;
 
     @Transient
     private Long batchCount;
@@ -47,6 +55,10 @@ public class Greenhouse extends BaseEntity {
     @OneToMany(mappedBy = "greenhouse", fetch = FetchType.LAZY)
     @Builder.Default
     private List<Certificate> certificates = new ArrayList<>();
+
+    public void applyStatus(GreenhouseStatus next) {
+        this.status = next;
+    }
 
     @Override
     public String toString() {

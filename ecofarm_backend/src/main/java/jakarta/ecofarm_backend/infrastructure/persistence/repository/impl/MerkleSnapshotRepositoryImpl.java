@@ -8,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 
 import java.util.List;
+import java.util.Optional;
 
 @Stateless
 public class MerkleSnapshotRepositoryImpl implements MerkleSnapshotRepository {
@@ -32,6 +33,12 @@ public class MerkleSnapshotRepositoryImpl implements MerkleSnapshotRepository {
                 "select distinct s from MerkleSnapshot s left join fetch s.batch",
                 MerkleSnapshot.class);
         return q.getResultList();
+    }
+
+    @Override
+    public Optional<MerkleSnapshot> findLatestByBatchId(Long batchId) {
+        MerkleSnapshot snapshot = findByBatchId(batchId);
+        return snapshot != null ? Optional.of(snapshot) : Optional.empty();
     }
 
     @Override

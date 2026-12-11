@@ -4,6 +4,7 @@ import jakarta.ecofarm_backend.common.dto.request.GreenhouseCriteria;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.GreenhouseStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Greenhouse;
@@ -118,7 +119,9 @@ public class GreenhouseFacadeImpl implements GreenhouseFacade {
         greenhouse.setGpsLat(request.getGpsLat() == null ? null : request.getGpsLat().doubleValue());
         greenhouse.setGpsLng(request.getGpsLng() == null ? null : request.getGpsLng().doubleValue());
         greenhouse.setAreaM2(request.getAreaM2() == null ? null : request.getAreaM2().doubleValue());
-        greenhouse.setStatus(request.getStatus() == null ? "ACTIVE" : request.getStatus());
+        greenhouse.applyStatus(request.getStatus() == null
+                ? GreenhouseStatus.ACTIVE
+                : GreenhouseStatus.fromString(request.getStatus()));
         if (request.getActive() != null) {
             greenhouse.setActive(request.getActive());
         }

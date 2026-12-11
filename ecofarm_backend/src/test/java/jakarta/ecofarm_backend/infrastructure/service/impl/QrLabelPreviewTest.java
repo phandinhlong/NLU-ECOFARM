@@ -1,9 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.common.dto.response.QrLabelResponse;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
+import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,16 +30,16 @@ class QrLabelPreviewTest {
         qr.setSignature(SIGNATURE);
         qr.setSignedAt(1793250000000L);
 
-        QrLabelResponse response = service.buildLabelPreview(batch, 5L, qr, BASE);
+        QrLabelView view = service.buildLabelPreview(batch, 5L, qr, BASE);
 
-        assertEquals(7L, response.getBatchId());
-        assertEquals("DL-NM01-20261118", response.getBatchCode());
-        assertEquals(5L, response.getPackageId());
-        assertEquals(42, response.getSerial());
-        assertEquals(CODE, response.getCode());
-        assertTrue(response.getSigned());
-        assertTrue(response.getTraceUrl().startsWith(BASE + "/t/" + CODE + "?p="));
-        assertTrue(response.getTraceUrl().contains("&s=" + SIGNATURE));
+        assertEquals(7L, view.batchId());
+        assertEquals("DL-NM01-20261118", view.batchCode());
+        assertEquals(5L, view.packageId());
+        assertEquals(42, view.serial());
+        assertEquals(CODE, view.code());
+        assertTrue(view.signed());
+        assertTrue(view.traceUrl().startsWith(BASE + "/t/" + CODE + "?p="));
+        assertTrue(view.traceUrl().contains("&s=" + SIGNATURE));
     }
 
     @Test
@@ -48,9 +48,9 @@ class QrLabelPreviewTest {
 
         QrCode qr = QrCode.builder().id(100L).code(CODE).serial(1).build();
 
-        QrLabelResponse response = service.buildLabelPreview(batch, 5L, qr, BASE);
+        QrLabelView view = service.buildLabelPreview(batch, 5L, qr, BASE);
 
-        assertFalse(response.getSigned());
-        assertEquals(BASE + "/t/" + CODE, response.getTraceUrl());
+        assertFalse(view.signed());
+        assertEquals(BASE + "/t/" + CODE, view.traceUrl());
     }
 }

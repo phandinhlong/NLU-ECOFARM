@@ -1,15 +1,20 @@
 package jakarta.ecofarm_backend.modules.packaging;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.ActorContext;
-import jakarta.ecofarm_backend.common.dto.request.ActivateBatchRequest;
-import jakarta.ecofarm_backend.common.dto.request.ExportQrLabelsRequest;
-import jakarta.ecofarm_backend.common.dto.request.ExtraQrRequest;
-import jakarta.ecofarm_backend.common.dto.response.ActivateResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
-import jakarta.ecofarm_backend.common.dto.response.ExtraQrResponse;
-import jakarta.ecofarm_backend.common.dto.response.QrLabelResponse;
+import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
+import jakarta.ecofarm_backend.modules.packaging.dto.ActivateBatchRequest;
+import jakarta.ecofarm_backend.modules.packaging.dto.ActivateResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExportedBatchCriteria;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExportedBatchResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExportQrLabelsRequest;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExtraQrRequest;
+import jakarta.ecofarm_backend.modules.packaging.dto.ExtraQrResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.QrCodeListResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.QrExportHistoryResponse;
+import jakarta.ecofarm_backend.modules.packaging.dto.QrLabelResponse;
 import jakarta.ecofarm_backend.modules.packaging.facade.PackagingFacade;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
@@ -125,7 +130,7 @@ public class PackagingResource {
             summary = "Danh sách tem QR của lô (phân trang, chỉ đọc)",
             description = "Dùng cho màn hình 'Danh sách mã QR đã tạo'. Không tự sinh tem: tem chỉ được tạo khi in hoặc khi thêm tem có lý do."
     )
-    public BaseResponse<jakarta.ecofarm_backend.common.dto.response.QrCodeListResponse> findQrCodesPage(
+    public BaseResponse<QrCodeListResponse> findQrCodesPage(
             @PathParam("batchId") Long batchId,
             @QueryParam("page") @DefaultValue("0") Integer page,
             @QueryParam("size") @DefaultValue("20") Integer size,
@@ -154,9 +159,8 @@ public class PackagingResource {
             summary = "Danh sách lô đã xuất ra thị trường",
             description = "Lô đã kích hoạt/xuất tem (ACTIVE, SHIPPED) kèm số tem phát hành, đã in, chưa in, số lần in lại và trạng thái neo blockchain."
     )
-    public BaseResponse<jakarta.ecofarm_backend.common.dto.response.CursorPageResponse<
-            jakarta.ecofarm_backend.common.dto.response.ExportedBatchResponse>> findExportedBatches(
-            @BeanParam jakarta.ecofarm_backend.common.dto.request.ExportedBatchCriteria criteria) {
+    public BaseResponse<CursorPageResponse<ExportedBatchResponse>> findExportedBatches(
+            @BeanParam ExportedBatchCriteria criteria) {
         return packagingFacade.findExportedBatches(criteria);
     }
 
@@ -167,7 +171,7 @@ public class PackagingResource {
             summary = "Lịch sử xuất/in tem QR của lô",
             description = "Các lần sinh/in/in lại tem (QR_GENERATED, QR_REPRINT) kèm người thực hiện và định dạng file."
     )
-    public BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.QrExportHistoryResponse>>
+    public BaseResponse<java.util.List<QrExportHistoryResponse>>
     findQrExportHistory(@PathParam("batchId") Long batchId) {
         return packagingFacade.findQrExportHistory(batchId);
     }

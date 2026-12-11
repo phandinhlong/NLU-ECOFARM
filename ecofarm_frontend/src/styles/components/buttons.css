@@ -1,0 +1,197 @@
+/* =============================================================================
+   Bootstrap: buttons
+   ========================================================================== */
+
+.btn {
+  --bs-btn-font-size: var(--fs-base);
+  --bs-btn-font-weight: 500;
+  --bs-btn-border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-width: 1px;
+  line-height: 1.2;
+  transition: background-color var(--transition-fast),
+    border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.btn:active {
+  transform: translateY(0.5px);
+}
+
+.btn-sm {
+  --bs-btn-font-size: var(--fs-xs);
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 4px;
+}
+
+/* Thiết bị cảm ứng: mọi điều khiển tương tác đạt >= 44px (quy tắc dự án).
+   !important vì nhiều nút có style scoped riêng trong component. */
+@media (pointer: coarse) {
+  .btn-sm,
+  .btn-icon,
+  .page-link,
+  .ef-tabs__btn,
+  .ef-page-btn,
+  .ef-chip-btn,
+  .batch-status-chip,
+  .ef-index,
+  .ef-breadcrumb__link {
+    min-height: 44px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+}
+
+.btn-lg {
+  --bs-btn-font-size: var(--fs-md);
+  min-height: 48px;
+  padding: 0 20px;
+}
+
+.btn-primary {
+  --bs-btn-bg: var(--color-primary-teal);
+  --bs-btn-border-color: var(--color-primary-teal);
+  --bs-btn-color: #fff;
+  --bs-btn-hover-bg: var(--color-primary-teal-hover);
+  --bs-btn-hover-border-color: var(--color-primary-teal-hover);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-active-bg: var(--color-primary-navy);
+  --bs-btn-active-border-color: var(--color-primary-navy);
+  --bs-btn-disabled-bg: var(--color-surface-muted);
+  --bs-btn-disabled-border-color: var(--color-border-strong);
+  --bs-btn-disabled-color: var(--color-text-muted);
+  --bs-btn-focus-shadow-rgb: 76, 122, 90;
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--color-primary-teal);
+  --bs-btn-border-color: var(--color-border-strong);
+  --bs-btn-bg: var(--color-surface-card);
+  --bs-btn-hover-bg: var(--color-primary-teal-soft);
+  --bs-btn-hover-border-color: var(--color-primary-teal);
+  --bs-btn-hover-color: var(--color-primary-navy);
+  --bs-btn-active-bg: var(--color-primary-teal-soft);
+  --bs-btn-active-border-color: var(--color-primary-teal);
+  --bs-btn-active-color: var(--color-primary-navy);
+  --bs-btn-disabled-color: var(--color-text-muted);
+  --bs-btn-disabled-border-color: var(--color-border);
+  --bs-btn-disabled-bg: var(--color-surface-muted);
+}
+
+.btn-secondary {
+  --bs-btn-bg: var(--bg-surface);
+  --bs-btn-border-color: #CBD5E1;
+  --bs-btn-color: #334155;
+  --bs-btn-hover-bg: var(--color-surface-muted);
+  --bs-btn-hover-border-color: var(--color-text-muted);
+  --bs-btn-hover-color: var(--color-text-primary);
+  --bs-btn-active-bg: var(--color-border);
+  --bs-btn-active-border-color: var(--color-text-muted);
+  --bs-btn-active-color: var(--color-text-primary);
+}
+
+.btn-outline-secondary {
+  --bs-btn-color: #334155;
+  --bs-btn-border-color: #CBD5E1;
+  --bs-btn-bg: var(--bg-surface);
+  --bs-btn-hover-bg: var(--color-surface-muted);
+  --bs-btn-hover-border-color: var(--color-text-muted);
+  --bs-btn-hover-color: var(--color-text-primary);
+  --bs-btn-active-bg: var(--color-border);
+  --bs-btn-active-border-color: var(--color-text-muted);
+  --bs-btn-active-color: var(--color-text-primary);
+  --bs-btn-disabled-color: var(--color-text-muted);
+  --bs-btn-disabled-border-color: var(--color-border);
+  --bs-btn-disabled-bg: var(--color-surface-muted);
+}
+
+.btn-danger {
+  --bs-btn-bg: var(--color-risk-high);
+  --bs-btn-border-color: var(--color-risk-high);
+  --bs-btn-color: #fff;
+  --bs-btn-hover-bg: var(--color-risk-high-hover);
+  --bs-btn-hover-border-color: var(--color-risk-high-hover);
+  --bs-btn-active-bg: var(--color-risk-high-hover);
+  --bs-btn-active-border-color: var(--color-risk-high-hover);
+  --bs-btn-disabled-bg: #d9a6a2;
+  --bs-btn-disabled-border-color: #d9a6a2;
+  --bs-btn-disabled-color: #fff;
+}
+
+/* Tác động mạnh (xóa, từ chối, thu hồi) phải ĐỎ ngay từ trạng thái nghỉ —
+   trước đây chỉ có chữ đỏ trên viền xám nên đọc như nút phụ. */
+.btn-outline-danger {
+  --bs-btn-color: var(--color-risk-high-hover);
+  --bs-btn-border-color: var(--color-risk-high-border);
+  --bs-btn-bg: var(--color-risk-high-bg);
+  --bs-btn-hover-bg: var(--color-risk-high);
+  --bs-btn-hover-border-color: var(--color-risk-high);
+  --bs-btn-hover-color: #FFFFFF;
+  --bs-btn-active-bg: var(--color-risk-high-hover);
+  --bs-btn-active-border-color: var(--color-risk-high-hover);
+  --bs-btn-active-color: #FFFFFF;
+  --bs-btn-disabled-color: var(--color-text-muted);
+  --bs-btn-disabled-border-color: var(--color-border);
+  --bs-btn-disabled-bg: var(--color-surface-muted);
+}
+
+.btn-success {
+  --bs-btn-bg: var(--color-risk-low);
+  --bs-btn-border-color: var(--color-risk-low);
+  --bs-btn-hover-bg: var(--color-risk-low-hover);
+  --bs-btn-hover-border-color: var(--color-risk-low-hover);
+  --bs-btn-active-bg: var(--color-risk-low-hover);
+  --bs-btn-active-border-color: var(--color-risk-low-hover);
+}
+
+.btn-outline-success {
+  --bs-btn-color: var(--color-risk-low);
+  --bs-btn-border-color: var(--color-border-strong);
+  --bs-btn-bg: var(--color-surface-card);
+  --bs-btn-hover-bg: var(--color-risk-low-bg);
+  --bs-btn-hover-border-color: var(--color-risk-low-border);
+  --bs-btn-hover-color: var(--color-risk-low);
+}
+
+.btn-outline-warning {
+  --bs-btn-color: var(--color-risk-med);
+  --bs-btn-border-color: var(--color-border-strong);
+  --bs-btn-bg: var(--color-surface-card);
+  --bs-btn-hover-bg: var(--color-risk-med-bg);
+  --bs-btn-hover-border-color: var(--color-risk-med-border);
+  --bs-btn-hover-color: var(--color-risk-med);
+}
+
+.btn-link {
+  --bs-btn-color: var(--brand-600);
+  --bs-btn-hover-color: var(--brand-700);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.btn:disabled,
+.btn.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-group .btn {
+  border-radius: var(--radius-md);
+}
+
+.btn-group .btn:first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+
+.btn-group .btn:last-child {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+

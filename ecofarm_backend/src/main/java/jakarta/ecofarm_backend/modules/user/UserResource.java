@@ -1,15 +1,15 @@
 package jakarta.ecofarm_backend.modules.user;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
-import jakarta.ecofarm_backend.common.dto.request.CreateUserRequest;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.request.UserAdminCriteria;
 import jakarta.ecofarm_backend.common.dto.request.UserCriteria;
-import jakarta.ecofarm_backend.common.dto.request.UserUpdateRequests;
-import jakarta.ecofarm_backend.common.dto.response.AdminUserResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
+import jakarta.ecofarm_backend.modules.user.dto.AdminUserResponse;
+import jakarta.ecofarm_backend.modules.user.dto.CreateUserRequest;
+import jakarta.ecofarm_backend.modules.user.dto.UserUpdateRequests;
 import jakarta.ecofarm_backend.modules.user.facade.UserFacade;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;

@@ -17,10 +17,10 @@ import com.lowagie.text.Phrase;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
-import jakarta.ecofarm_backend.common.dto.response.QrLabelResponse;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
+import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import javax.imageio.ImageIO;
@@ -70,19 +70,19 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
     }
 
     @Override
-    public QrLabelResponse buildLabelPreview(Batch batch, Long packageId, QrCode qr,
+    public QrLabelView buildLabelPreview(Batch batch, Long packageId, QrCode qr,
                                              String frontendBaseUrl) {
         boolean signed = qr.getSignedPayload() != null && qr.getSignature() != null;
-        return QrLabelResponse.builder()
-                .batchId(batch != null ? batch.getId() : null)
-                .batchCode(batch != null ? batch.getBatchCode() : null)
-                .packageId(packageId)
-                .serial(qr.getSerial())
-                .code(qr.getCode())
-                .traceUrl(buildTraceUrl(frontendBaseUrl, qr))
-                .signed(signed)
-                .signedAt(qr.getSignedAt())
-                .build();
+        return new QrLabelView(
+                batch != null ? batch.getId() : null,
+                batch != null ? batch.getBatchCode() : null,
+                packageId,
+                qr.getSerial(),
+                qr.getCode(),
+                buildTraceUrl(frontendBaseUrl, qr),
+                signed,
+                qr.getSignedAt()
+        );
     }
 
     @Override

@@ -30,9 +30,9 @@ import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.BlockchainAnchoringService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
-import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
-import jakarta.ecofarm_backend.modules.blockchain.client.BlockchainClient;
-import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
+import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
@@ -108,14 +108,13 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
 
             Integer privateChainId = privateChainId();
 
-            String txHash = besuClient.sendTransaction(event.getEventData());
+            String txHash = besuClient.sendTransaction(prepareBesuEventData(event.getEventData(), payload));
             upsertAnchor(snapshot, privateChainId, txHash,
                     besuClient.getCurrentBlockNumber(),
                     config.privateTxUrl(txHash));
 
             try {
-                if (shouldAnchorPublic(payload)
-                        && config.getPublicRpcEndpoint() != null
+                if (config.getPublicRpcEndpoint() != null
                         && !config.getPublicRpcEndpoint().isBlank()) {
                     String polygonTxHash = polygonClient.sendTransaction(event.getEventData());
                     upsertAnchor(snapshot, config.getPublicChainId(), polygonTxHash,
@@ -188,6 +187,31 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         }
     }
 
+    /**
+     * Chuẩn bị dữ liệu gửi lên Besu: đảm bảo JSON chứa eventHash + prevHash
+     * để BesuClient encode được appendHash(bytes32,bytes32) cho contract.
+     */
+    private String prepareBesuEventData(String eventData, JsonNode payload) {
+        try {
+            if (payload != null && payload.hasNonNull("eventHash") && payload.hasNonNull("prevHash")) {
+                return eventData;
+            }
+            com.fasterxml.jackson.databind.node.ObjectNode node = MAPPER.createObjectNode();
+            String eventHash = (payload != null && payload.hasNonNull("eventHash"))
+                    ? payload.get("eventHash").asText()
+                    : org.web3j.crypto.Hash.sha3String(eventData == null ? "" : eventData);
+            String prevHash = (payload != null && payload.hasNonNull("prevHash"))
+                    ? payload.get("prevHash").asText()
+                    : "0x" + "0".repeat(64);
+            node.put("eventHash", eventHash);
+            node.put("prevHash", prevHash);
+            node.put("payload", eventData == null ? "" : eventData);
+            return MAPPER.writeValueAsString(node);
+        } catch (Exception e) {
+            return eventData;
+        }
+    }
+
     private MerkleSnapshot resolveSnapshot(JsonNode payload) {
         if (payload == null || !payload.hasNonNull("snapshotId")) {
             return null;
@@ -198,14 +222,6 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             System.err.println("Không tìm thấy Merkle snapshot cho anchor: " + e.getMessage());
             return null;
         }
-    }
-
-    private boolean shouldAnchorPublic(JsonNode payload) {
-        if (payload == null || !payload.hasNonNull("batchId")) {
-            return false;
-        }
-        Batch batch = batchRepository.findById(payload.get("batchId").asLong());
-        return batch != null && batch.isPublishPublic();
     }
 
     private Integer privateChainId() {
@@ -231,7 +247,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
         anchor.setSnapshot(snapshot);
         anchor.setChainId(chainId);
         anchor.setTxHash(txHash);
-        anchor.setStatus("SUBMITTED");
+        anchor.applyStatus(AnchorStatus.SUBMITTED);
         anchor.setBlockNumber(blockNumber);
         anchor.setConfirmations(0);
         anchor.setExplorerUrl(explorerUrl);
@@ -248,7 +264,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
     public void checkConfirmations() {
         try {
             int required = config.getRequiredConfirmations();
-            for (Anchor anchor : anchorService.findByStatus(AnchorStatus.SUBMITTED.name())) {
+            for (Anchor anchor : anchorService.findByStatus(AnchorStatus.SUBMITTED)) {
                 if (anchor.getTxHash() == null) continue;
                 try {
                     BlockchainClient client = selectClient(anchor.getChainId());
@@ -260,7 +276,7 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
                     if (confirmations >= required) {
 
                         markBatchActive(anchor);
-                        anchor.setStatus("CONFIRMED");
+                        anchor.applyStatus(AnchorStatus.CONFIRMED);
                         anchor.setAnchoredAt(System.currentTimeMillis());
                         auditLogService.persist(buildAuditLog(
                             null, "ANCHOR_CONFIRMED", "anchors", anchor.getId(), anchor.toString(), null
@@ -282,10 +298,10 @@ public class BlockchainAnchoringServiceImpl implements BlockchainAnchoringServic
             return;
         }
         Batch batch = batchRepository.findBySnapshotId(anchor.getSnapshot().getId());
-        if (batch == null || !BatchStatus.ANCHORING.name().equalsIgnoreCase(batch.getStatus())) {
+        if (batch == null || batch.getStatus() != BatchStatus.ANCHORING) {
             return;
         }
-        batch.setStatus(BatchStatus.ACTIVE.name());
+        batch.applyStatus(BatchStatus.ACTIVE);
         batchRepository.save(batch);
     }
 

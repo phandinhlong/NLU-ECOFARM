@@ -1,16 +1,18 @@
 package jakarta.ecofarm_backend.modules.shipment.facade.impl;
 
 import jakarta.ecofarm_backend.common.dto.ActorContext;
-import jakarta.ecofarm_backend.common.dto.request.ShipmentCriteria;
+import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.ShipmentStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Shipment;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.AuditLogRepository;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
-import jakarta.ecofarm_backend.infrastructure.persistence.repository.UserRepository;
+import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
+import jakarta.ecofarm_backend.infrastructure.service.BatchService;
 import jakarta.ecofarm_backend.infrastructure.service.ShipmentService;
+import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.modules.shipment.dto.CreateShipmentRequest;
+import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentCriteria;
 import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,20 +33,20 @@ class ShipmentFacadeImplTest {
 
     @BeforeEach
     void setUp() {
-        batch = Batch.builder().id(10L).batchCode("BCH-10").status("ACTIVE").build();
+        batch = Batch.builder().id(10L).batchCode("BCH-10").status(BatchStatus.ACTIVE).build();
         shipment = Shipment.builder()
                 .id(5L)
                 .batch(batch)
                 .destination("BigC")
                 .vehiclePlate("51B-12345")
-                .status("PENDING")
+                .status(ShipmentStatus.PENDING)
                 .build();
 
         facade = new ShipmentFacadeImpl();
-        inject(facade, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> switch (m.getName()) {
+        inject(facade, "batchService", proxy(BatchService.class, (p, m, a) -> switch (m.getName()) {
             case "findById" -> batch;
             case "save" -> a[0];
-            default -> throw new AssertionError("Unexpected BatchRepository." + m.getName());
+            default -> throw new AssertionError("Unexpected BatchService." + m.getName());
         }));
         inject(facade, "shipmentService", proxy(ShipmentService.class, (p, m, a) -> switch (m.getName()) {
             case "findById" -> shipment;
@@ -53,13 +55,13 @@ class ShipmentFacadeImplTest {
             case "findPage" -> List.of();
             default -> throw new AssertionError("Unexpected ShipmentService." + m.getName());
         }));
-        inject(facade, "auditLogRepository", proxy(AuditLogRepository.class, (p, m, a) -> null));
-        inject(facade, "userRepository", proxy(UserRepository.class, (p, m, a) -> Optional.empty()));
+        inject(facade, "auditLogService", proxy(AuditLogService.class, (p, m, a) -> null));
+        inject(facade, "userService", proxy(UserService.class, (p, m, a) -> Optional.empty()));
     }
 
     @Test
     void createRejectsBatchThatIsNotActive() {
-        batch.setStatus("DRAFT");
+        batch.applyStatus(BatchStatus.DRAFT);
 
         ConflictException ex = assertThrows(ConflictException.class, () -> facade.createShipment(
                 new CreateShipmentRequest(10L, "Cho", "51B-1", null), ActorContext.empty()));
@@ -69,7 +71,7 @@ class ShipmentFacadeImplTest {
 
     @Test
     void createRejectsUnknownBatch() {
-        inject(facade, "batchRepository", proxy(BatchRepository.class, (p, m, a) -> null));
+        inject(facade, "batchService", proxy(BatchService.class, (p, m, a) -> null));
 
         assertThrows(jakarta.ecofarm_backend.common.exception.EntityNotFoundException.class,
                 () -> facade.createShipment(new CreateShipmentRequest(99L, "Cho", "51B-1", null), ActorContext.empty()));
@@ -79,15 +81,15 @@ class ShipmentFacadeImplTest {
     void dispatchMovesShipmentAndBatchToShipped() {
         ShipmentResponse response = facade.dispatchShipment(5L, ActorContext.empty()).getData();
 
-        assertEquals("SHIPPED", response.getStatus());
-        assertEquals("SHIPPED", batch.getStatus());
-        assertEquals("SHIPPED", shipment.getStatus());
+        assertEquals(ShipmentStatus.SHIPPED, response.getStatus());
+        assertEquals(BatchStatus.SHIPPED, batch.getStatus());
+        assertEquals(ShipmentStatus.SHIPPED, shipment.getStatus());
         assertEquals(true, shipment.getShippedAt() != null);
     }
 
     @Test
     void dispatchRejectsAlreadyDeliveredShipment() {
-        shipment.setStatus("DELIVERED");
+        shipment.applyStatus(ShipmentStatus.DELIVERED);
 
         ConflictException ex = assertThrows(ConflictException.class,
                 () -> facade.dispatchShipment(5L, ActorContext.empty()));
@@ -97,19 +99,19 @@ class ShipmentFacadeImplTest {
 
     @Test
     void cancellingLastShipmentReleasesBatchBackToActive() {
-        shipment.setStatus("SHIPPED");
-        batch.setStatus("SHIPPED");
+        shipment.applyStatus(ShipmentStatus.SHIPPED);
+        batch.applyStatus(BatchStatus.SHIPPED);
 
         ShipmentResponse response = facade.cancelShipment(5L, ActorContext.empty()).getData();
 
-        assertEquals("CANCELLED", response.getStatus());
-        assertEquals("ACTIVE", batch.getStatus());
+        assertEquals(ShipmentStatus.CANCELLED, response.getStatus());
+        assertEquals(BatchStatus.ACTIVE, batch.getStatus());
     }
 
     @Test
     void cancellingOneOfManyShipmentsKeepsBatchShipped() {
-        shipment.setStatus("SHIPPED");
-        batch.setStatus("SHIPPED");
+        shipment.applyStatus(ShipmentStatus.SHIPPED);
+        batch.applyStatus(BatchStatus.SHIPPED);
         inject(facade, "shipmentService", proxy(ShipmentService.class, (p, m, a) -> switch (m.getName()) {
             case "findById" -> shipment;
             case "save" -> a[0];
@@ -119,12 +121,12 @@ class ShipmentFacadeImplTest {
 
         facade.cancelShipment(5L, ActorContext.empty());
 
-        assertEquals("SHIPPED", batch.getStatus());
+        assertEquals(BatchStatus.SHIPPED, batch.getStatus());
     }
 
     @Test
     void updateRejectsShipmentThatAlreadyLeftWarehouse() {
-        shipment.setStatus("SHIPPED");
+        shipment.applyStatus(ShipmentStatus.SHIPPED);
 
         ConflictException ex = assertThrows(ConflictException.class, () -> facade.updateShipment(
                 5L, new jakarta.ecofarm_backend.modules.shipment.dto.UpdateShipmentRequest(
