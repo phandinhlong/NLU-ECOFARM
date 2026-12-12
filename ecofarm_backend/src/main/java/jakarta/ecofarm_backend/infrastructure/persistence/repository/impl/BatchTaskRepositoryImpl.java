@@ -46,6 +46,16 @@ public class BatchTaskRepositoryImpl implements BatchTaskRepository {
     }
 
     @Override
+    public boolean existsByCompletionEventId(Long completionEventId) {
+        if (completionEventId == null) {
+            return false;
+        }
+        return em.createQuery(
+                "select count(t) > 0 from BatchTask t where t.completionEvent.id = :eventId and (t.isActive is null or t.isActive = true)",
+                Boolean.class).setParameter("eventId", completionEventId).getSingleResult();
+    }
+
+    @Override
     public List<BatchTask> findPageByBatchId(Long batchId, Long workerId, Long lastIndex, TaskStatus status, int limit) {
         StringBuilder jpql = new StringBuilder(
                 "select distinct t from BatchTask t "
@@ -78,5 +88,15 @@ public class BatchTaskRepositoryImpl implements BatchTaskRepository {
             query.setParameter("lastIndex", lastIndex);
         }
         return query.getResultList();
+    }
+
+    @Override
+    public List<BatchTask> findByBatchAndStatus(Long batchId, TaskStatus status) {
+        return em.createQuery(
+                "select t from BatchTask t where t.batch.id = :batchId and t.status = :status and (t.isActive is null or t.isActive = true)",
+                BatchTask.class)
+                .setParameter("batchId", batchId)
+                .setParameter("status", status)
+                .getResultList();
     }
 }

@@ -73,4 +73,9 @@ export const eventService = {
     axios
       .post<ApiResponse<CultivationEvent>>(`${API_V1}/events/${id}/amend`, input)
       .then((r) => r.data.data),
+
+  convertToTask: (id: number) =>
+    axios
+      .post<ApiResponse<CultivationEvent>>(`${API_V1}/events/${id}/convert-to-task`)
+      .then((r) => r.data.data),
 }

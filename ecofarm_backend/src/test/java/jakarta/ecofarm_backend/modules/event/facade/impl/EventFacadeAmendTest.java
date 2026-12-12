@@ -51,6 +51,7 @@ class EventFacadeAmendTest {
     private CultivationEvent targetEvent;
     private BatchTask linkedTask;
     private List<OutboxEvent> persistedOutbox;
+    private List<CultivationEvent> storedEvents;
     private AtomicLong nextEventId;
     private AtomicInteger nextSeq;
     private long actorId;
@@ -59,6 +60,7 @@ class EventFacadeAmendTest {
     void setUp() {
         facade = new EventFacadeImpl();
         persistedOutbox = new ArrayList<>();
+        storedEvents = new ArrayList<>();
         nextEventId = new AtomicLong(100L);
         nextSeq = new AtomicInteger(1);
         actorId = 10L;
@@ -89,6 +91,7 @@ class EventFacadeAmendTest {
                 .completedAt(System.currentTimeMillis() - 60_000L)
                 .completionEvent(targetEvent)
                 .build();
+        storedEvents.add(targetEvent);
 
         CurrentUserUtil currentUser = new CurrentUserUtil();
         TestDoubles.inject(currentUser, "securityContext", new SecurityContext() {
@@ -116,13 +119,21 @@ class EventFacadeAmendTest {
         CultivationEventService eventService = TestDoubles.proxy(CultivationEventService.class, (p, m, args) -> switch (m.getName()) {
             case "findById" -> {
                 Long id = (Long) args[0];
-                yield Long.valueOf(50L).equals(id) ? Optional.of(targetEvent) : Optional.empty();
+                yield storedEvents.stream().filter(e -> id.equals(e.getId())).findFirst();
+            }
+            case "findLatestAmendment" -> {
+                Long originalId = (Long) args[0];
+                yield storedEvents.stream()
+                        .filter(e -> e.getAmendsEvent() != null && originalId.equals(e.getAmendsEvent().getId()))
+                        .filter(e -> e.getStatus() != EventChainStatus.SUPERSEDED)
+                        .max((a, b) -> Long.compare(a.getId(), b.getId()));
             }
             case "findTopByBatchIdOrderBySeqDesc" -> Optional.of(targetEvent);
             case "save" -> {
                 CultivationEvent saved = (CultivationEvent) args[0];
                 if (saved.getId() == null) {
                     TestDoubles.inject(saved, "id", nextEventId.getAndIncrement());
+                    storedEvents.add(saved);
                 }
                 yield saved;
             }
@@ -145,7 +156,9 @@ class EventFacadeAmendTest {
 
         BatchTaskService batchTaskService = TestDoubles.proxy(BatchTaskService.class, (p, m, args) -> switch (m.getName()) {
             case "findByCompletionEventId" ->
-                    Long.valueOf(50L).equals(args[0]) ? Optional.of(linkedTask) : Optional.empty();
+                    linkedTask.getCompletionEvent() != null && Long.valueOf(50L).equals(args[0])
+                            ? Optional.of(linkedTask) : Optional.empty();
+            case "findByBatchAndStatus" -> List.of();
             case "save" -> args[0];
             default -> null;
         });
@@ -178,6 +191,7 @@ class EventFacadeAmendTest {
 
     @Test
     void amendWithTaskNotCompletedOrPoorQualityReopensLinkedTask() {
+        targetEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
         AmendEventRequest req = amendRequest(AmendReason.POOR_QUALITY, "Tưới chưa đủ ẩm gốc, cần làm lại");
         facade.amend(50L, req);
 
@@ -189,6 +203,7 @@ class EventFacadeAmendTest {
 
     @Test
     void amendWithTaskCompletedUpdatesTaskCompletionEventToAmendedEvent() {
+        targetEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
         AmendEventRequest req = amendRequest(AmendReason.TASK_COMPLETED, "Đã kiểm tra thực tế đạt chuẩn");
         EventResponse res = facade.amend(50L, req).getData();
 
@@ -198,7 +213,15 @@ class EventFacadeAmendTest {
     }
 
     @Test
+    void amendRejectedWhenLinkedTaskCompletionEventAlreadyReviewed() {
+        AmendEventRequest req = amendRequest(AmendReason.WRONG_QUANTITY, "note");
+        assertEquals(ErrorCode.EVENT_ALREADY_REVIEWED.getCode(),
+                assertThrows(ConflictException.class, () -> facade.amend(50L, req)).getCode());
+    }
+
+    @Test
     void amendRequiringNoteRejectsBlankNotes() {
+        targetEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
         AmendEventRequest notDone = amendRequest(AmendReason.TASK_NOT_COMPLETED, "   ");
         AmendEventRequest poorQuality = amendRequest(AmendReason.POOR_QUALITY, null);
 
@@ -222,6 +245,27 @@ class EventFacadeAmendTest {
         batch.applyStatus(BatchStatus.ACTIVE);
         assertEquals(ErrorCode.BATCH_LOCKED.getCode(),
                 assertThrows(ConflictException.class, () -> facade.amend(50L, req)).getCode());
+    }
+
+    @Test
+    void amendingTwiceSupersedesPriorAmendmentAndLeavesSingleConfirmed() {
+        targetEvent.setRecordedBy(engineer);
+        linkedTask.setCompletionEvent(null);
+
+        EventResponse first = facade.amend(50L, amendRequest(AmendReason.WRONG_QUANTITY, "Lần 1")).getData();
+        assertEquals(EventChainStatus.SUPERSEDED, targetEvent.getStatus());
+        assertEquals(EventChainStatus.CONFIRMED.name(), first.getStatus());
+        assertEquals(50L, first.getAmendsEventId());
+
+        EventResponse second = facade.amend(50L, amendRequest(AmendReason.WRONG_TIME, "Lần 2")).getData();
+        assertEquals(EventChainStatus.SUPERSEDED, targetEvent.getStatus());
+        assertEquals(EventChainStatus.CONFIRMED.name(), second.getStatus());
+        assertEquals(50L, second.getAmendsEventId());
+
+        CultivationEvent firstAmendment = storedEvents.stream()
+                .filter(e -> first.getId().equals(e.getId())).findFirst().orElseThrow();
+        assertEquals(EventChainStatus.SUPERSEDED, firstAmendment.getStatus());
+        assertEquals(1, storedEvents.stream().filter(e -> e.getStatus() == EventChainStatus.CONFIRMED).count());
     }
 
     private AmendEventRequest amendRequest(AmendReason reason, String notes) {
