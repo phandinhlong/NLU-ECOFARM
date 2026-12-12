@@ -53,6 +53,13 @@ public class BatchFacadeImpl implements BatchFacade {
             BatchEvent.START_SWEETENING,
             BatchEvent.START_QUARANTINE,
             BatchEvent.START_SAMPLE_TESTING,
+            BatchEvent.TWO_LEAVES,
+            BatchEvent.SIX_LEAVES,
+            BatchEvent.VINE_TRAIN,
+            BatchEvent.TOP,
+            BatchEvent.SELECT_FLOWERS,
+            BatchEvent.CHECK_FRUIT,
+            BatchEvent.NET,
             BatchEvent.REJECT
     );
 

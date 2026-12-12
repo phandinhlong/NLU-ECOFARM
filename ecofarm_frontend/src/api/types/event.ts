@@ -10,6 +10,14 @@ export type EventType =
   | 'NOTE'
   | 'PRUNE_SHOOTS'
   | 'IRRIGATE'
+  | 'GROWTH_MILESTONE'
+  | 'VINE_TRAINING'
+  | 'TOPPING_PRUNING'
+  | 'FLOWER_SELECTION'
+  | 'FRUIT_SELECTION'
+  | 'FRUIT_GROWTH_CHECK'
+  | 'NETTING'
+  | 'SWEETENING_START'
   | 'TASK_ASSIGNED'
   | 'EVENT_APPROVED'
   | 'EVENT_REJECTED'
@@ -114,10 +122,18 @@ type Tone = 'success' | 'warning' | 'danger' | 'info' | 'muted'
 
 export const LOG_EVENT_TYPES = [
   'SOWING',
+  'GROWTH_MILESTONE',
+  'VINE_TRAINING',
+  'TOPPING_PRUNING',
+  'FLOWER_SELECTION',
+  'POLLINATION',
+  'FRUIT_SELECTION',
+  'FRUIT_GROWTH_CHECK',
+  'NETTING',
+  'SWEETENING_START',
   'IRRIGATE',
   'FERTILIZE_IRRIGATE',
   'PRUNE_SHOOTS',
-  'POLLINATION',
   'POLLINATION_ISOLATION',
   'BRIX_MEASUREMENT',
   'NOTE',
@@ -128,6 +144,14 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   IRRIGATE: 'Tưới nước',
   FERTILIZE_IRRIGATE: 'Bón phân',
   PRUNE_SHOOTS: 'Tỉa chồi',
+  GROWTH_MILESTONE: 'Ra lá',
+  VINE_TRAINING: 'Quấn dây',
+  TOPPING_PRUNING: 'Bấm ngọn',
+  FLOWER_SELECTION: 'Tuyển bông',
+  FRUIT_SELECTION: 'Tuyển trái',
+  FRUIT_GROWTH_CHECK: 'Kiểm tra trái',
+  NETTING: 'Lên lưới',
+  SWEETENING_START: 'Bắt đầu tạo ngọt',
   POLLINATION_ISOLATION: 'Cách li',
   NOTE: 'Ghi chú',
   SOWING: 'Xuống giống',
@@ -145,6 +169,14 @@ export const EVENT_TYPE_ICONS: Record<string, string> = {
   IRRIGATE: 'droplet',
   FERTILIZE_IRRIGATE: 'leaf',
   PRUNE_SHOOTS: 'scissors',
+  GROWTH_MILESTONE: 'seedling',
+  VINE_TRAINING: 'seedling',
+  TOPPING_PRUNING: 'scissors',
+  FLOWER_SELECTION: 'leaf',
+  FRUIT_SELECTION: 'leaf',
+  FRUIT_GROWTH_CHECK: 'clipboard-check',
+  NETTING: 'leaf',
+  SWEETENING_START: 'droplet',
   POLLINATION_ISOLATION: 'ban',
   BRIX_MEASUREMENT: 'clipboard-check',
   NOTE: 'pen-to-square',
@@ -214,6 +246,41 @@ export const EVENT_FIELDS: Record<
     { key: 'measuredAt', label: 'Thời điểm đo', type: 'datetime-local' },
   ],
   NOTE: [{ key: 'text', label: 'Nội dung ghi chú', type: 'text' }],
+  GROWTH_MILESTONE: [
+    { key: 'stage', label: 'Giai đoạn', type: 'select', options: ['TWO_LEAVES', 'SIX_LEAVES'] },
+    { key: 'observedAt', label: 'Thời điểm quan sát', type: 'datetime-local' },
+  ],
+  VINE_TRAINING: [
+    { key: 'method', label: 'Phương pháp', type: 'text' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  TOPPING_PRUNING: [
+    { key: 'nodeCount', label: 'Số nút', type: 'number' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  FLOWER_SELECTION: [
+    { key: 'selectedCount', label: 'Số lượng chọn', type: 'number' },
+    { key: 'rejectedCount', label: 'Số lượng loại', type: 'number' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  FRUIT_SELECTION: [
+    { key: 'selectedCount', label: 'Số lượng chọn', type: 'number' },
+    { key: 'rejectedCount', label: 'Số lượng loại', type: 'number' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  FRUIT_GROWTH_CHECK: [
+    { key: 'avgDiameterCm', label: 'Đường kính TB (cm)', type: 'number' },
+    { key: 'avgWeightGrams', label: 'Khối lượng TB (g)', type: 'number' },
+    { key: 'observedAt', label: 'Thời điểm kiểm tra', type: 'datetime-local' },
+  ],
+  NETTING: [
+    { key: 'nettingType', label: 'Loại lưới', type: 'text' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  SWEETENING_START: [
+    { key: 'startDate', label: 'Ngày bắt đầu', type: 'datetime-local' },
+    { key: 'expectedDays', label: 'Số ngày dự kiến', type: 'number' },
+  ],
 }
 
 const FERTILIZABLE = new Set<BatchStatus>([
@@ -239,9 +306,17 @@ const ACTIVE_CULTIVATION = new Set<BatchStatus>([
 export const allowedEventTypesForStatus = (status: BatchStatus): EventType[] => {
   const allowed: EventType[] = []
   if (status === 'DRAFT') allowed.push('SOWING')
+  if (status === 'SEEDED' || status === 'TWO_LEAVES') allowed.push('GROWTH_MILESTONE')
+  if (status === 'SIX_LEAVES') allowed.push('VINE_TRAINING')
+  if (status === 'VINE_TRAINING') allowed.push('TOPPING_PRUNING')
+  if (status === 'TOPPING') allowed.push('FLOWER_SELECTION')
+  if (status === 'FLOWER_SELECTION' || status === 'POLLINATED') allowed.push('POLLINATION')
+  if (status === 'POLLINATED') allowed.push('FRUIT_SELECTION')
+  if (status === 'FRUIT_SELECTION' || status === 'FRUIT_GROWING') allowed.push('FRUIT_GROWTH_CHECK')
+  if (status === 'FRUIT_GROWING') allowed.push('NETTING')
+  if (status === 'NETTING') allowed.push('SWEETENING_START')
   if (ACTIVE_CULTIVATION.has(status)) allowed.push('IRRIGATE', 'PRUNE_SHOOTS')
   if (FERTILIZABLE.has(status)) allowed.push('FERTILIZE_IRRIGATE')
-  if (status === 'FLOWER_SELECTION' || status === 'POLLINATED') allowed.push('POLLINATION')
   if (status === 'SWEETENING' || status === 'QUARANTINE') allowed.push('POLLINATION_ISOLATION')
   if (status === 'SWEETENING' || status === 'QUARANTINE' || status === 'SAMPLE_TESTING') {
     allowed.push('BRIX_MEASUREMENT')

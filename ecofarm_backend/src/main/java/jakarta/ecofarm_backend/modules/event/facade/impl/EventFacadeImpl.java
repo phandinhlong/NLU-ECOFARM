@@ -703,10 +703,58 @@ public class EventFacadeImpl implements EventFacade {
                             List.of("Sự kiện xuống giống chỉ ghi nhận khi lô ở trạng thái DRAFT"));
                 }
             }
+            case GROWTH_MILESTONE -> {
+                if (status != BatchStatus.SEEDED && status != BatchStatus.TWO_LEAVES) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Ghi nhận ra lá chỉ khi lô đang ở giai đoạn SEEDED hoặc TWO_LEAVES"));
+                }
+            }
+            case VINE_TRAINING -> {
+                if (status != BatchStatus.SIX_LEAVES) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Quấn dây chỉ ghi nhận khi lô đạt 6 lá thật (SIX_LEAVES)"));
+                }
+            }
+            case TOPPING_PRUNING -> {
+                if (status != BatchStatus.VINE_TRAINING) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Bấm ngọn chỉ ghi nhận khi lô đang quấn dây (VINE_TRAINING)"));
+                }
+            }
+            case FLOWER_SELECTION -> {
+                if (status != BatchStatus.TOPPING) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Tuyển bông chỉ ghi nhận sau khi bấm ngọn (TOPPING)"));
+                }
+            }
             case POLLINATION -> {
                 if (status != BatchStatus.FLOWER_SELECTION && status != BatchStatus.POLLINATED) {
                     throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
                             List.of("Thụ phấn chỉ ghi nhận ở giai đoạn chọn hoa (FLOWER_SELECTION) hoặc đang thụ phấn (POLLINATED)"));
+                }
+            }
+            case FRUIT_SELECTION -> {
+                if (status != BatchStatus.POLLINATED) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Tuyển trái chỉ ghi nhận sau khi thụ phấn (POLLINATED)"));
+                }
+            }
+            case FRUIT_GROWTH_CHECK -> {
+                if (status != BatchStatus.FRUIT_SELECTION && status != BatchStatus.FRUIT_GROWING) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Kiểm tra trái chỉ ghi nhận trong giai đoạn nuôi trái (FRUIT_SELECTION / FRUIT_GROWING)"));
+                }
+            }
+            case NETTING -> {
+                if (status != BatchStatus.FRUIT_GROWING) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Lên lưới chỉ ghi nhận khi lô đang nuôi trái (FRUIT_GROWING)"));
+                }
+            }
+            case SWEETENING_START -> {
+                if (status != BatchStatus.NETTING) {
+                    throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                            List.of("Bắt đầu tạo ngọt chỉ ghi nhận sau khi lên lưới (NETTING)"));
                 }
             }
             case POLLINATION_ISOLATION -> {
@@ -752,6 +800,34 @@ public class EventFacadeImpl implements EventFacade {
         if (type == EventType.SOWING && status == BatchStatus.DRAFT && batch.canFire(BatchEvent.SEED)) {
             batch.fire(BatchEvent.SEED);
             changed = true;
+        } else if (type == EventType.GROWTH_MILESTONE) {
+            BatchEvent milestone = status == BatchStatus.SEEDED ? BatchEvent.TWO_LEAVES
+                    : status == BatchStatus.TWO_LEAVES ? BatchEvent.SIX_LEAVES : null;
+            if (milestone != null && batch.canFire(milestone)) {
+                batch.fire(milestone);
+                changed = true;
+            }
+        } else if (type == EventType.VINE_TRAINING && batch.canFire(BatchEvent.VINE_TRAIN)) {
+            batch.fire(BatchEvent.VINE_TRAIN);
+            changed = true;
+        } else if (type == EventType.TOPPING_PRUNING && batch.canFire(BatchEvent.TOP)) {
+            batch.fire(BatchEvent.TOP);
+            changed = true;
+        } else if (type == EventType.FLOWER_SELECTION && batch.canFire(BatchEvent.SELECT_FLOWERS)) {
+            batch.fire(BatchEvent.SELECT_FLOWERS);
+            changed = true;
+        } else if (type == EventType.FRUIT_SELECTION && batch.canFire(BatchEvent.SELECT_FRUIT)) {
+            batch.fire(BatchEvent.SELECT_FRUIT);
+            changed = true;
+        } else if (type == EventType.FRUIT_GROWTH_CHECK && batch.canFire(BatchEvent.CHECK_FRUIT)) {
+            batch.fire(BatchEvent.CHECK_FRUIT);
+            changed = true;
+        } else if (type == EventType.NETTING && batch.canFire(BatchEvent.NET)) {
+            batch.fire(BatchEvent.NET);
+            changed = true;
+        } else if (type == EventType.SWEETENING_START && batch.canFire(BatchEvent.START_SWEETENING)) {
+            batch.fire(BatchEvent.START_SWEETENING);
+            changed = true;
         } else if (type == EventType.POLLINATION) {
             if (status == BatchStatus.FLOWER_SELECTION && batch.canFire(BatchEvent.POLLINATE)) {
                 batch.fire(BatchEvent.POLLINATE);
@@ -792,6 +868,15 @@ public class EventFacadeImpl implements EventFacade {
     }
 
     private void validateOrdering(EventType type, Map<String, Object> data, Batch batch, long occurredAt) {
+        if (type == EventType.GROWTH_MILESTONE && data != null) {
+            BatchStatus status = batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
+            String expected = status == BatchStatus.SEEDED ? "TWO_LEAVES"
+                    : status == BatchStatus.TWO_LEAVES ? "SIX_LEAVES" : null;
+            if (expected != null && !expected.equals(data.get("stage"))) {
+                throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID,
+                        List.of("Giai đoạn ra lá phải là " + expected + " ở trạng thái hiện tại"));
+            }
+        }
         if (type == EventType.POLLINATION && batch.getStartDate() != null) {
             if (occurredAt < batch.getStartDate()) {
                 throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID, List.of("Thụ phấn phải sau khi xuống giống"));

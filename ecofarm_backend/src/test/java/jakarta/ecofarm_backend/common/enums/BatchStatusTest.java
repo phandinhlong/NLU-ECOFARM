@@ -51,6 +51,32 @@ class BatchStatusTest {
     }
 
     @Test
+    void newLifecycleEventsAdvanceStages() {
+        BatchStatus status = BatchStatus.DRAFT.fire(BatchEvent.SEED);
+        status = status.fire(BatchEvent.TWO_LEAVES);
+        assertEquals(BatchStatus.TWO_LEAVES, status);
+        status = status.fire(BatchEvent.SIX_LEAVES);
+        assertEquals(BatchStatus.SIX_LEAVES, status);
+        status = status.fire(BatchEvent.VINE_TRAIN);
+        assertEquals(BatchStatus.VINE_TRAINING, status);
+        status = status.fire(BatchEvent.TOP);
+        assertEquals(BatchStatus.TOPPING, status);
+        status = status.fire(BatchEvent.SELECT_FLOWERS);
+        assertEquals(BatchStatus.FLOWER_SELECTION, status);
+        status = status.fire(BatchEvent.POLLINATE);
+        status = status.fire(BatchEvent.SELECT_FRUIT);
+        assertEquals(BatchStatus.FRUIT_SELECTION, status);
+        status = status.fire(BatchEvent.CHECK_FRUIT);
+        assertEquals(BatchStatus.FRUIT_GROWING, status);
+        status = status.fire(BatchEvent.CHECK_FRUIT);
+        assertEquals(BatchStatus.FRUIT_GROWING, status);
+        status = status.fire(BatchEvent.NET);
+        assertEquals(BatchStatus.NETTING, status);
+        status = status.fire(BatchEvent.START_SWEETENING);
+        assertEquals(BatchStatus.SWEETENING, status);
+    }
+
+    @Test
     void failureAndRetryBranches() {
         Set<BatchStatus> rejectable = EnumSet.range(BatchStatus.SEEDED, BatchStatus.HARVESTED);
         for (BatchStatus status : rejectable) {

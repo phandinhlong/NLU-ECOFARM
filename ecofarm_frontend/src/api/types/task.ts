@@ -8,6 +8,14 @@ export type TaskType =
   | 'PRUNE_SHOOTS'
   | 'POLLINATION_ISOLATION'
   | 'BRIX_MEASUREMENT'
+  | 'GROWTH_MILESTONE'
+  | 'VINE_TRAINING'
+  | 'TOPPING_PRUNING'
+  | 'FLOWER_SELECTION'
+  | 'FRUIT_SELECTION'
+  | 'FRUIT_GROWTH_CHECK'
+  | 'NETTING'
+  | 'SWEETENING_START'
   | 'NOTE'
 
 export interface BatchTask {
@@ -47,6 +55,14 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
   PRUNE_SHOOTS: 'Tỉa chồi',
   POLLINATION_ISOLATION: 'Cách li',
   BRIX_MEASUREMENT: 'Đo Brix',
+  GROWTH_MILESTONE: 'Ra lá',
+  VINE_TRAINING: 'Quấn dây',
+  TOPPING_PRUNING: 'Bấm ngọn',
+  FLOWER_SELECTION: 'Tuyển bông',
+  FRUIT_SELECTION: 'Tuyển trái',
+  FRUIT_GROWTH_CHECK: 'Kiểm tra trái',
+  NETTING: 'Lên lưới',
+  SWEETENING_START: 'Bắt đầu tạo ngọt',
   NOTE: 'Ghi chú',
 }
 
@@ -102,4 +118,39 @@ export const TASK_FIELDS: Record<
     { key: 'measuredAt', label: 'Thời điểm đo', type: 'datetime-local' },
   ],
   NOTE: [{ key: 'text', label: 'Nội dung ghi chú', type: 'text' }],
+  GROWTH_MILESTONE: [
+    { key: 'stage', label: 'Giai đoạn', type: 'select', options: ['TWO_LEAVES', 'SIX_LEAVES'] },
+    { key: 'observedAt', label: 'Thời điểm quan sát', type: 'datetime-local' },
+  ],
+  VINE_TRAINING: [
+    { key: 'method', label: 'Phương pháp', type: 'text' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  TOPPING_PRUNING: [
+    { key: 'nodeCount', label: 'Số nút', type: 'number' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  FLOWER_SELECTION: [
+    { key: 'selectedCount', label: 'Số lượng chọn', type: 'number' },
+    { key: 'rejectedCount', label: 'Số lượng loại', type: 'number' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  FRUIT_SELECTION: [
+    { key: 'selectedCount', label: 'Số lượng chọn', type: 'number' },
+    { key: 'rejectedCount', label: 'Số lượng loại', type: 'number' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  FRUIT_GROWTH_CHECK: [
+    { key: 'avgDiameterCm', label: 'Đường kính TB (cm)', type: 'number' },
+    { key: 'avgWeightGrams', label: 'Khối lượng TB (g)', type: 'number' },
+    { key: 'observedAt', label: 'Thời điểm kiểm tra', type: 'datetime-local' },
+  ],
+  NETTING: [
+    { key: 'nettingType', label: 'Loại lưới', type: 'text' },
+    { key: 'completedAt', label: 'Hoàn thành', type: 'datetime-local' },
+  ],
+  SWEETENING_START: [
+    { key: 'startDate', label: 'Ngày bắt đầu', type: 'datetime-local' },
+    { key: 'expectedDays', label: 'Số ngày dự kiến', type: 'number' },
+  ],
 }

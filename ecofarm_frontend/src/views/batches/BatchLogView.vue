@@ -168,7 +168,14 @@ const save = () => {
   for (const f of fields.value) {
     const value = form.data[f.key]
     if (value === '' || value === undefined || value === null) continue
-    cleaned[f.key] = f.type === 'number' ? Number(value) : value
+    if (f.type === 'number') {
+      cleaned[f.key] = Number(value)
+    } else if (f.type === 'datetime-local') {
+      const parsed = new Date(String(value))
+      cleaned[f.key] = Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString()
+    } else {
+      cleaned[f.key] = value
+    }
   }
   mutation.mutate(
     {
