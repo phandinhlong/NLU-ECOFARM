@@ -1,5 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository.impl;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.ecofarm_backend.common.enums.EventChainStatus;
+import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
 import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
@@ -7,6 +11,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Greenhouse;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.LedgerRecord;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
@@ -16,6 +21,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.repository.AnchorRepos
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CertificateData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.CultivationEventRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.LedgerRecordRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QcMetricData;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QrCodeRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.RecallData;
@@ -51,11 +57,16 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
     @Inject
     private AnchorRepository anchorRepository;
 
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
     @Inject
     private BlockchainConfig blockchainConfig;
 
     @Inject
     private BatchRepository batchRepository;
+
+    @Inject
+    private LedgerRecordRepository ledgerRecordRepository;
 
     @Override
     public TraceData load(String code) {
@@ -144,17 +155,49 @@ public class VerTraceRepositoryImpl implements VerTraceRepository {
             return timeline;
         }
         for (CultivationEvent e : events) {
+            if (e.getStatus() == EventChainStatus.SUPERSEDED
+                    || e.getReviewStatus() == EventReviewStatus.REJECTED) {
+                continue;
+            }
             Long recordedById = e.getRecordedBy() != null ? e.getRecordedBy().getId() : null;
+            String actorName = e.getRecordedBy() != null ? e.getRecordedBy().getFullName() : null;
+            String besuTxHash = null;
+            Long besuBlockNumber = null;
+            if (ledgerRecordRepository != null && e.getId() != null) {
+                List<LedgerRecord> records = ledgerRecordRepository.findByEventId(e.getId());
+                if (records != null && !records.isEmpty()) {
+                    besuTxHash = records.get(0).getTransactionId();
+                    besuBlockNumber = records.get(0).getBlockNumber();
+                }
+            }
             timeline.add(TraceEventData.builder()
                     .seq(e.getSeq())
                     .eventType(e.getEventType() == null ? null : e.getEventType().name())
                     .status(e.getStatus() == null ? null : e.getStatus().name())
-                    .recordedAt(e.getRecordedAt())
+                    .recordedAt(e.getRecordedAt() != null ? e.getRecordedAt() : e.getCreatedAt())
                     .eventHash(CanonicalJsonUtil.hashJson(e.getEventData()))
+                    .prevHash(e.getPrevHash())
                     .actorRef(recordedById != null ? "usr_" + recordedById : null)
+                    .actorName(actorName)
+                    .notes(e.getNotes())
+                    .eventData(e.getEventData())
+                    .besuTxHash(besuTxHash)
+                    .besuBlockNumber(besuBlockNumber)
+                    .merkleProof(parseProof(e.getMerkleProof()))
                     .build());
         }
         return timeline;
+    }
+
+    private static List<String> parseProof(String proofJson) {
+        if (proofJson == null || proofJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            return MAPPER.readValue(proofJson, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     private List<RecallData> mapRecalls(List<Recall> recalls) {

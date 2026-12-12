@@ -9,6 +9,8 @@ import jakarta.ecofarm_backend.common.enums.AnchorStatus;
 import jakarta.ecofarm_backend.common.enums.AuthenticityStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.enums.VerificationStatus;
+import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
+import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.service.ProofBundleView;
 import jakarta.ecofarm_backend.infrastructure.service.TraceService;
 import jakarta.ecofarm_backend.infrastructure.service.TraceView;
@@ -18,10 +20,12 @@ import jakarta.ecofarm_backend.modules.verification.dto.BlockchainStatus;
 import jakarta.ecofarm_backend.modules.verification.dto.CertificateInfo;
 import jakarta.ecofarm_backend.modules.verification.dto.EventData;
 import jakarta.ecofarm_backend.modules.verification.dto.GreenhouseInfo;
+import jakarta.ecofarm_backend.modules.verification.dto.OnChainLedgerData;
 import jakarta.ecofarm_backend.modules.verification.dto.ProofBundleResponse;
 import jakarta.ecofarm_backend.modules.verification.dto.PublicTrace;
 import jakarta.ecofarm_backend.modules.verification.dto.QcMetricInfo;
 import jakarta.ecofarm_backend.modules.verification.dto.ScanInfo;
+import jakarta.ecofarm_backend.modules.verification.dto.TraceLedgerResponse;
 import jakarta.ecofarm_backend.modules.verification.dto.VarietyInfo;
 import jakarta.ecofarm_backend.modules.verification.dto.VerifyResult;
 import jakarta.ecofarm_backend.modules.verification.facade.TraceFacade;
@@ -43,6 +47,9 @@ public class TraceFacadeImpl implements TraceFacade {
 
     @Inject
     private TraceService traceService;
+
+    @Inject
+    private BlockchainConfig blockchainConfig;
 
     @Inject
     @ConfigProperty(name = "nlu.eco.farm.qr.anomaly.max-scan-count", defaultValue = "10")
@@ -84,6 +91,57 @@ public class TraceFacadeImpl implements TraceFacade {
                 .trace(mapToResponse(view))
                 .proof(mapProof(traceService.buildProof(view)))
                 .verification(mapVerifyResult(traceService.verify(code, view)))
+                .build();
+    }
+
+    @Override
+    public TraceLedgerResponse getLedger(String code) {
+        TraceView view = requireTrace(code);
+        TraceService.LedgerInspectView ledger = traceService.inspectLedger(code, view);
+        return TraceLedgerResponse.builder()
+                .code(ledger.code())
+                .batchCode(ledger.batchCode())
+                .rootHash(ledger.rootHash())
+                .publicLedger(mapOnChain(ledger.publicLedger()))
+                .privateLedger(mapOnChain(ledger.privateLedger()))
+                .eventLedgers(ledger.eventLedgers() == null ? List.of() : ledger.eventLedgers().stream()
+                        .map(entry -> TraceLedgerResponse.EventLedgerEntry.builder()
+                                .seq(entry.seq())
+                                .eventType(entry.eventType())
+                                .eventHash(entry.eventHash())
+                                .prevHash(entry.prevHash())
+                                .txHash(entry.txHash())
+                                .onChain(mapOnChain(entry.onChain()))
+                                .build())
+                        .toList())
+                .fetchedAt(ledger.fetchedAt())
+                .build();
+    }
+
+    @Override
+    public OnChainLedgerData getTransactionOnChain(String txHash, String chain) {
+        return mapOnChain(traceService.inspectTransaction(txHash, chain));
+    }
+
+    private OnChainLedgerData mapOnChain(TraceService.OnChainTxView tx) {
+        if (tx == null) {
+            return null;
+        }
+        return OnChainLedgerData.builder()
+                .chain(tx.chain())
+                .chainDisplayName(tx.chainDisplayName())
+                .txHash(tx.txHash())
+                .status(tx.status())
+                .blockNumber(tx.blockNumber())
+                .confirmations(tx.confirmations())
+                .gasUsed(tx.gasUsed())
+                .from(tx.from())
+                .to(tx.to())
+                .explorerUrl(tx.explorerUrl())
+                .rawInputHex(tx.rawInputHex())
+                .decodedPayload(tx.decodedPayload())
+                .extractedRoot(tx.extractedRoot())
+                .error(tx.error())
                 .build();
     }
 
@@ -209,12 +267,21 @@ public class TraceFacadeImpl implements TraceFacade {
                 .status(event.status())
                 .recordedAt(event.recordedAt())
                 .eventHash(event.eventHash())
+                .prevHash(event.prevHash())
                 .actorRef(event.actorRef())
+                .actorName(event.actorName())
+                .notes(event.notes())
+                .eventData(event.eventData())
+                .besuTxHash(event.besuTxHash())
+                .besuBlockNumber(event.besuBlockNumber())
+                .merkleProof(event.merkleProof())
                 .build()).toList();
     }
 
     private BlockchainStatus mapBlockchain(TraceView view) {
         TraceView.AnchorView anchor = traceService.selectAnchor(view.anchors());
+        TraceView.AnchorView privateAnchor = findAnchor(view.anchors(), false);
+        TraceView.AnchorView publicAnchor = findAnchor(view.anchors(), true);
 
         VerificationStatus status = VerificationStatus.UNVERIFIED;
         String chainName = null;
@@ -245,7 +312,25 @@ public class TraceFacadeImpl implements TraceFacade {
                 .status(status.name())
                 .eventCount(view.eventCount())
                 .blockNumber(anchor != null ? anchor.blockNumber() : null)
+                .privateTxHash(privateAnchor != null ? privateAnchor.blockchainTxHash() : null)
+                .privateBlockNumber(privateAnchor != null ? privateAnchor.blockNumber() : null)
+                .privateStatus(privateAnchor != null ? privateAnchor.status() : null)
+                .publicTxHash(publicAnchor != null ? publicAnchor.blockchainTxHash() : null)
+                .publicBlockNumber(publicAnchor != null ? publicAnchor.blockNumber() : null)
+                .publicStatus(publicAnchor != null ? publicAnchor.status() : null)
+                .publicExplorerUrl(publicAnchor != null ? traceService.explorerUrl(publicAnchor) : null)
                 .build();
+    }
+
+    private TraceView.AnchorView findAnchor(List<TraceView.AnchorView> anchors, boolean publicChain) {
+        if (anchors == null || anchors.isEmpty()) {
+            return null;
+        }
+        return anchors.stream()
+                .filter(a -> a.blockchainTxHash() != null && !a.blockchainTxHash().isBlank())
+                .filter(a -> BlockchainChainUtil.isPublicChainName(a.chainName(), blockchainConfig) == publicChain)
+                .findFirst()
+                .orElse(null);
     }
 
     private RecallInfo mapRecall(TraceView.RecallView recall) {

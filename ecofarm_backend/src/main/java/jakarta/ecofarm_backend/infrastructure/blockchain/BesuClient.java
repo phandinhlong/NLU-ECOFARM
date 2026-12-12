@@ -2,11 +2,14 @@ package jakarta.ecofarm_backend.infrastructure.blockchain;
 
 import java.io.IOException;
 import java.math.BigInteger;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
 import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -235,6 +238,48 @@ public class BesuClient implements BlockchainClient {
             throw new RuntimeException("Besu transaction not found: " + txHash);
         }
         return resp.getTransaction().get().getInput();
+    }
+
+    public Map<String, Object> getTransactionInfo(String txHash) throws IOException {
+        ensureConnected();
+        Map<String, Object> result = new HashMap<>();
+        result.put("txHash", txHash);
+        result.put("explorerUrl", config != null ? config.privateTxUrl(txHash) : null);
+
+        org.web3j.protocol.core.methods.response.EthTransaction txResp = web3j.ethGetTransactionByHash(txHash).send();
+        if (txResp.hasError()) {
+            throw new IOException("Besu eth_getTransactionByHash error: " + txResp.getError().getMessage());
+        }
+        if (txResp.getTransaction().isPresent()) {
+            org.web3j.protocol.core.methods.response.Transaction tx = txResp.getTransaction().get();
+            result.put("from", tx.getFrom());
+            result.put("to", tx.getTo());
+            String inputHex = tx.getInput();
+            result.put("rawInputHex", inputHex);
+            if (inputHex != null && inputHex.startsWith("0x") && inputHex.length() > 2) {
+                try {
+                    result.put("decodedPayload", BlockchainPayloadUtil.describeTransactionInput(inputHex));
+                } catch (Exception e) {
+                    result.put("decodedPayload", "Lỗi decode: " + e.getMessage());
+                }
+            } else {
+                result.put("decodedPayload", "");
+            }
+        }
+
+        EthGetTransactionReceipt receiptResp = web3j.ethGetTransactionReceipt(txHash).send();
+        if (!receiptResp.hasError() && receiptResp.getTransactionReceipt().isPresent()) {
+            org.web3j.protocol.core.methods.response.TransactionReceipt receipt = receiptResp.getTransactionReceipt().get();
+            result.put("status", "0x1".equalsIgnoreCase(receipt.getStatus()) ? "SUCCESS" : "FAILED");
+            result.put("blockNumber", receipt.getBlockNumber() != null ? receipt.getBlockNumber().longValue() : null);
+            result.put("gasUsed", receipt.getGasUsed() != null ? receipt.getGasUsed().longValue() : null);
+            long latestBlock = web3j.ethBlockNumber().send().getBlockNumber().longValue();
+            long minedBlock = receipt.getBlockNumber().longValue();
+            result.put("confirmations", Math.max(1L, latestBlock - minedBlock + 1L));
+        } else {
+            result.put("status", "PENDING_OR_NOT_FOUND");
+        }
+        return result;
     }
 
     private synchronized void ensureConnected() throws IOException {

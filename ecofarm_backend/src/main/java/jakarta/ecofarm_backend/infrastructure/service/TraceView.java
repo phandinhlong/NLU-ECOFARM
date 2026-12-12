@@ -52,7 +52,14 @@ public record TraceView(
             String status,
             Long recordedAt,
             String eventHash,
-            String actorRef
+            String prevHash,
+            String actorRef,
+            String actorName,
+            String notes,
+            String eventData,
+            String besuTxHash,
+            Long besuBlockNumber,
+            List<String> merkleProof
     ) {}
 
     public record MetricView(
