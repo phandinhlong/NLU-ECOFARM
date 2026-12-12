@@ -195,4 +195,18 @@ public class CultivationEventRepositoryImpl implements CultivationEventRepositor
                 .getResultList();
         return rows.stream().findFirst();
     }
+
+    @Override
+    public Optional<CultivationEvent> findLatestAmendment(Long originalEventId) {
+        List<CultivationEvent> rows = em.createQuery(
+                        "select e from CultivationEvent e where e.amendsEvent.id = :originalEventId and "
+                                + "(e.isActive is null or e.isActive = true) and (e.status is null or e.status <> :supersededStatus)"
+                                + " order by e.id desc",
+                        CultivationEvent.class)
+                .setParameter("originalEventId", originalEventId)
+                .setParameter("supersededStatus", EventChainStatus.SUPERSEDED)
+                .setMaxResults(1)
+                .getResultList();
+        return rows.stream().findFirst();
+    }
 }

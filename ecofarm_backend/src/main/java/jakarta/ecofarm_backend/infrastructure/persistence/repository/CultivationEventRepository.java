@@ -28,4 +28,6 @@ public interface CultivationEventRepository {
     CultivationEvent save(CultivationEvent event);
 
     Optional<CultivationEvent> findById(Long id);
+
+    Optional<CultivationEvent> findLatestAmendment(Long originalEventId);
 }

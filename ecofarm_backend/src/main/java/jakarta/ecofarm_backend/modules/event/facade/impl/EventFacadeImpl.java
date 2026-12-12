@@ -455,16 +455,18 @@ public class EventFacadeImpl implements EventFacade {
     public BaseResponse<EventResponse> amend(Long id, AmendEventRequest request) {
         UserSecurityDetailsPrincipal principal = requirePrincipal();
         requireEngineer(principal);
-        CultivationEvent target = loadEvent(id);
-        if (target.getStatus() == EventChainStatus.SUPERSEDED) {
+        CultivationEvent original = loadEvent(id);
+        if (NON_AMENDABLE_TYPES.contains(original.getEventType())) {
+            throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID,
+                    List.of("Không thể đính chính sự kiện hệ thống: " + original.getEventType()));
+        }
+        Batch batch = original.getBatch();
+        ensureNotLocked(batch);
+
+        CultivationEvent superseded = cultivationEventService.findLatestAmendment(original.getId()).orElse(original);
+        if (superseded.getStatus() == EventChainStatus.SUPERSEDED) {
             throw new ConflictException(ErrorCode.EVENT_ALREADY_SUPERSEDED);
         }
-        if (NON_AMENDABLE_TYPES.contains(target.getEventType())) {
-            throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID,
-                    List.of("Không thể đính chính sự kiện hệ thống: " + target.getEventType()));
-        }
-        Batch batch = target.getBatch();
-        ensureNotLocked(batch);
 
         String trimmedNote = request.getNotes() == null || request.getNotes().isBlank()
                 ? null : request.getNotes().trim();
@@ -479,23 +481,23 @@ public class EventFacadeImpl implements EventFacade {
             throw new UnprocessableEntityException(ErrorCode.EVENT_ORDER_INVALID);
         }
 
-        List<String> errors = eventSchemaService.validate(target.getEventType(), request.getData());
+        List<String> errors = eventSchemaService.validate(original.getEventType(), request.getData());
         if (!errors.isEmpty()) {
             throw new UnprocessableEntityException(ErrorCode.EVENT_SCHEMA_INVALID, errors);
         }
 
-        validateOrdering(target.getEventType(), request.getData(), batch, occurredAt);
+        validateOrdering(original.getEventType(), request.getData(), batch, occurredAt);
 
         CultivationEvent newEvent = record(EventRecordCommand.builder()
                 .batchId(batch.getId())
-                .eventType(target.getEventType())
+                .eventType(original.getEventType())
                 .occurredAt(occurredAt)
                 .data(request.getData())
                 .notes(trimmedNote)
                 .actorId(principal.getId())
                 .schemaVersion(1)
                 .targetChain(OutboxTarget.BOTH)
-                .amendsEventId(target.getId())
+                .amendsEventId(original.getId())
                 .amendReason(request.getAmendReason())
                 .build());
         newEvent.setAmendReason(request.getAmendReason());
@@ -506,11 +508,11 @@ public class EventFacadeImpl implements EventFacade {
         newEvent.setReviewedAt(now);
         cultivationEventService.save(newEvent);
 
-        target.setStatus(EventChainStatus.SUPERSEDED);
-        cultivationEventService.save(target);
+        superseded.setStatus(EventChainStatus.SUPERSEDED);
+        cultivationEventService.save(superseded);
 
         if (batchTaskService != null) {
-            batchTaskService.findByCompletionEventId(target.getId()).ifPresent(task -> {
+            batchTaskService.findByCompletionEventId(superseded.getId()).ifPresent(task -> {
                 if (task.getStatus() == TaskStatus.COMPLETED) {
                     advanceBatchStage(newEvent.getEventType(), batch, occurredAt);
                 }
@@ -526,7 +528,7 @@ public class EventFacadeImpl implements EventFacade {
             });
         }
 
-        if (target.getEventType() == EventType.POLLINATION) {
+        if (original.getEventType() == EventType.POLLINATION) {
             recalculateExpectedHarvestDate(batch, occurredAt);
         }
 
