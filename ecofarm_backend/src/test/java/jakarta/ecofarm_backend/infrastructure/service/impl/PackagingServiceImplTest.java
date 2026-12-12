@@ -4,15 +4,25 @@ import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.EventChainStatus;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.common.enums.EventType;
+import jakarta.ecofarm_backend.common.enums.QrCodeStatus;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.PackageEntity;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.MerkleSnapshotRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.PackageRepository;
 import jakarta.ecofarm_backend.infrastructure.persistence.repository.QrCodeRepository;
+import jakarta.ecofarm_backend.infrastructure.service.QrExportResult;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
+import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static jakarta.ecofarm_backend.support.TestDoubles.inject;
 import static jakarta.ecofarm_backend.support.TestDoubles.invokePrivate;
@@ -127,5 +137,57 @@ class PackagingServiceImplTest {
         assertTrue((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.RECALLED));
         assertFalse((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.DRAFT));
         assertFalse((boolean) invokePrivate(service, "isQrViewableStatus", BatchStatus.HARVESTED));
+    }
+
+    @Test
+    void batchActivationAndExportAlwaysGenerateOnlyOneQrPerAnchoredBatch() {
+        Batch batch = Batch.builder().id(12L).batchCode("DL-GH1-121226").status(BatchStatus.ACTIVE).build();
+        PackageEntity pkg = new PackageEntity();
+        inject(pkg, "id", 33L);
+        pkg.setBatch(batch);
+        pkg.setUnitCount(500);
+        MerkleSnapshot snapshot = MerkleSnapshot.builder().id(44L).batch(batch).rootHash("0x" + "ab".repeat(32)).build();
+        List<QrCode> storedCodes = new ArrayList<>();
+        AtomicInteger codeCounter = new AtomicInteger(1);
+
+        inject(service, "batchRepository", proxy(BatchRepository.class, (p, m, a) ->
+                "findById".equals(m.getName()) ? batch : null));
+        inject(service, "packageRepository", new PackageRepository() {
+            @Override
+            public PackageEntity findLatestByBatchId(Long batchId) {
+                return pkg;
+            }
+        });
+        inject(service, "snapshotRepository", proxy(MerkleSnapshotRepository.class, (p, m, a) ->
+                "findByBatchId".equals(m.getName()) ? snapshot : null));
+        inject(service, "qrCodeRepository", new QrCodeRepository() {
+            @Override public List<QrCode> findByPackageIdOrderByIdAsc(Long packageId) { return new ArrayList<>(storedCodes); }
+            @Override public boolean existsByCode(String code) { return false; }
+            @Override public void persist(QrCode qr) {
+                inject(qr, "id", 900L + storedCodes.size());
+                storedCodes.add(qr);
+            }
+            @Override public QrCode merge(QrCode qr) { return qr; }
+        });
+        inject(service, "qrLabelExportService", new QrLabelExportServiceImpl() {
+            @Override
+            public String generateRandomCode() {
+                return "BATCHCODE00000000000000" + codeCounter.getAndIncrement();
+            }
+        });
+        inject(service, "frontendBaseUrl", "https://trace.ecofarm.local");
+
+        QrExportResult export = service.prepareQrExport(12L, false, null, null, "pdf");
+        assertEquals(1, storedCodes.size(), "Even when unitCount=500, only 1 batch QR should be created");
+        assertEquals(1, export.codesToPrint().size());
+        assertEquals(QrCodeStatus.PRINTED, export.codesToPrint().get(0).getStatus());
+
+        List<QrLabelView> listed = service.listQrLabels(12L);
+        assertEquals(1, listed.size());
+        assertEquals(storedCodes.get(0).getQrCode(), listed.get(0).qrCode());
+
+        QrLabelView preview = service.previewQrLabel(12L, 99);
+        assertEquals(1, preview.serial());
+        assertEquals(storedCodes.get(0).getQrCode(), preview.qrCode());
     }
 }

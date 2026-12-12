@@ -100,6 +100,51 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
             meta.setSpacingAfter(12f);
             document.add(meta);
 
+            if (codes.size() == 1) {
+                QrCode qr = codes.get(0);
+                String traceUrl = buildTraceUrl(frontendBaseUrl, qr);
+                byte[] qrPng = renderQrPng(traceUrl, 240);
+                Image img = Image.getInstance(qrPng);
+                img.scaleToFit(140, 140);
+                img.setAlignment(Element.ALIGN_CENTER);
+
+                PdfPTable singleTable = new PdfPTable(1);
+                singleTable.setWidthPercentage(60);
+                singleTable.setHorizontalAlignment(Element.ALIGN_CENTER);
+
+                PdfPCell cell = new PdfPCell();
+                cell.setPadding(16f);
+                cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                cell.addElement(img);
+
+                Paragraph pHeader = new Paragraph("TEM TRUY XUẤT NGUỒN GỐC LÔ HÀNG", labelFont);
+                pHeader.setAlignment(Element.ALIGN_CENTER);
+                pHeader.setSpacingBefore(6f);
+                cell.addElement(pHeader);
+
+                Paragraph pBatch = new Paragraph("Lô: " + batch.getBatchCode(), titleFont);
+                pBatch.setAlignment(Element.ALIGN_CENTER);
+                pBatch.setSpacingBefore(4f);
+                cell.addElement(pBatch);
+
+                Paragraph pCode = new Paragraph("/t/" + qr.getQrCode(), codeFont);
+                pCode.setAlignment(Element.ALIGN_CENTER);
+                pCode.setSpacingBefore(4f);
+                cell.addElement(pCode);
+
+                if (reprint) {
+                    Paragraph pReprint = new Paragraph("REPRINT", reprintFont);
+                    pReprint.setAlignment(Element.ALIGN_CENTER);
+                    pReprint.setSpacingBefore(4f);
+                    cell.addElement(pReprint);
+                }
+
+                singleTable.addCell(cell);
+                document.add(singleTable);
+                document.close();
+                return out.toByteArray();
+            }
+
             int cols = 3;
             PdfPTable table = new PdfPTable(cols);
             table.setWidthPercentage(100);

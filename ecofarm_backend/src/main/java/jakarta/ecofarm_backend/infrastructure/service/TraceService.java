@@ -20,6 +20,10 @@ public interface TraceService {
 
     ScanResultView recordScan(String code, String clientIp, String userAgent, int maxScanCount, int distinctIpThreshold, int windowMinutes);
 
+    LedgerInspectView inspectLedger(String code, TraceView view);
+
+    OnChainTxView inspectTransaction(String txHash, String chain);
+
     static boolean isQrExpired(long iatEpochSeconds, long nowEpochSeconds, int expiryDays) {
         return nowEpochSeconds > iatEpochSeconds + (long) expiryDays * 86400L;
     }
@@ -50,5 +54,44 @@ public interface TraceService {
             boolean recalled,
             long checkedAt,
             String message
+    ) {}
+
+    @Builder
+    record OnChainTxView(
+            String chain,
+            String chainDisplayName,
+            String txHash,
+            String status,
+            Long blockNumber,
+            Long confirmations,
+            Long gasUsed,
+            String from,
+            String to,
+            String explorerUrl,
+            String rawInputHex,
+            String decodedPayload,
+            String extractedRoot,
+            String error
+    ) {}
+
+    @Builder
+    record EventLedgerEntryView(
+            Integer seq,
+            String eventType,
+            String eventHash,
+            String prevHash,
+            String txHash,
+            OnChainTxView onChain
+    ) {}
+
+    @Builder
+    record LedgerInspectView(
+            String code,
+            String batchCode,
+            String rootHash,
+            OnChainTxView publicLedger,
+            OnChainTxView privateLedger,
+            List<EventLedgerEntryView> eventLedgers,
+            long fetchedAt
     ) {}
 }

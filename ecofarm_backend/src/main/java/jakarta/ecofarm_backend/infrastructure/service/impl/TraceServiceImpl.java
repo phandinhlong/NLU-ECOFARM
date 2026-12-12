@@ -33,6 +33,7 @@ import org.web3j.crypto.Hash;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @ApplicationScoped
 public class TraceServiceImpl implements TraceService {
@@ -97,7 +98,14 @@ public class TraceServiceImpl implements TraceService {
                             e.getStatus(),
                             e.getRecordedAt(),
                             e.getEventHash(),
-                            e.getActorRef()))
+                            e.getPrevHash(),
+                            e.getActorRef(),
+                            e.getActorName(),
+                            e.getNotes(),
+                            e.getEventData(),
+                            e.getBesuTxHash(),
+                            e.getBesuBlockNumber(),
+                            e.getMerkleProof()))
                     .toList();
         }
         TraceView.MetricView metric = null;
@@ -427,6 +435,122 @@ public class TraceServiceImpl implements TraceService {
                 anchor,
                 System.currentTimeMillis()
         );
+    }
+
+    @Override
+    public LedgerInspectView inspectLedger(String code, TraceView view) {
+        long now = System.currentTimeMillis();
+        TraceView.AnchorView publicAnchor = selectAnchorByType(view.anchors(), true);
+        TraceView.AnchorView privateAnchor = selectAnchorByType(view.anchors(), false);
+
+        OnChainTxView publicLedger = publicAnchor != null && publicAnchor.blockchainTxHash() != null
+                ? inspectTransaction(publicAnchor.blockchainTxHash(), "polygon")
+                : null;
+        OnChainTxView privateLedger = privateAnchor != null && privateAnchor.blockchainTxHash() != null
+                ? inspectTransaction(privateAnchor.blockchainTxHash(), "besu")
+                : null;
+
+        List<EventLedgerEntryView> eventLedgers = new ArrayList<>();
+        if (view.timeline() != null) {
+            for (TraceView.EventView ev : view.timeline()) {
+                OnChainTxView onChain = (ev.besuTxHash() != null && !ev.besuTxHash().isBlank())
+                        ? inspectTransaction(ev.besuTxHash(), "besu")
+                        : null;
+                eventLedgers.add(EventLedgerEntryView.builder()
+                        .seq(ev.seq())
+                        .eventType(ev.eventType())
+                        .eventHash(ev.eventHash())
+                        .prevHash(ev.prevHash())
+                        .txHash(ev.besuTxHash())
+                        .onChain(onChain)
+                        .build());
+            }
+        }
+
+        return LedgerInspectView.builder()
+                .code(code)
+                .batchCode(view.batchCode())
+                .rootHash(view.rootHash())
+                .publicLedger(publicLedger)
+                .privateLedger(privateLedger)
+                .eventLedgers(eventLedgers)
+                .fetchedAt(now)
+                .build();
+    }
+
+    @Override
+    public OnChainTxView inspectTransaction(String txHash, String chain) {
+        boolean isPublic = chain != null && (
+                "polygon".equalsIgnoreCase(chain.trim())
+                        || "public".equalsIgnoreCase(chain.trim())
+                        || BlockchainChainUtil.isPublicChainName(chain, blockchainConfig));
+        String chainKey = isPublic ? "POLYGON_AMOY" : "BESU_PRIVATE";
+        String display = chainDisplayName(chainKey);
+
+        if (txHash == null || txHash.isBlank()) {
+            return OnChainTxView.builder()
+                    .chain(chainKey)
+                    .chainDisplayName(display)
+                    .txHash(txHash)
+                    .status("UNAVAILABLE")
+                    .error("Thiếu txHash để tra cứu")
+                    .build();
+        }
+
+        try {
+            Map<String, Object> info = isPublic
+                    ? polygonClient.getTransactionInfo(txHash)
+                    : besuClient.getTransactionInfo(txHash);
+            String rawInput = stringOrNull(info.get("rawInputHex"));
+            String extractedRoot = BlockchainPayloadUtil.extractMerkleRootFromInput(rawInput);
+            return OnChainTxView.builder()
+                    .chain(chainKey)
+                    .chainDisplayName(display)
+                    .txHash(txHash)
+                    .status(stringOrNull(info.get("status")))
+                    .blockNumber(longOrNull(info.get("blockNumber")))
+                    .confirmations(longOrNull(info.get("confirmations")))
+                    .gasUsed(longOrNull(info.get("gasUsed")))
+                    .from(stringOrNull(info.get("from")))
+                    .to(stringOrNull(info.get("to")))
+                    .explorerUrl(stringOrNull(info.get("explorerUrl")))
+                    .rawInputHex(rawInput)
+                    .decodedPayload(stringOrNull(info.get("decodedPayload")))
+                    .extractedRoot(extractedRoot)
+                    .build();
+        } catch (Exception e) {
+            log.warn("Không đọc được giao dịch {} trên {}: {}", txHash, chainKey, e.getMessage());
+            return OnChainTxView.builder()
+                    .chain(chainKey)
+                    .chainDisplayName(display)
+                    .txHash(txHash)
+                    .status("UNAVAILABLE")
+                    .explorerUrl(isPublic ? blockchainConfig.publicTxUrl(txHash) : blockchainConfig.privateTxUrl(txHash))
+                    .error("Không kết nối được sổ cái " + display + ": " + e.getMessage())
+                    .build();
+        }
+    }
+
+    private TraceView.AnchorView selectAnchorByType(List<TraceView.AnchorView> anchors, boolean publicChain) {
+        if (anchors == null || anchors.isEmpty()) {
+            return null;
+        }
+        return anchors.stream()
+                .filter(a -> a.blockchainTxHash() != null && !a.blockchainTxHash().isBlank())
+                .filter(a -> BlockchainChainUtil.isPublicChainName(a.chainName(), blockchainConfig) == publicChain)
+                .max(Comparator.comparingInt(this::anchorScore)
+                        .thenComparingLong(a -> a.id() != null ? a.id() : Long.MIN_VALUE))
+                .orElse(null);
+    }
+
+    private static String stringOrNull(Object val) {
+        return val instanceof String s ? s : (val != null ? String.valueOf(val) : null);
+    }
+
+    private static Long longOrNull(Object val) {
+        if (val instanceof Long l) return l;
+        if (val instanceof Number n) return n.longValue();
+        return null;
     }
 
     private List<CultivationEvent> filterSnapshotEvents(List<CultivationEvent> allEvents, String metadata) {

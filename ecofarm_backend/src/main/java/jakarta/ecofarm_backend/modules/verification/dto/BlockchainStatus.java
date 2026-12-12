@@ -24,4 +24,11 @@ public class BlockchainStatus {
     Integer eventCount;
     @Positive
     Long blockNumber;
+    String privateTxHash;
+    Long privateBlockNumber;
+    String privateStatus;
+    String publicTxHash;
+    Long publicBlockNumber;
+    String publicStatus;
+    String publicExplorerUrl;
 }
