@@ -164,15 +164,27 @@ const growthSteps = computed(() => {
 })
 
 const displayMerkleRoot = computed(() => {
-  return verifyData.value?.computedRoot || traceData.value?.blockchain?.merkleRoot || '—'
+  return (
+    verifyData.value?.computedRoot ||
+    verifyData.value?.storedRoot ||
+    traceData.value?.blockchain?.rootHash ||
+    traceData.value?.blockchain?.merkleRoot ||
+    '—'
+  )
 })
 
 const displayOnChainRoot = computed(() => {
-  return verifyData.value?.onChainRoot || traceData.value?.blockchain?.merkleRoot || '—'
+  return (
+    verifyData.value?.onChainRoot ||
+    traceData.value?.blockchain?.rootHash ||
+    traceData.value?.blockchain?.merkleRoot ||
+    '—'
+  )
 })
 
 const displayBlockNumber = computed(() => {
-  return verifyData.value?.blockNumber ? `#${verifyData.value.blockNumber.toLocaleString('en-US')}` : '—'
+  const num = verifyData.value?.blockNumber ?? traceData.value?.blockchain?.blockNumber
+  return num ? `#${num.toLocaleString('en-US')}` : '—'
 })
 
 const displayAnchoredTime = computed(() => {
@@ -181,7 +193,12 @@ const displayAnchoredTime = computed(() => {
 })
 
 const fullTxHash = computed(
-  () => verifyData.value?.txHash || traceData.value?.blockchain?.txHash || '—',
+  () =>
+    verifyData.value?.blockchainTxHash ||
+    verifyData.value?.txHash ||
+    traceData.value?.blockchain?.blockchainTxHash ||
+    traceData.value?.blockchain?.txHash ||
+    '—',
 )
 
 /**
@@ -196,8 +213,13 @@ const displayTxHash = computed(() => {
 })
 
 const displayExplorerUrl = computed(() => {
+  const explicit = verifyData.value?.explorerUrl || traceData.value?.blockchain?.explorerUrl
+  if (explicit && /^https?:\/\//i.test(explicit)) {
+    return explicit
+  }
+  const chainName = (verifyData.value?.chainName || traceData.value?.blockchain?.chainName || '').toLowerCase()
   const tx = fullTxHash.value
-  if (tx && tx !== '—') {
+  if (tx && tx !== '—' && (chainName.includes('polygon') || chainName.includes('amoy'))) {
     return `https://amoy.polygonscan.com/tx/${tx}`
   }
   return ''

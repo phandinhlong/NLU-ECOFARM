@@ -14,7 +14,7 @@ public interface TraceService {
 
     TraceView.AnchorView selectAnchor(List<TraceView.AnchorView> anchors);
 
-    String chainName(Integer chainId);
+    String chainDisplayName(String chainName);
 
     String explorerUrl(TraceView.AnchorView anchor);
 
@@ -39,15 +39,11 @@ public interface TraceService {
             String storedRoot,
             String computedRoot,
             String onChainRoot,
-            String txHash,
+            String blockchainTxHash,
             Long blockNumber,
             Long anchoredAt,
             String explorerUrl,
-            String signature,
-            String signatureAlg,
-            String chain,
-            Integer chainId,
-            String contractAddress,
+            String chainName,
             Integer confirmations,
             Integer requiredConfirmations,
             Long snapshotId,
