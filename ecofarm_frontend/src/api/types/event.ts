@@ -283,6 +283,15 @@ export const EVENT_FIELDS: Record<
   ],
 }
 
+export const FIELD_OPTION_LABELS: Record<string, string> = {
+  TWO_LEAVES: '2 lá thật',
+  SIX_LEAVES: '6 lá thật',
+  manual: 'Thủ công',
+  bee: 'Ong thụ phấn',
+  kg: 'kg',
+  l: 'lít',
+}
+
 const FERTILIZABLE = new Set<BatchStatus>([
   'SEEDED',
   'TWO_LEAVES',

@@ -189,7 +189,7 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
                 .actorId(principal.getId())
                 .build());
 
-        eventFacade.advanceBatchStage(task.getTaskType(), batch, occurredAt);
+        // Stage advances only after approval
 
         task.setCompletedAt(now);
         task.setStatus(TaskStatus.COMPLETED);

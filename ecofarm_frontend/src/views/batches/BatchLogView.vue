@@ -13,6 +13,7 @@ import {
   EVENT_FIELDS,
   EVENT_TYPE_ICONS,
   EVENT_TYPE_LABELS,
+  FIELD_OPTION_LABELS,
   LOG_EVENT_TYPES,
   allowedEventTypesForStatus,
   type EventType,
@@ -53,7 +54,8 @@ const fields = computed(() => (form.eventType ? EVENT_FIELDS[form.eventType] ?? 
 const LONG_TEXT_KEYS = ['text', 'note', 'reason', 'description', 'remark']
 
 /** Danh sách chuỗi trong EVENT_FIELDS → options của EfSelect. */
-const asOptions = (options?: string[]) => (options ?? []).map((o) => ({ value: o, label: o }))
+const asOptions = (options?: string[]) =>
+  (options ?? []).map((o) => ({ value: o, label: FIELD_OPTION_LABELS[o] ?? o }))
 
 /** Nhãn các trường còn trống — hiện ngay trên nút lưu (backend đòi đủ mọi trường). */
 const missingLabels = computed(() =>
