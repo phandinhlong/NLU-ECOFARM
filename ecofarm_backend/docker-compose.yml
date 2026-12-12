@@ -7,7 +7,7 @@ services:
     container_name: ecopostgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ecofarm_db
+      POSTGRES_DB: ecofarm_nlu_db
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: "123456"
     ports:
@@ -15,7 +15,7 @@ services:
     volumes:
       - postgres16_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ecofarm_db"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ecofarm_nlu_db"]
       interval: 5s
       timeout: 5s
       retries: 10

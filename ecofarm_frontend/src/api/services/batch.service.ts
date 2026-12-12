@@ -20,6 +20,7 @@ import type {
   PublicTrace,
   QrExportHistory,
   QrLabelPreview,
+  TransitionBatchStatusInput,
   VerifyResult,
   WorkerSummary,
 } from '@/api/types/batch'
@@ -107,6 +108,11 @@ export const batchService = {
 
   deleteBatch: (id: number) =>
     axios.delete<ApiResponse<boolean>>(`${API_V1}/batches/${id}`).then((r) => r.data.data),
+
+  transitionStatus: (id: number, input: TransitionBatchStatusInput) =>
+    axios
+      .post<ApiResponse<BatchDetail>>(`${API_V1}/batches/${id}/status`, input)
+      .then((r) => r.data.data),
 
   addWorkers: (batchId: number, userIds: number[]) =>
     axios

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { Ref } from 'vue'
 import { batchService } from '@/api/services/batch.service'
-import type { BatchCreateInput, BatchUpdateInput } from '@/api/types/batch'
+import type { BatchCreateInput, BatchUpdateInput, TransitionBatchStatusInput } from '@/api/types/batch'
 
 /**
  * Người được phân công vào lô.
@@ -71,5 +71,16 @@ export const useDeleteBatchMutation = () => {
   return useMutation({
     mutationFn: (id: number) => batchService.deleteBatch(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['batches'] }),
+  })
+}
+
+export const useTransitionBatchStatusMutation = (id: Ref<number>) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: TransitionBatchStatusInput) => batchService.transitionStatus(id.value, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['batch', id] })
+      queryClient.invalidateQueries({ queryKey: ['batches'] })
+    },
   })
 }

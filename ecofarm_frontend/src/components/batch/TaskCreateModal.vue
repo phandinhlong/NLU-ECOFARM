@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import EfDatePicker from '@/components/common/EfDatePicker.vue'
 import EfSelect from '@/components/common/EfSelect.vue'
-import { TASK_TYPE_LABELS, type TaskType } from '@/api/types/task'
+import { dateInputToEpochMs } from '@/api/types/batch'
+import { TASK_TYPE_LABELS, type CreateTaskInput, type TaskType } from '@/api/types/task'
 
 const props = defineProps<{
   modelValue: boolean
@@ -12,12 +14,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'confirm', payload: { workerId: number; taskType: TaskType; note?: string }): void
+  (e: 'confirm', payload: CreateTaskInput): void
 }>()
 
 const workerId = ref<number | null>(null)
 const taskType = ref<TaskType | ''>('')
-const note = ref('')
+const dueDate = ref('')
+const description = ref('')
 
 const typeOptions = Object.entries(TASK_TYPE_LABELS) as [TaskType, string][]
 const workerOptionItems = computed(() =>
@@ -32,7 +35,8 @@ watch(
     if (open) {
       workerId.value = null
       taskType.value = ''
-      note.value = ''
+      dueDate.value = ''
+      description.value = ''
     }
   },
 )
@@ -42,7 +46,8 @@ const onConfirm = () => {
   emit('confirm', {
     workerId: workerId.value,
     taskType: taskType.value,
-    note: note.value.trim() || undefined,
+    dueDate: dateInputToEpochMs(dueDate.value),
+    description: description.value.trim() || undefined,
   })
 }
 </script>
@@ -81,8 +86,12 @@ const onConfirm = () => {
         />
       </div>
       <div>
-        <label for="task-note" class="ef-label">Ghi chú</label>
-        <textarea id="task-note" v-model="note" class="form-control" rows="2" />
+        <span class="ef-label d-block">Hạn hoàn thành (tuỳ chọn)</span>
+        <EfDatePicker id="task-due-date" v-model="dueDate" label="hạn hoàn thành" />
+      </div>
+      <div>
+        <label for="task-note" class="ef-label">Mô tả / Ghi chú</label>
+        <textarea id="task-note" v-model="description" class="form-control" rows="2" />
       </div>
       <div v-if="error" class="alert alert-danger mb-0">{{ error.message }}</div>
     </div>

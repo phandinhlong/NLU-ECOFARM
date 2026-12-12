@@ -7,8 +7,10 @@ import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.AssignWorkersRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.CreateBatchRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.HarvestRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.QcResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.RecordQcRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.ReviewQcRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
 import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.BatchListItemResponse;
 import jakarta.ecofarm_backend.modules.batch.dto.HarvestResponse;
@@ -118,6 +120,14 @@ public class BatchResource {
     @RequireRoles({"ENGINEER"})
     public BaseResponse<Boolean> deleteBatch(@PathParam("id") @Positive Long id) {
         return batchFacade.deleteBatch(id);
+    }
+
+    @POST
+    @Path("/{id}/status")
+    @RequireRoles({"ENGINEER"})
+    public BaseResponse<BatchDetailResponse> transitionStatus(@PathParam("id") @Positive Long id,
+                                                              @Valid TransitionBatchStatusRequest request) {
+        return batchFacade.transitionStatus(id, request);
     }
 
     @POST

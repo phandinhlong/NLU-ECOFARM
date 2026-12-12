@@ -6,6 +6,7 @@ const props = defineProps<{
   batchId: number
   batchCode: string
   defaultUnitCount?: number
+  signerName?: string
   isPending?: boolean
   error?: Error | null
 }>()
@@ -57,8 +58,8 @@ const onConfirm = () => {
           <span>Dùng chung cho cả lô dưa {{ batchCode }}</span>
         </div>
         <div class="ef-kv">
-          <span>Kỹ sư xác thực chữ ký</span>
-          <span>KS. Nguyễn Văn An (Besu Ed25519)</span>
+          <span>Người thực hiện</span>
+          <span>{{ signerName || 'Đang xác thực phiên' }}</span>
         </div>
         <div class="ef-kv">
           <label for="unitCountInput" class="mb-0">Quy mô xuất kho lô dưa</label>
