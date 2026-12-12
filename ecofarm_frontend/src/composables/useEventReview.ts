@@ -71,6 +71,14 @@ export const useReassignApproverMutation = () => {
   })
 }
 
+export const useConvertEventToTaskMutation = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => eventService.convertToTask(id),
+    onSuccess: () => invalidate(queryClient),
+  })
+}
+
 export const useAmendEventMutation = () => {
   const queryClient = useQueryClient()
   return useMutation({

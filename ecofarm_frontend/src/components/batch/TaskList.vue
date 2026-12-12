@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import TaskCreateModal from '@/components/batch/TaskCreateModal.vue'
 import TaskCompleteModal from '@/components/batch/TaskCompleteModal.vue'
-import AmendEventModal from '@/components/event/AmendEventModal.vue'
 import {
   useCancelTaskMutation,
   useCompleteTaskMutation,
@@ -45,18 +44,6 @@ const cancelError = computed(() => cancelMutation.error.value)
 const showCreate = ref(false)
 const showComplete = ref(false)
 const activeTask = ref<BatchTask | null>(null)
-const amendTarget = ref<BatchTask | null>(null)
-const amendOpen = computed({
-  get: () => amendTarget.value !== null && amendTarget.value.completionEventId != null,
-  set: (open) => {
-    if (!open) amendTarget.value = null
-  },
-})
-
-const openAmend = (task: BatchTask) => {
-  if (!task.completionEventId) return
-  amendTarget.value = task
-}
 
 const typeLabel = (type: string) => TASK_TYPE_LABELS[type] ?? type
 const formatTime = (value: number | null) => (value ? new Date(value).toLocaleString('vi-VN') : '—')
@@ -82,10 +69,27 @@ const onComplete = (input: CompleteTaskInput) => {
   )
 }
 
-const cancelTask = (task: BatchTask) => {
-  const reason = window.prompt('Lý do hủy công việc:')?.trim()
-  if (!reason) return
-  cancelMutation.mutate({ taskId: task.id, reason })
+const cancelTarget = ref<BatchTask | null>(null)
+const cancelReason = ref('')
+const cancelOpen = computed({
+  get: () => cancelTarget.value !== null,
+  set: (open) => {
+    if (!open) cancelTarget.value = null
+  },
+})
+
+const openCancel = (task: BatchTask) => {
+  cancelReason.value = ''
+  cancelTarget.value = task
+}
+
+const confirmCancel = () => {
+  const reason = cancelReason.value.trim()
+  if (!cancelTarget.value || !reason) return
+  cancelMutation.mutate(
+    { taskId: cancelTarget.value.id, reason },
+    { onSuccess: () => (cancelTarget.value = null) },
+  )
 }
 
 defineExpose({ openCreate })
@@ -127,17 +131,9 @@ defineExpose({ openCreate })
             size="sm"
             variant="outline-secondary"
             :disabled="cancelPending"
-            @click="cancelTask(task)"
+            @click="openCancel(task)"
           >
             Hủy
-          </BButton>
-          <BButton
-            v-if="task.status === 'COMPLETED' && task.completionEventId && isEngineer && !locked"
-            size="sm"
-            variant="outline-secondary"
-            @click="openAmend(task)"
-          >
-            <FontAwesomeIcon icon="pen-to-square" aria-hidden="true" /> Đính chính
           </BButton>
         </div>
       </li>
@@ -167,13 +163,30 @@ defineExpose({ openCreate })
       :error="completeError"
       @confirm="onComplete"
     />
-    <AmendEventModal
-      v-if="amendTarget?.completionEventId"
-      v-model="amendOpen"
-      :event-id="amendTarget.completionEventId"
-      default-reason="TASK_COMPLETED"
-      :task-context="{ taskType: amendTarget.taskType, workerName: amendTarget.workerName }"
-    />
+
+    <BModal
+      v-model="cancelOpen"
+      title="Hủy công việc"
+      ok-title="Xác nhận hủy"
+      cancel-title="Đóng"
+      ok-variant="danger"
+      :ok-loading="cancelPending"
+      :ok-disabled="!cancelReason.trim()"
+      centered
+      @ok.prevent="confirmCancel"
+    >
+      <p class="small mb-2">
+        Công việc: <strong>{{ cancelTarget ? typeLabel(cancelTarget.taskType) : '' }}</strong>
+      </p>
+      <label for="cancel-reason" class="ef-label">Lý do hủy (bắt buộc)</label>
+      <textarea
+        id="cancel-reason"
+        v-model="cancelReason"
+        class="form-control"
+        rows="3"
+        placeholder="Nhập lý do hủy công việc"
+      />
+    </BModal>
   </div>
 </template>
 
@@ -182,6 +195,9 @@ defineExpose({ openCreate })
   list-style: none;
   margin: 0;
   padding: 0;
+  max-height: 500px;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .ef-tasks__item {

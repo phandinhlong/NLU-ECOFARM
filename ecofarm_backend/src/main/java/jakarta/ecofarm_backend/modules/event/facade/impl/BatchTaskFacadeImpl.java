@@ -170,7 +170,6 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
         if (task.getStatus() != TaskStatus.ASSIGNED) {
             throw new ConflictException(ErrorCode.TASK_ALREADY_COMPLETED);
         }
-
         long now = System.currentTimeMillis();
         long occurredAt = parseOccurredAt(request.getOccurredAt(), now);
 
@@ -210,9 +209,9 @@ public class BatchTaskFacadeImpl implements BatchTaskFacade {
             throw new ConflictException(ErrorCode.TASK_ALREADY_COMPLETED);
         }
         task.setStatus(TaskStatus.CANCELLED);
-        if (reason != null && !reason.isBlank()) {
-            task.setDescription(reason);
-        }
+        task.setCancelReason(reason);
+        task.setCancelledBy(principal.getId());
+        task.setCancelledAt(System.currentTimeMillis());
         batchTaskService.save(task);
         return BaseResponse.build(Boolean.TRUE);
     }

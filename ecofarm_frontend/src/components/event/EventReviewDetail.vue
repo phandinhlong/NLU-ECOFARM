@@ -6,7 +6,9 @@ import RejectEventModal from '@/components/event/RejectEventModal.vue'
 import AmendEventModal from '@/components/event/AmendEventModal.vue'
 import ReassignApproverModal from '@/components/event/ReassignApproverModal.vue'
 import { attachmentService } from '@/api/services/attachment.service'
-import { useApproveEventMutation, useEventQuery } from '@/composables/useEventReview'
+import { useApproveEventMutation, useConvertEventToTaskMutation, useEventQuery } from '@/composables/useEventReview'
+import { useBatchQuery } from '@/composables/useBatches'
+import { isLocked, type BatchStatus } from '@/api/types/batch'
 import { useEventReviewStore, useUserStore } from '@/stores'
 import {
   AMEND_REASON_LABELS,
@@ -36,6 +38,25 @@ const { data: attachments } = useQuery({
 const isImageAttachment = (fileType?: string | null) =>
   Boolean(fileType && fileType.toLowerCase().startsWith('image/'))
 const approveMutation = useApproveEventMutation()
+const convertMutation = useConvertEventToTaskMutation()
+const batchIdRef = computed(() => event.value?.batchId ?? 0)
+const { data: batch } = useBatchQuery(batchIdRef)
+
+const canConvertToTask = computed(() => {
+  if (!event.value) return false
+  return (
+    event.value.reviewStatus === 'UNREVIEWED' &&
+    !event.value.taskId &&
+    !!batch.value &&
+    !isLocked(batch.value.status as BatchStatus)
+  )
+})
+const converted = ref(false)
+
+const convertToTask = () => {
+  converted.value = false
+  convertMutation.mutate(props.eventId, { onSuccess: () => (converted.value = true) })
+}
 
 const typeLabel = (type: string) => EVENT_TYPE_LABELS[type as EventType] ?? type
 
@@ -220,6 +241,10 @@ const reassigned = ref(false)
       </p>
 
       <BAlert v-if="approved" variant="success" class="mb-0">Đã duyệt sự kiện.</BAlert>
+      <BAlert v-if="converted" variant="success" class="mb-0">Đã chuyển sự kiện thành công việc.</BAlert>
+      <BAlert v-if="convertMutation.isError.value" variant="danger" class="mb-0">
+        Chuyển thành công việc thất bại: {{ convertMutation.error.value?.message }}
+      </BAlert>
       <BAlert v-if="reassigned" variant="success" class="mb-0">Đã chuyển người duyệt.</BAlert>
       <BAlert v-if="approveMutation.isError.value" variant="danger" class="mb-0">
         Duyệt thất bại: {{ approveMutation.error.value?.message }}
@@ -240,6 +265,15 @@ const reassigned = ref(false)
       <p v-else-if="event.notes" class="ef-help mb-0">Ghi chú: {{ event.notes }}</p>
 
       <div v-if="event.reviewStatus === 'UNREVIEWED' || isAmendableEvent(event)" class="ef-action-row">
+        <BButton
+          v-if="canConvertToTask"
+          variant="outline-secondary"
+          :disabled="convertMutation.isPending.value"
+          @click="convertToTask"
+        >
+          <FontAwesomeIcon icon="clipboard-check" aria-hidden="true" />
+          {{ convertMutation.isPending.value ? 'Đang chuyển...' : 'Chuyển thành công việc' }}
+        </BButton>
         <BButton v-if="event.reviewStatus === 'UNREVIEWED'" variant="primary" @click="showApproveConfirm = true">
           <FontAwesomeIcon icon="check" aria-hidden="true" /> Duyệt
         </BButton>

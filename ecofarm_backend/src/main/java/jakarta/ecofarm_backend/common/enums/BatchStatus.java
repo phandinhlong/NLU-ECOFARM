@@ -47,23 +47,18 @@ public enum BatchStatus {
         map.put(DRAFT, transitions(BatchEvent.SEED, SEEDED));
         map.put(SEEDED, transitions(
                 BatchEvent.REACH_TWO_LEAVES, TWO_LEAVES,
-                BatchEvent.TWO_LEAVES, TWO_LEAVES,
                 BatchEvent.REJECT, REJECTED));
         map.put(TWO_LEAVES, transitions(
                 BatchEvent.REACH_SIX_LEAVES, SIX_LEAVES,
-                BatchEvent.SIX_LEAVES, SIX_LEAVES,
                 BatchEvent.REJECT, REJECTED));
         map.put(SIX_LEAVES, transitions(
                 BatchEvent.TRAIN_VINE, VINE_TRAINING,
-                BatchEvent.VINE_TRAIN, VINE_TRAINING,
                 BatchEvent.REJECT, REJECTED));
         map.put(VINE_TRAINING, transitions(
                 BatchEvent.TOP_VINE, TOPPING,
-                BatchEvent.TOP, TOPPING,
                 BatchEvent.REJECT, REJECTED));
         map.put(TOPPING, transitions(
                 BatchEvent.SELECT_FLOWER, FLOWER_SELECTION,
-                BatchEvent.SELECT_FLOWERS, FLOWER_SELECTION,
                 BatchEvent.REJECT, REJECTED));
         map.put(FLOWER_SELECTION, transitions(
                 BatchEvent.POLLINATE, POLLINATED,
@@ -73,12 +68,9 @@ public enum BatchStatus {
                 BatchEvent.REJECT, REJECTED));
         map.put(FRUIT_SELECTION, transitions(
                 BatchEvent.GROW_FRUIT, FRUIT_GROWING,
-                BatchEvent.CHECK_FRUIT, FRUIT_GROWING,
                 BatchEvent.REJECT, REJECTED));
         map.put(FRUIT_GROWING, transitions(
                 BatchEvent.START_NETTING, NETTING,
-                BatchEvent.NET, NETTING,
-                BatchEvent.CHECK_FRUIT, FRUIT_GROWING,
                 BatchEvent.REJECT, REJECTED));
         map.put(NETTING, transitions(
                 BatchEvent.START_SWEETENING, SWEETENING,

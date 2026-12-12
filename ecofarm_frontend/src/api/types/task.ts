@@ -1,4 +1,4 @@
-export type TaskStatus = 'ASSIGNED' | 'COMPLETED' | 'CANCELLED'
+export type TaskStatus = 'ASSIGNED' | 'COMPLETED' | 'UNCOMPLETED' | 'CANCELLED'
 
 export type TaskType =
   | 'SOWING'
@@ -69,12 +69,14 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   ASSIGNED: 'Đang thực hiện',
   COMPLETED: 'Hoàn thành',
+  UNCOMPLETED: 'Chưa hoàn thành',
   CANCELLED: 'Đã hủy',
 }
 
 export const TASK_STATUS_TONES: Record<TaskStatus, 'success' | 'warning' | 'danger' | 'info' | 'muted'> = {
   ASSIGNED: 'warning',
   COMPLETED: 'success',
+  UNCOMPLETED: 'danger',
   CANCELLED: 'muted',
 }
 

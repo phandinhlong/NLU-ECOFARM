@@ -25,6 +25,7 @@ import jakarta.ecofarm_backend.common.util.CurrentUserUtil;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.BatchAssignment;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.BatchTask;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.LedgerRecord;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
@@ -467,6 +468,20 @@ public class EventFacadeImpl implements EventFacade {
         if (superseded.getStatus() == EventChainStatus.SUPERSEDED) {
             throw new ConflictException(ErrorCode.EVENT_ALREADY_SUPERSEDED);
         }
+        if (superseded.getStatus() == EventChainStatus.CONFIRMED) {
+            throw new ConflictException(ErrorCode.EVENT_ALREADY_REVIEWED,
+                    List.of("Không thể sửa sự kiện đã ghi chuỗi"));
+        }
+        if (superseded.getReviewStatus() == EventReviewStatus.APPROVED
+                || superseded.getReviewStatus() == EventReviewStatus.REJECTED) {
+            throw new ConflictException(ErrorCode.EVENT_ALREADY_REVIEWED,
+                    List.of("Không thể sửa sự kiện đã được duyệt hoặc từ chối"));
+        }
+        if (batchTaskService.findByCompletionEventId(original.getId()).isPresent()
+                && original.getReviewStatus() != EventReviewStatus.UNREVIEWED) {
+            throw new ConflictException(ErrorCode.EVENT_ALREADY_REVIEWED,
+                    List.of("Không thể sửa công việc đã được duyệt"));
+        }
 
         String trimmedNote = request.getNotes() == null || request.getNotes().isBlank()
                 ? null : request.getNotes().trim();
@@ -535,6 +550,62 @@ public class EventFacadeImpl implements EventFacade {
         return BaseResponse.build(toResponse(newEvent));
     }
 
+    @Override
+    @Transactional
+    public BaseResponse<EventResponse> convertEventToTask(Long id) {
+        UserSecurityDetailsPrincipal principal = requirePrincipal();
+        requireEngineer(principal);
+        CultivationEvent event = loadEvent(id);
+
+        if (event.getReviewStatus() != EventReviewStatus.UNREVIEWED) {
+            throw new ConflictException(ErrorCode.EVENT_ALREADY_REVIEWED,
+                    List.of("Chỉ có thể chuyển sự kiện chưa duyệt thành công việc"));
+        }
+        User worker = event.getRecordedBy();
+        if (worker == null || worker.getRoles() == null
+                || worker.getRoles().stream().noneMatch(r -> r.getRoleName() == RoleEnum.FARMER)) {
+            throw new ConflictException(ErrorCode.WORKER_INVALID_ROLE,
+                    List.of("Chỉ có thể chuyển sự kiện do Nông dân tạo thành công việc"));
+        }
+        if (batchTaskService.existsByCompletionEventId(event.getId())) {
+            throw new ConflictException(ErrorCode.EVENT_ORDER_INVALID,
+                    List.of("Sự kiện đã được liên kết với một công việc"));
+        }
+        Batch batch = event.getBatch();
+        ensureNotLocked(batch);
+        if (!Boolean.TRUE.equals(batchService.isAssigned(batch.getId(), worker.getId()))) {
+            throw new ConflictException(ErrorCode.WORKER_NOT_ASSIGNED);
+        }
+
+        long now = System.currentTimeMillis();
+        String targetHash = CanonicalJsonUtil.hashJson(event.getEventData());
+        CultivationEvent assignedEvent = createMetaEvent(batch, EventType.TASK_ASSIGNED, targetHash,
+                principal.getId(), now, OutboxTarget.PRIVATE);
+
+        BatchTask task = BatchTask.builder()
+                .batch(batch)
+                .taskType(event.getEventType())
+                .worker(worker)
+                .assignedBy(userService.findById(principal.getId()).orElse(null))
+                .assignedAt(now)
+                .completedAt(now)
+                .status(TaskStatus.COMPLETED)
+                .event(assignedEvent)
+                .completionEvent(event)
+                .description(event.getNotes())
+                .build();
+        batchTaskService.save(task);
+
+        Object occurredAtRaw = parsePayload(event.getEventData()).get("occurredAt");
+        long eventOccurredAt = occurredAtRaw instanceof Number n ? n.longValue() : now;
+        advanceBatchStage(event.getEventType(), batch, eventOccurredAt);
+        if (event.getEventType() == EventType.POLLINATION) {
+            recalculateExpectedHarvestDate(batch, eventOccurredAt);
+        }
+
+        return BaseResponse.build(toResponse(event));
+    }
+
     private CultivationEvent loadEvent(Long id) {
         return cultivationEventService.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.EVENT_NOT_FOUND));
@@ -579,7 +650,7 @@ public class EventFacadeImpl implements EventFacade {
         }
     }
 
-    private void createMetaEvent(Batch batch, EventType type, String targetHash, Long actorId, long now, OutboxTarget target) {
+    private CultivationEvent createMetaEvent(Batch batch, EventType type, String targetHash, Long actorId, long now, OutboxTarget target) {
         String prevHash = resolvePrevHash(batch.getId());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("targetEventHash", targetHash);
@@ -621,6 +692,7 @@ public class EventFacadeImpl implements EventFacade {
                 .retryCount(0)
                 .build();
         outboxEventService.persist(outbox);
+        return meta;
     }
 
     private String buildOutboxPayload(String batchIdHash, Long eventId, String eventHash, String prevHash,
@@ -701,6 +773,8 @@ public class EventFacadeImpl implements EventFacade {
                 .pendingApproverId(event.getPendingApprover() == null ? null : event.getPendingApprover().getId())
                 .assignerId(assigner == null ? null : assigner.getId())
                 .assignerActive(assigner == null ? null : assigner.isActive())
+                .taskId(batchTaskService.findByCompletionEventId(event.getId())
+                        .map(BatchTask::getId).orElse(null))
                 .build();
     }
 
@@ -827,29 +901,26 @@ public class EventFacadeImpl implements EventFacade {
             batch.fire(BatchEvent.SEED);
             changed = true;
         } else if (type == EventType.GROWTH_MILESTONE) {
-            BatchEvent milestone = status == BatchStatus.SEEDED ? BatchEvent.TWO_LEAVES
-                    : status == BatchStatus.TWO_LEAVES ? BatchEvent.SIX_LEAVES : null;
+            BatchEvent milestone = status == BatchStatus.SEEDED ? BatchEvent.REACH_TWO_LEAVES
+                    : status == BatchStatus.TWO_LEAVES ? BatchEvent.REACH_SIX_LEAVES : null;
             if (milestone != null && batch.canFire(milestone)) {
                 batch.fire(milestone);
                 changed = true;
             }
-        } else if (type == EventType.VINE_TRAINING && batch.canFire(BatchEvent.VINE_TRAIN)) {
-            batch.fire(BatchEvent.VINE_TRAIN);
+        } else if (type == EventType.VINE_TRAINING && batch.canFire(BatchEvent.TRAIN_VINE)) {
+            batch.fire(BatchEvent.TRAIN_VINE);
             changed = true;
-        } else if (type == EventType.TOPPING_PRUNING && batch.canFire(BatchEvent.TOP)) {
-            batch.fire(BatchEvent.TOP);
+        } else if (type == EventType.TOPPING_PRUNING && batch.canFire(BatchEvent.TOP_VINE)) {
+            batch.fire(BatchEvent.TOP_VINE);
             changed = true;
-        } else if (type == EventType.FLOWER_SELECTION && batch.canFire(BatchEvent.SELECT_FLOWERS)) {
-            batch.fire(BatchEvent.SELECT_FLOWERS);
+        } else if (type == EventType.FLOWER_SELECTION && batch.canFire(BatchEvent.SELECT_FLOWER)) {
+            batch.fire(BatchEvent.SELECT_FLOWER);
             changed = true;
         } else if (type == EventType.FRUIT_SELECTION && batch.canFire(BatchEvent.SELECT_FRUIT)) {
             batch.fire(BatchEvent.SELECT_FRUIT);
             changed = true;
-        } else if (type == EventType.FRUIT_GROWTH_CHECK && batch.canFire(BatchEvent.CHECK_FRUIT)) {
-            batch.fire(BatchEvent.CHECK_FRUIT);
-            changed = true;
-        } else if (type == EventType.NETTING && batch.canFire(BatchEvent.NET)) {
-            batch.fire(BatchEvent.NET);
+        } else if (type == EventType.NETTING && batch.canFire(BatchEvent.START_NETTING)) {
+            batch.fire(BatchEvent.START_NETTING);
             changed = true;
         } else if (type == EventType.SWEETENING_START && batch.canFire(BatchEvent.START_SWEETENING)) {
             batch.fire(BatchEvent.START_SWEETENING);
@@ -868,7 +939,43 @@ public class EventFacadeImpl implements EventFacade {
 
         if (changed) {
             batchService.save(batch);
+            markObsoleteTasks(batch);
         }
+    }
+
+    private void markObsoleteTasks(Batch batch) {
+        List<BatchTask> assignedTasks = batchTaskService.findByBatchAndStatus(batch.getId(), TaskStatus.ASSIGNED);
+        for (BatchTask task : assignedTasks) {
+            BatchStatus taskStage = getStageForEventType(task.getTaskType());
+            if (taskStage != null && isBeforeStage(taskStage, batch.getStatus())) {
+                task.setStatus(TaskStatus.UNCOMPLETED);
+                batchTaskService.save(task);
+            }
+        }
+    }
+
+    private BatchStatus getStageForEventType(EventType type) {
+        if (type == null) {
+            return null;
+        }
+        return switch (type) {
+            case SOWING -> BatchStatus.SEEDED;
+            case GROWTH_MILESTONE -> BatchStatus.TWO_LEAVES;
+            case VINE_TRAINING -> BatchStatus.VINE_TRAINING;
+            case TOPPING_PRUNING -> BatchStatus.TOPPING;
+            case FLOWER_SELECTION -> BatchStatus.FLOWER_SELECTION;
+            case POLLINATION -> BatchStatus.POLLINATED;
+            case FRUIT_SELECTION, FRUIT_GROWTH_CHECK -> BatchStatus.FRUIT_SELECTION;
+            case NETTING -> BatchStatus.NETTING;
+            case SWEETENING_START -> BatchStatus.SWEETENING;
+            case POLLINATION_ISOLATION -> BatchStatus.QUARANTINE;
+            case BRIX_MEASUREMENT -> BatchStatus.SAMPLE_TESTING;
+            default -> null;
+        };
+    }
+
+    private boolean isBeforeStage(BatchStatus a, BatchStatus b) {
+        return a.ordinal() < b.ordinal();
     }
 
     private boolean recalculateExpectedHarvestDate(Batch batch, long occurredAt) {

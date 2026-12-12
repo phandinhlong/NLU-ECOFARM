@@ -21,6 +21,7 @@ export const useBatchQuery = (id: Ref<number>) =>
   useQuery({
     queryKey: ['batch', id],
     queryFn: () => batchService.getBatch(id.value),
+    enabled: () => id.value > 0,
   })
 
 export const useMyBatchesQuery = () =>

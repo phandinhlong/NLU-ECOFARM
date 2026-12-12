@@ -53,24 +53,22 @@ class BatchStatusTest {
     @Test
     void newLifecycleEventsAdvanceStages() {
         BatchStatus status = BatchStatus.DRAFT.fire(BatchEvent.SEED);
-        status = status.fire(BatchEvent.TWO_LEAVES);
+        status = status.fire(BatchEvent.REACH_TWO_LEAVES);
         assertEquals(BatchStatus.TWO_LEAVES, status);
-        status = status.fire(BatchEvent.SIX_LEAVES);
+        status = status.fire(BatchEvent.REACH_SIX_LEAVES);
         assertEquals(BatchStatus.SIX_LEAVES, status);
-        status = status.fire(BatchEvent.VINE_TRAIN);
+        status = status.fire(BatchEvent.TRAIN_VINE);
         assertEquals(BatchStatus.VINE_TRAINING, status);
-        status = status.fire(BatchEvent.TOP);
+        status = status.fire(BatchEvent.TOP_VINE);
         assertEquals(BatchStatus.TOPPING, status);
-        status = status.fire(BatchEvent.SELECT_FLOWERS);
+        status = status.fire(BatchEvent.SELECT_FLOWER);
         assertEquals(BatchStatus.FLOWER_SELECTION, status);
         status = status.fire(BatchEvent.POLLINATE);
         status = status.fire(BatchEvent.SELECT_FRUIT);
         assertEquals(BatchStatus.FRUIT_SELECTION, status);
-        status = status.fire(BatchEvent.CHECK_FRUIT);
+        status = status.fire(BatchEvent.GROW_FRUIT);
         assertEquals(BatchStatus.FRUIT_GROWING, status);
-        status = status.fire(BatchEvent.CHECK_FRUIT);
-        assertEquals(BatchStatus.FRUIT_GROWING, status);
-        status = status.fire(BatchEvent.NET);
+        status = status.fire(BatchEvent.START_NETTING);
         assertEquals(BatchStatus.NETTING, status);
         status = status.fire(BatchEvent.START_SWEETENING);
         assertEquals(BatchStatus.SWEETENING, status);

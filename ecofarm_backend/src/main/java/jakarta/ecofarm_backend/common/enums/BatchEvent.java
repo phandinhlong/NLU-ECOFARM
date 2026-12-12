@@ -22,12 +22,5 @@ public enum BatchEvent {
     RETRY_ANCHORING,
     SHIP,
     CANCEL_SHIPMENT,
-    RECALL,
-    TWO_LEAVES,
-    SIX_LEAVES,
-    VINE_TRAIN,
-    TOP,
-    SELECT_FLOWERS,
-    CHECK_FRUIT,
-    NET
+    RECALL
 }

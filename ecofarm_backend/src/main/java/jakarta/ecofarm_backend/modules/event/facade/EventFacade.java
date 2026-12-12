@@ -37,4 +37,6 @@ public interface EventFacade {
     BaseResponse<EventResponse> reassignApprover(Long id, ReassignApproverRequest request);
 
     BaseResponse<EventResponse> amend(Long id, AmendEventRequest request);
+
+    BaseResponse<EventResponse> convertEventToTask(Long id);
 }

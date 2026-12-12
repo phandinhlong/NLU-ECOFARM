@@ -20,6 +20,7 @@ import jakarta.ecofarm_backend.infrastructure.persistence.entity.Variety;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;
 import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
 import jakarta.ecofarm_backend.infrastructure.service.BatchService;
+import jakarta.ecofarm_backend.infrastructure.service.BatchTaskService;
 import jakarta.ecofarm_backend.infrastructure.service.CultivationEventService;
 import jakarta.ecofarm_backend.infrastructure.service.OutboxEventService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
@@ -118,6 +119,8 @@ class BatchStatusTransitionTest {
         inject(eventFacade, "eventSchemaService", new EventSchemaServiceImpl());
         inject(eventFacade, "userService", userService);
         inject(eventFacade, "currentUser", currentUser);
+        inject(eventFacade, "batchTaskService", proxy(BatchTaskService.class, (p, m, a) ->
+                "findByCompletionEventId".equals(m.getName()) ? Optional.empty() : List.of()));
     }
 
     @Test

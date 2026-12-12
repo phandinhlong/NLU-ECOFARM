@@ -53,6 +53,7 @@ export interface CultivationEvent {
   assignerId?: number | null
   assignerActive?: boolean | null
   amendReason?: string | null
+  taskId?: number | null
 }
 
 export interface EventAttachment {
@@ -336,6 +337,8 @@ export const allowedEventTypesForStatus = (status: BatchStatus): EventType[] => 
 
 export const isAmendableEvent = (event: CultivationEvent | null | undefined): boolean => {
   if (!event || event.status === 'SUPERSEDED') return false
+  if (event.reviewStatus === 'APPROVED' || event.reviewStatus === 'REJECTED') return false
+  if (event.status === 'CONFIRMED') return false
   return event.eventType in EVENT_FIELDS
 }
 

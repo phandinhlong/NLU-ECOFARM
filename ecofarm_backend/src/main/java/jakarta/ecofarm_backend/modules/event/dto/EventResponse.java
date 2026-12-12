@@ -52,4 +52,5 @@ public class EventResponse {
     @Positive
     private Long assignerId;
     private Boolean assignerActive;
+    private Long taskId;
 }

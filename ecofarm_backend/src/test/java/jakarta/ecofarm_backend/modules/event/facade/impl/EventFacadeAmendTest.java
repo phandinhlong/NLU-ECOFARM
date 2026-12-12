@@ -156,7 +156,9 @@ class EventFacadeAmendTest {
 
         BatchTaskService batchTaskService = TestDoubles.proxy(BatchTaskService.class, (p, m, args) -> switch (m.getName()) {
             case "findByCompletionEventId" ->
-                    Long.valueOf(50L).equals(args[0]) ? Optional.of(linkedTask) : Optional.empty();
+                    linkedTask.getCompletionEvent() != null && Long.valueOf(50L).equals(args[0])
+                            ? Optional.of(linkedTask) : Optional.empty();
+            case "findByBatchAndStatus" -> List.of();
             case "save" -> args[0];
             default -> null;
         });
@@ -189,6 +191,7 @@ class EventFacadeAmendTest {
 
     @Test
     void amendWithTaskNotCompletedOrPoorQualityReopensLinkedTask() {
+        targetEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
         AmendEventRequest req = amendRequest(AmendReason.POOR_QUALITY, "Tưới chưa đủ ẩm gốc, cần làm lại");
         facade.amend(50L, req);
 
@@ -200,6 +203,7 @@ class EventFacadeAmendTest {
 
     @Test
     void amendWithTaskCompletedUpdatesTaskCompletionEventToAmendedEvent() {
+        targetEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
         AmendEventRequest req = amendRequest(AmendReason.TASK_COMPLETED, "Đã kiểm tra thực tế đạt chuẩn");
         EventResponse res = facade.amend(50L, req).getData();
 
@@ -209,7 +213,15 @@ class EventFacadeAmendTest {
     }
 
     @Test
+    void amendRejectedWhenLinkedTaskCompletionEventAlreadyReviewed() {
+        AmendEventRequest req = amendRequest(AmendReason.WRONG_QUANTITY, "note");
+        assertEquals(ErrorCode.EVENT_ALREADY_REVIEWED.getCode(),
+                assertThrows(ConflictException.class, () -> facade.amend(50L, req)).getCode());
+    }
+
+    @Test
     void amendRequiringNoteRejectsBlankNotes() {
+        targetEvent.setReviewStatus(EventReviewStatus.UNREVIEWED);
         AmendEventRequest notDone = amendRequest(AmendReason.TASK_NOT_COMPLETED, "   ");
         AmendEventRequest poorQuality = amendRequest(AmendReason.POOR_QUALITY, null);
 
