@@ -12,6 +12,7 @@ import jakarta.ecofarm_backend.config.BlockchainConfig;
 import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.*;
 import jakarta.ecofarm_backend.infrastructure.service.*;
+import jakarta.ecofarm_backend.modules.event.facade.BatchTaskFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.web3j.crypto.Hash;
@@ -56,6 +57,9 @@ public class QcServiceImpl implements QcService {
 
     @Inject
     private BlockchainConfig blockchainConfig;
+
+    @Inject
+    private BatchTaskFacade batchTaskFacade;
 
     public QcServiceImpl() {
     }
@@ -246,6 +250,8 @@ public class QcServiceImpl implements QcService {
                 .timestamp(now)
                 .build();
         auditLogService.persist(auditLog);
+
+        batchTaskFacade.autoCompleteTasksForBatch(command.batchId(), EventType.START_SAMPLE_TESTING);
 
         return new QcResult(newQcRecord, assessment.message(), cultivationEvent.getId());
     }

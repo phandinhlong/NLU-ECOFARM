@@ -46,6 +46,11 @@ public class CultivationEventServiceImpl implements CultivationEventService {
     }
 
     @Override
+    public Optional<CultivationEvent> findLatestAmendment(Long originalEventId) {
+        return cultivationEventRepository.findLatestAmendment(originalEventId);
+    }
+
+    @Override
     public List<CultivationEvent> findPage(EventPageCriteria criteria) {
         return this.cultivationEventRepository.findPage(criteria);
     }

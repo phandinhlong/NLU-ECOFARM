@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import SoftBadge from '@/components/common/SoftBadge.vue'
 import AmendEventModal from '@/components/event/AmendEventModal.vue'
 import { useEventsQuery } from '@/composables/useEvents'
@@ -39,6 +39,21 @@ const events = computed(() => {
   const list = data.value?.content ?? []
   return props.limit ? list.slice(0, props.limit) : list
 })
+
+const COLLAPSE_AFTER = 10
+const expanded = ref(false)
+const visibleEvents = computed(() =>
+  !expanded.value && events.value.length > COLLAPSE_AFTER
+    ? events.value.slice(0, COLLAPSE_AFTER)
+    : events.value,
+)
+
+watch(
+  () => props.batchId,
+  () => {
+    expanded.value = false
+  },
+)
 
 const amendId = ref<number | null>(null)
 const amendOpen = computed({
@@ -136,7 +151,7 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
 
     <div v-else class="ef-timeline">
       <article
-        v-for="event in events"
+        v-for="event in visibleEvents"
         :key="event.id"
         class="ef-timeline__item"
         :data-tone="toneOf(event)"
@@ -190,6 +205,12 @@ const toneOf = (event: CultivationEvent): 'ok' | 'warn' | 'bad' | 'neutral' => {
           </template>
         </div>
       </article>
+    </div>
+
+    <div v-if="events.length > COLLAPSE_AFTER" class="d-flex justify-content-center mt-2">
+      <BButton size="sm" variant="outline-secondary" @click="expanded = !expanded">
+        {{ expanded ? 'Thu gọn' : `Xem tất cả (${events.length})` }}
+      </BButton>
     </div>
 
     <AmendEventModal v-if="amendId !== null" v-model="amendOpen" :event-id="amendId" />

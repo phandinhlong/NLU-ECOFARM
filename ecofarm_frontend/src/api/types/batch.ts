@@ -360,6 +360,13 @@ export type BatchEvent =
   | 'SHIP'
   | 'CANCEL_SHIPMENT'
   | 'RECALL'
+  | 'TWO_LEAVES'
+  | 'SIX_LEAVES'
+  | 'VINE_TRAIN'
+  | 'TOP'
+  | 'SELECT_FLOWERS'
+  | 'CHECK_FRUIT'
+  | 'NET'
 
 export interface TransitionBatchStatusInput {
   event: BatchEvent
@@ -512,6 +519,13 @@ export const BATCH_EVENT_LABELS: Record<BatchEvent, string> = {
   SHIP: 'Xuất kho',
   CANCEL_SHIPMENT: 'Hủy xuất kho',
   RECALL: 'Thu hồi lô',
+  TWO_LEAVES: 'Đạt 2 lá thật',
+  SIX_LEAVES: 'Đạt 6 lá thật',
+  VINE_TRAIN: 'Quấn dây',
+  TOP: 'Bấm ngọn',
+  SELECT_FLOWERS: 'Tuyển bông',
+  CHECK_FRUIT: 'Kiểm tra trái',
+  NET: 'Lên lưới',
 }
 
 /**

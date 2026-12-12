@@ -83,6 +83,7 @@ const onConfirm = () => {
     :ok-loading="isPending"
     @ok.prevent="onConfirm"
     centered
+    no-trap
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="ef-stack">

@@ -83,20 +83,23 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
-    public List<User> findActiveWorkerPage(Long lastIndex, int limit) {
+    public List<User> findActiveWorkerPage(String role, Long lastIndex, int limit) {
         StringBuilder jpql = new StringBuilder("""
             SELECT DISTINCT u
             FROM User u
             LEFT JOIN FETCH u.roles
             WHERE u.isActive = true
-              AND EXISTS (SELECT r FROM Role r WHERE r MEMBER OF u.roles AND r.roleName = :role)
+              AND EXISTS (SELECT r FROM Role r WHERE r MEMBER OF u.roles AND r.roleName IN :roles)
         """);
         if (lastIndex != null && lastIndex > 0) {
             jpql.append(" AND u.id < :lastIndex");
         }
         jpql.append(" ORDER BY u.id DESC");
+        RoleEnum roleFilter = role == null || role.isBlank() ? null : parseRole(role);
         TypedQuery<User> query = this.entityManager.createQuery(jpql.toString(), User.class)
-                .setParameter("role", RoleEnum.FARMER);
+                .setParameter("roles", roleFilter == null
+                        ? List.of(RoleEnum.FARMER, RoleEnum.QUALITY_CONTROL)
+                        : List.of(roleFilter));
         if (lastIndex != null && lastIndex > 0) {
             query.setParameter("lastIndex", lastIndex);
         }
