@@ -136,7 +136,6 @@ export const LOG_EVENT_TYPES = [
   'FERTILIZE_IRRIGATE',
   'PRUNE_SHOOTS',
   'POLLINATION_ISOLATION',
-  'BRIX_MEASUREMENT',
   'NOTE',
 ] as const
 
@@ -328,9 +327,6 @@ export const allowedEventTypesForStatus = (status: BatchStatus): EventType[] => 
   if (ACTIVE_CULTIVATION.has(status)) allowed.push('IRRIGATE', 'PRUNE_SHOOTS')
   if (FERTILIZABLE.has(status)) allowed.push('FERTILIZE_IRRIGATE')
   if (status === 'SWEETENING' || status === 'QUARANTINE') allowed.push('POLLINATION_ISOLATION')
-  if (status === 'SWEETENING' || status === 'QUARANTINE' || status === 'SAMPLE_TESTING') {
-    allowed.push('BRIX_MEASUREMENT')
-  }
   allowed.push('NOTE')
   return allowed
 }

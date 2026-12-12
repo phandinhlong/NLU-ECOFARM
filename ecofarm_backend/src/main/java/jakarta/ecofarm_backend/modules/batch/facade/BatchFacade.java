@@ -35,7 +35,7 @@ public interface BatchFacade {
 
     BaseResponse<BatchDetailResponse> transitionStatus(Long batchId, TransitionBatchStatusRequest request);
 
-    BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex);
+    BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex, String role);
 
     BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findAssignedWorkersByBatchId(Long batchId, Long lastIndex);
 

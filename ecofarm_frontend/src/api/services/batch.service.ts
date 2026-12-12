@@ -124,12 +124,12 @@ export const batchService = {
       .delete<ApiResponse<boolean>>(`${API_V1}/batches/${batchId}/workers`, { data: { userIds } })
       .then((r) => r.data.data),
 
-  listWorkers: (params?: { lastIndex?: number }) =>
+  listWorkers: (params?: { lastIndex?: number; role?: string }) =>
     axios
       .get<ApiResponse<CursorPageResponse<WorkerSummary>>>(`${API_V1}/batches/workers`, { params })
       .then((r) => r.data.data),
 
-  listAssignedWorkers: (batchId: number, params?: { lastIndex?: number }) =>
+  listAssignedWorkers: (batchId: number, params?: { lastIndex?: number; role?: string }) =>
     axios
       .get<ApiResponse<CursorPageResponse<WorkerSummary>>>(`${API_V1}/batches/${batchId}/workers`, {
         params,

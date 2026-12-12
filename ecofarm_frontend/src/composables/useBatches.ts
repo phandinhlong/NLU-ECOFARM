@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import { batchService } from '@/api/services/batch.service'
 import type { BatchCreateInput, BatchUpdateInput, TransitionBatchStatusInput } from '@/api/types/batch'
 
@@ -10,10 +10,10 @@ import type { BatchCreateInput, BatchUpdateInput, TransitionBatchStatusInput } f
  * lên (`EventAttachmentFacadeImpl.requireAssigned`), nên UI phải biết trước để
  * không hiện nút chọn ảnh rồi trả 403.
  */
-export const useAssignedWorkersQuery = (batchId: Ref<number>) =>
+export const useAssignedWorkersQuery = (batchId: Ref<number>, role?: Ref<string | undefined>) =>
   useQuery({
-    queryKey: ['batches', batchId, 'assigned-workers'],
-    queryFn: () => batchService.listAssignedWorkers(batchId.value),
+    queryKey: computed(() => ['batches', batchId.value, 'assigned-workers', role?.value]),
+    queryFn: () => batchService.listAssignedWorkers(batchId.value, { role: role?.value }),
     enabled: () => batchId.value > 0,
   })
 

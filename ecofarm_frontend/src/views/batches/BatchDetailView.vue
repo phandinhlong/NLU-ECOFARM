@@ -360,8 +360,14 @@ const stageState = (index: number) => {
   return 'todo'
 }
 
-const cultivationStageIndex = computed(() =>
-  data.value ? CULTIVATION_STAGES.indexOf(data.value.status) : -1,
+const growthStages = CULTIVATION_STAGES.slice(1, -3)
+const growthIndex = computed(() =>
+  data.value ? CULTIVATION_STAGES.indexOf(data.value.status) - 1 : -1,
+)
+const currentGrowthStage = computed(() =>
+  data.value && growthIndex.value >= 0 && growthIndex.value < growthStages.length
+    ? STATUS_META[data.value.status].label
+    : null,
 )
 
 /** Ngày gắn với mốc — chỉ trả về khi có dữ liệu thật, không bịa mốc trống. */
@@ -575,23 +581,22 @@ const traceable = computed(() =>
               <FontAwesomeIcon v-if="stageState(index) === 'done'" icon="check" />
             </span>
             <span class="bdt-steps__label">{{ stage.label }}</span>
+            <span v-if="stage.key === 'SEEDED' && currentGrowthStage" class="bdt-steps__sub">
+              {{ currentGrowthStage }}
+              <button
+                v-if="(isEngineer || isFarmer) && !locked"
+                type="button"
+                class="bdt-steps__quick"
+                aria-label="Ghi nhật ký nhanh"
+                title="Ghi nhật ký"
+                @click.stop="router.push({ name: 'batch-log', params: { id } })"
+              >
+                <FontAwesomeIcon icon="plus" aria-hidden="true" />
+              </button>
+            </span>
             <span class="bdt-steps__date">{{ stageDate(stage.key) }}</span>
           </li>
         </ol>
-
-        <div v-if="cultivationStageIndex >= 0" class="bdt-substage-strip" aria-label="15 giai đoạn canh tác">
-          <span
-            v-for="(stage, idx) in CULTIVATION_STAGES"
-            :key="stage"
-            class="bdt-substage-pill"
-            :class="{
-              'is-done': idx < cultivationStageIndex,
-              'is-current': idx === cultivationStageIndex,
-            }"
-          >
-            {{ idx + 1 }}. {{ STATUS_META[stage].label }}
-          </span>
-        </div>
 
         <dl class="bdt-facts">
           <div class="bdt-facts__cell">
@@ -1465,33 +1470,39 @@ const traceable = computed(() =>
   color: var(--ink-600);
 }
 
-.bdt-substage-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 var(--space-5) var(--space-4);
-}
-
-.bdt-substage-pill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-.bdt-substage-pill.is-done {
-  border-color: color-mix(in srgb, var(--color-primary-teal) 30%, transparent);
-  background: color-mix(in srgb, var(--color-primary-teal) 10%, transparent);
-  color: var(--color-primary-teal-hover);
-}
-
-.bdt-substage-pill.is-current {
-  border-color: var(--color-primary-teal);
-  background: var(--color-primary-teal);
-  color: #fff;
+.bdt-steps__sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
   font-weight: 600;
+  color: var(--color-primary-teal-hover);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bdt-steps__quick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-primary-teal) 35%, transparent);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-teal-soft);
+  color: var(--color-primary-teal-hover);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.bdt-steps__quick:hover {
+  background: var(--color-primary-teal);
+  color: var(--color-text-inverse);
+}
+
+.bdt-steps__quick:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 </style>

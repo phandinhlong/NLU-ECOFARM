@@ -75,6 +75,10 @@ const toLocalInput = (d: Date) =>
 const chipIcon = (type: string) => EVENT_TYPE_ICONS[type] ?? 'seedling'
 const chipLabel = (type: string) => EVENT_TYPE_LABELS[type as EventType] ?? type
 
+const FREQUENT_EVENT_TYPES: EventType[] = ['IRRIGATE', 'FERTILIZE_IRRIGATE', 'PRUNE_SHOOTS', 'NOTE']
+const frequentTypes = computed(() => LOG_EVENT_TYPES.filter((t) => FREQUENT_EVENT_TYPES.includes(t)))
+const cultivationTypes = computed(() => LOG_EVENT_TYPES.filter((t) => !FREQUENT_EVENT_TYPES.includes(t)))
+
 const detailTarget = computed(() =>
   isFarmerOnly.value
     ? { name: 'farmer-batch-detail', params: { id: id.value } }
@@ -303,21 +307,43 @@ onMounted(() => {
               </div>
             </div>
             <div class="ef-panel__body">
-              <div class="ef-chips">
-                <button
-                  v-for="type in LOG_EVENT_TYPES"
-                  :key="type"
-                  type="button"
-                  class="ef-chip-btn"
-                  :class="{ 'is-active': form.eventType === type }"
-                  :disabled="!isTypeAllowed(type)"
-                  :title="isTypeAllowed(type) ? chipLabel(type) : `Không khả dụng ở giai đoạn ${statusMeta?.label ?? batch.status}`"
-                  :aria-pressed="form.eventType === type"
-                  @click="selectType(type)"
-                >
-                  <FontAwesomeIcon :icon="chipIcon(type)" aria-hidden="true" />
-                  <span>{{ chipLabel(type) }}</span>
-                </button>
+              <div v-if="frequentTypes.length" class="mb-3">
+                <span class="ef-chip-group-label">Thường xuyên</span>
+                <div class="ef-chips">
+                  <button
+                    v-for="type in frequentTypes"
+                    :key="type"
+                    type="button"
+                    class="ef-chip-btn"
+                    :class="{ 'is-active': form.eventType === type }"
+                    :disabled="!isTypeAllowed(type)"
+                    :title="isTypeAllowed(type) ? chipLabel(type) : `Không khả dụng ở giai đoạn ${statusMeta?.label ?? batch.status}`"
+                    :aria-pressed="form.eventType === type"
+                    @click="selectType(type)"
+                  >
+                    <FontAwesomeIcon :icon="chipIcon(type)" aria-hidden="true" />
+                    <span>{{ chipLabel(type) }}</span>
+                  </button>
+                </div>
+              </div>
+              <div v-if="cultivationTypes.length">
+                <span class="ef-chip-group-label">Canh tác</span>
+                <div class="ef-chips">
+                  <button
+                    v-for="type in cultivationTypes"
+                    :key="type"
+                    type="button"
+                    class="ef-chip-btn"
+                    :class="{ 'is-active': form.eventType === type }"
+                    :disabled="!isTypeAllowed(type)"
+                    :title="isTypeAllowed(type) ? chipLabel(type) : `Không khả dụng ở giai đoạn ${statusMeta?.label ?? batch.status}`"
+                    :aria-pressed="form.eventType === type"
+                    @click="selectType(type)"
+                  >
+                    <FontAwesomeIcon :icon="chipIcon(type)" aria-hidden="true" />
+                    <span>{{ chipLabel(type) }}</span>
+                  </button>
+                </div>
               </div>
               <p class="ef-help mt-2 mb-0">
                 Các công việc được mở theo đúng giai đoạn hiện tại ({{ statusMeta?.label ?? batch.status }}).
@@ -721,6 +747,22 @@ onMounted(() => {
   font-size: var(--fs-xs);
   font-weight: 700;
   vertical-align: 1px;
+}
+
+.ef-chip-group-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.ef-chip-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: blur(0.5px);
 }
 
 .ef-logform__actions {

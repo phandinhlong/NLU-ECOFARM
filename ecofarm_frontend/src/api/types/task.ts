@@ -7,7 +7,6 @@ export type TaskType =
   | 'FERTILIZE_IRRIGATE'
   | 'PRUNE_SHOOTS'
   | 'POLLINATION_ISOLATION'
-  | 'BRIX_MEASUREMENT'
   | 'GROWTH_MILESTONE'
   | 'VINE_TRAINING'
   | 'TOPPING_PRUNING'
@@ -17,6 +16,28 @@ export type TaskType =
   | 'NETTING'
   | 'SWEETENING_START'
   | 'NOTE'
+  | 'START_SAMPLE_TESTING'
+  | 'HARVEST'
+
+export const FARMER_TASK_TYPES: TaskType[] = [
+  'SOWING',
+  'GROWTH_MILESTONE',
+  'VINE_TRAINING',
+  'TOPPING_PRUNING',
+  'FLOWER_SELECTION',
+  'POLLINATION',
+  'FRUIT_SELECTION',
+  'FRUIT_GROWTH_CHECK',
+  'NETTING',
+  'SWEETENING_START',
+  'POLLINATION_ISOLATION',
+  'IRRIGATE',
+  'FERTILIZE_IRRIGATE',
+  'PRUNE_SHOOTS',
+  'NOTE',
+]
+
+export const QC_TASK_TYPES: TaskType[] = ['START_SAMPLE_TESTING', 'HARVEST']
 
 export interface BatchTask {
   id: number
@@ -54,7 +75,6 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
   FERTILIZE_IRRIGATE: 'Bón phân',
   PRUNE_SHOOTS: 'Tỉa chồi',
   POLLINATION_ISOLATION: 'Cách li',
-  BRIX_MEASUREMENT: 'Đo Brix',
   GROWTH_MILESTONE: 'Ra lá',
   VINE_TRAINING: 'Quấn dây',
   TOPPING_PRUNING: 'Bấm ngọn',
@@ -64,6 +84,8 @@ export const TASK_TYPE_LABELS: Record<string, string> = {
   NETTING: 'Lên lưới',
   SWEETENING_START: 'Bắt đầu tạo ngọt',
   NOTE: 'Ghi chú',
+  START_SAMPLE_TESTING: 'Bắt đầu lấy mẫu kiểm định',
+  HARVEST: 'Thu hoạch',
 }
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -114,11 +136,6 @@ export const TASK_FIELDS: Record<
     { key: 'isolationDays', label: 'Số ngày cách li', type: 'number' },
     { key: 'reason', label: 'Lý do', type: 'text' },
   ],
-  BRIX_MEASUREMENT: [
-    { key: 'brix', label: 'Độ Brix (°Bx)', type: 'number' },
-    { key: 'sampleCount', label: 'Số mẫu đo', type: 'number' },
-    { key: 'measuredAt', label: 'Thời điểm đo', type: 'datetime-local' },
-  ],
   NOTE: [{ key: 'text', label: 'Nội dung ghi chú', type: 'text' }],
   GROWTH_MILESTONE: [
     { key: 'stage', label: 'Giai đoạn', type: 'select', options: ['TWO_LEAVES', 'SIX_LEAVES'] },
@@ -155,4 +172,6 @@ export const TASK_FIELDS: Record<
     { key: 'startDate', label: 'Ngày bắt đầu', type: 'datetime-local' },
     { key: 'expectedDays', label: 'Số ngày dự kiến', type: 'number' },
   ],
+  START_SAMPLE_TESTING: [],
+  HARVEST: [],
 }

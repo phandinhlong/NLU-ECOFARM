@@ -11,6 +11,7 @@ import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
 import jakarta.ecofarm_backend.common.enums.BatchEvent;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
+import jakarta.ecofarm_backend.common.enums.EventType;
 import jakarta.ecofarm_backend.common.enums.ReviewAction;
 import jakarta.ecofarm_backend.common.enums.RoleEnum;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
@@ -22,6 +23,7 @@ import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrinci
 import jakarta.ecofarm_backend.infrastructure.service.*;
 import jakarta.ecofarm_backend.modules.batch.dto.*;
 import jakarta.ecofarm_backend.modules.batch.facade.BatchFacade;
+import jakarta.ecofarm_backend.modules.event.facade.BatchTaskFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
@@ -79,6 +81,9 @@ public class BatchFacadeImpl implements BatchFacade {
 
     @Inject
     private QcService qcService;
+
+    @Inject
+    private BatchTaskFacade batchTaskFacade;
 
     @Override
     public BaseResponse<Long> countBatches(PageCriteria criteria) {
@@ -319,9 +324,9 @@ public class BatchFacadeImpl implements BatchFacade {
     }
 
     @Override
-    public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex) {
+    public BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex, String role) {
         Long cursor = lastIndex == null || lastIndex <= 0 ? null : lastIndex;
-        List<User> users = userService.findActiveWorkerPage(cursor, PageCriteria.LENGTH + 1);
+        List<User> users = userService.findActiveWorkerPage(role, cursor, PageCriteria.LENGTH + 1);
         boolean hasMore = users.size() > PageCriteria.LENGTH;
         List<User> page = hasMore ? users.subList(0, PageCriteria.LENGTH) : users;
         Long nextIndex = page.isEmpty() ? null : page.get(page.size() - 1).getId();
@@ -368,7 +373,8 @@ public class BatchFacadeImpl implements BatchFacade {
                 continue;
             }
             User worker = userService.findById(userId).orElse(null);
-            if (worker == null || !worker.isActive() || !hasRole(worker, RoleEnum.FARMER)) {
+            boolean isValidRole = worker != null && (hasRole(worker, RoleEnum.FARMER) || hasRole(worker, RoleEnum.QUALITY_CONTROL));
+            if (worker == null || !worker.isActive() || !isValidRole) {
                 errors.add("Người lao động " + userId + " không hợp lệ");
                 continue;
             }
@@ -501,6 +507,7 @@ public class BatchFacadeImpl implements BatchFacade {
                 clientIp
         );
         HarvestResult result = qcService.harvestBatch(command);
+        batchTaskFacade.autoCompleteTasksForBatch(batchId, EventType.HARVEST);
         return BaseResponse.build(toHarvestResponse(result));
     }
 

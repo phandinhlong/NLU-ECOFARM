@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import EfSearchSelect from '@/components/common/EfSearchSelect.vue'
 import EfDatePicker from '@/components/common/EfDatePicker.vue'
 import EfSelect from '@/components/common/EfSelect.vue'
+import type { EfSelectOption } from '@/components/common/EfSelect.vue'
 import EfFilterPanel from '@/components/common/EfFilterPanel.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import { useDebounced } from '@/composables/useDebounced'
@@ -96,7 +97,23 @@ const lookups = useBatchLookupQuery()
 const createMutation = useCreateBatchMutation()
 const greenhouseOptions = computed(() => lookups.data.value?.greenhouses ?? [])
 const varietyOptions = computed(() => lookups.data.value?.varieties ?? [])
-const statuses = Object.entries(STATUS_META) as [BatchStatus, (typeof STATUS_META)[BatchStatus]][]
+
+const statusFilterItems = computed<EfSelectOption[]>(() => {
+  const group = (label: string, keys: BatchStatus[]): EfSelectOption[] =>
+    keys.map((key) => ({
+      value: key,
+      label: STATUS_META[key].label,
+      group: label,
+    }))
+  return [
+    { value: '', label: 'Tất cả trạng thái' },
+    ...group('Lô nháp', ['DRAFT']),
+    ...group('Đang canh tác', ['SEEDED', 'TWO_LEAVES', 'SIX_LEAVES', 'VINE_TRAINING', 'TOPPING', 'FLOWER_SELECTION', 'POLLINATED', 'FRUIT_SELECTION', 'FRUIT_GROWING', 'NETTING', 'SWEETENING']),
+    ...group('Kiểm định', ['QUARANTINE', 'SAMPLE_TESTING']),
+    ...group('Thu hoạch & tem', ['HARVESTED', 'ANCHORING', 'ANCHOR_FAILED', 'ACTIVE', 'SHIPPED']),
+    ...group('Khác', ['REJECTED', 'RECALLED']),
+  ]
+})
 
 const greenhouseFilterItems = computed(() => [
   { value: '', label: 'Tất cả nhà màng' },
@@ -272,8 +289,8 @@ watch(debouncedSearch, () => {
   void applyFilter()
 })
 
-const setStatus = async (status: BatchStatus | '') => {
-  statusFilter.value = statusFilter.value === status ? '' : status
+const setStatus = async (value: string | number | boolean | null | (string | number)[]) => {
+  statusFilter.value = (typeof value === 'string' ? value : '') as BatchStatus | ''
   await applyFilter()
 }
 
@@ -350,6 +367,16 @@ watch(
 watch([dateFrom, dateTo, sortKey, sortDir], applyDateFilter)
 
 const showAdvanced = ref(false)
+const advancedFilterCount = computed(
+  () => (statusFilter.value ? 1 : 0) + (greenhouseFilter.value ? 1 : 0),
+)
+watch(
+  advancedFilterCount,
+  (count) => {
+    if (count > 0) showAdvanced.value = true
+  },
+  { immediate: true },
+)
 const showCreate = ref(false)
 const formErrors = ref<Record<string, string>>({})
 const generalError = ref('')
@@ -508,17 +535,30 @@ onMounted(reload)
           </BButton>
           <BButton
             variant="outline-secondary"
-            :aria-label="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'"
-            :title="showAdvanced ? 'Ẩn bộ lọc' : 'Bộ lọc nâng cao'"
+            :aria-label="advancedFilterCount ? `Bộ lọc nâng cao (${advancedFilterCount})` : 'Bộ lọc nâng cao'"
+            :title="advancedFilterCount ? `Bộ lọc nâng cao (${advancedFilterCount})` : 'Bộ lọc nâng cao'"
             :aria-expanded="showAdvanced"
             @click="showAdvanced = !showAdvanced"
           >
             <FontAwesomeIcon icon="sliders" aria-hidden="true" />
+            <span v-if="advancedFilterCount" class="batch-toolbar__badge">{{ advancedFilterCount }}</span>
           </BButton>
         </div>
       </section>
 
       <div v-show="showAdvanced" class="batch-toolbar batch-toolbar--advanced">
+        <div class="batch-toolbar__field">
+          <span class="ef-label d-block">Trạng thái</span>
+          <EfSelect
+            id="batch-status"
+            :model-value="statusFilter"
+            label="trạng thái"
+            placeholder="Tất cả trạng thái"
+            :options="statusFilterItems"
+            :searchable="false"
+            @update:model-value="setStatus"
+          />
+        </div>
         <div class="batch-toolbar__field">
           <span class="ef-label d-block">Nhà màng</span>
           <EfSelect
@@ -529,29 +569,6 @@ onMounted(reload)
             :options="greenhouseFilterItems"
           />
         </div>
-      </div>
-
-      <div class="batch-status-chips" role="group" aria-label="Lọc theo trạng thái lô">
-        <button
-          type="button"
-          class="batch-status-chip"
-          :class="{ 'is-active': statusFilter === '' }"
-          :aria-pressed="statusFilter === ''"
-          @click="setStatus('')"
-        >
-          Tất cả
-        </button>
-        <button
-          v-for="[value, meta] in statuses"
-          :key="value"
-          type="button"
-          class="batch-status-chip"
-          :class="{ 'is-active': statusFilter === value }"
-          :aria-pressed="statusFilter === value"
-          @click="setStatus(value)"
-        >
-          {{ meta.label }}
-        </button>
       </div>
     </EfFilterPanel>
 
@@ -824,7 +841,7 @@ onMounted(reload)
 }
 
 .batch-toolbar--advanced {
-  grid-template-columns: minmax(200px, 220px);
+  grid-template-columns: repeat(2, minmax(200px, 240px));
 }
 
 .batch-toolbar__search,
@@ -853,38 +870,21 @@ onMounted(reload)
   font-size: var(--fs-xs);
 }
 
-.batch-status-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-}
-
-.batch-status-chip {
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid var(--line-strong);
+.batch-toolbar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--ink-700);
-  font: inherit;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.batch-status-chip:hover {
-  border-color: var(--brand-600);
-  color: var(--brand-800);
-}
-
-.batch-status-chip.is-active {
-  border-color: var(--brand-600);
   background: var(--brand-600);
   color: var(--color-text-inverse);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  line-height: 1;
 }
 
-.batch-status-chip:focus-visible,
 .batch-shoulder-toggle:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
@@ -936,10 +936,6 @@ onMounted(reload)
 
   .batch-toolbar__dates {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .batch-status-chip {
-    min-height: 44px;
   }
 }
 </style>

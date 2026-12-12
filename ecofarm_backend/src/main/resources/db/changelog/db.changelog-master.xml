@@ -6,6 +6,5 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
 
     <include file="db/changes/001-init-schema.sql" relativeToChangelogFile="false"/>
-    <include file="db/changes/002-batch-task-cancel.sql" relativeToChangelogFile="false"/>
 
 </databaseChangeLog>

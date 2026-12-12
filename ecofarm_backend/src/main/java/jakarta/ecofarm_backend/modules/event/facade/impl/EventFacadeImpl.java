@@ -562,10 +562,9 @@ public class EventFacadeImpl implements EventFacade {
                     List.of("Chỉ có thể chuyển sự kiện chưa duyệt thành công việc"));
         }
         User worker = event.getRecordedBy();
-        if (worker == null || worker.getRoles() == null
-                || worker.getRoles().stream().noneMatch(r -> r.getRoleName() == RoleEnum.FARMER)) {
+        if (worker == null) {
             throw new ConflictException(ErrorCode.WORKER_INVALID_ROLE,
-                    List.of("Chỉ có thể chuyển sự kiện do Nông dân tạo thành công việc"));
+                    List.of("Sự kiện chưa có người ghi nhận nên không thể chuyển thành công việc"));
         }
         if (batchTaskService.existsByCompletionEventId(event.getId())) {
             throw new ConflictException(ErrorCode.EVENT_ORDER_INVALID,

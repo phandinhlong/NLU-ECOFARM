@@ -65,13 +65,4 @@ public class BatchTask extends BaseEntity {
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
-
-    @Column(name = "cancel_reason", columnDefinition = "TEXT")
-    private String cancelReason;
-
-    @Column(name = "cancelled_by_user_id")
-    private Long cancelledBy;
-
-    @Column(name = "cancelled_at")
-    private Long cancelledAt;
 }
