@@ -12,7 +12,13 @@ RUN chmod +x mvnw && ./mvnw -B -DskipTests package
 FROM quay.io/wildfly/wildfly:32.0.1.Final-jdk17
 
 USER root
-
+RUN set -eux; \
+    cat /etc/os-release || true; \
+    command -v microdnf || true; \
+    command -v dnf || true; \
+    command -v yum || true; \
+    command -v apt-get || true; \
+    command -v apk || true
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
