@@ -44,6 +44,11 @@ services:
       MAIL_USERNAME: ${ECOFARM_MAIL_USERNAME:?ECOFARM_MAIL_USERNAME phai duoc set trong .env}
       MAIL_PASSWORD: ${ECOFARM_MAIL_PASSWORD:?ECOFARM_MAIL_PASSWORD phai duoc set trong .env}
       MAIL_FROM: ${ECOFARM_MAIL_FROM:?ECOFARM_MAIL_FROM phai duoc set trong .env}
+      # Besu private chain (Coolify env: BLOCKCHAIN_RPC_URL, PRIVATE_ACCOUNT_KEY)
+      PRIVATE_RPC_ENDPOINT: ${BLOCKCHAIN_RPC_URL:-http://localhost:8545}
+      PRIVATE_ACCOUNT_KEY: ${PRIVATE_ACCOUNT_KEY:-}
+      PRIVATE_GAS_PRICE: ${PRIVATE_GAS_PRICE:-0}
+      PRIVATE_NETWORK_ID: ${PRIVATE_NETWORK_ID:-1337}
       JAVA_OPTS: >-
         -Xms512m -Xmx1024m
         -Djwt.secret=${ECOFARM_JWT_SECRET:?ECOFARM_JWT_SECRET phai duoc set trong .env}
