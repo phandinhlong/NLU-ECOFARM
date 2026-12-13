@@ -2,26 +2,22 @@ package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.ecofarm_backend.common.dto.request.HarvestBatchParam;
-import jakarta.ecofarm_backend.common.dto.request.HarvestRequest;
-import jakarta.ecofarm_backend.common.dto.request.RecordQcParam;
-import jakarta.ecofarm_backend.common.dto.request.RecordQcRequest;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcParam;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcRequest;
-import jakarta.ecofarm_backend.common.dto.response.HarvestResponse;
-import jakarta.ecofarm_backend.common.dto.response.QcResponse;
 import jakarta.ecofarm_backend.common.enums.*;
 import jakarta.ecofarm_backend.common.exception.ConflictException;
 import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
+import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
+import jakarta.ecofarm_backend.common.util.MerkleHashUtil;
+import jakarta.ecofarm_backend.config.BlockchainConfig;
+import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.*;
 import jakarta.ecofarm_backend.infrastructure.service.*;
-import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
+import jakarta.ecofarm_backend.modules.event.facade.BatchTaskFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import org.web3j.crypto.Hash;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -31,6 +27,8 @@ import java.util.*;
 @ApplicationScoped
 public class QcServiceImpl implements QcService {
 
+    private static final int DEFAULT_MIN_ISOLATION_DAYS = 15;
+    private static final int DEFAULT_GROWTH_CYCLE_DAYS = 80;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Inject
@@ -55,7 +53,13 @@ public class QcServiceImpl implements QcService {
     private BesuClient besuClient;
 
     @Inject
-    private AnchorService anchorService;
+    private LedgerRecordService ledgerRecordService;
+
+    @Inject
+    private BlockchainConfig blockchainConfig;
+
+    @Inject
+    private BatchTaskFacade batchTaskFacade;
 
     public QcServiceImpl() {
     }
@@ -64,7 +68,7 @@ public class QcServiceImpl implements QcService {
     public static record EvaluateQcParam(
             Batch batch,
             List<CultivationEvent> events,
-            RecordQcRequest request,
+            QcRecordCommand command,
             int currentAttempt,
             double avgBrix,
             double avgWeight
@@ -72,134 +76,157 @@ public class QcServiceImpl implements QcService {
 
     public static record QcAssessment(
             boolean passed,
-            String status,
+            QcRecordStatus status,
             String failureReason,
             Integer deficitDays,
             Long actualIsolationDays,
             Integer requiredIsolationDays,
             String message,
             Boolean systemSuggestedPassed,
-            LocalDate expectedHarvestDate,
+            Long expectedHarvestDate,
             Long daysSinceSowing,
             Map<String, Object> criteriaEvaluation
     ) {}
 
     @Override
-    public QcResponse recordQc(RecordQcParam param) {
-        RecordQcRequest request = param.getRequest();
-        Batch batch = Optional.ofNullable(batchService.findById(param.getBatchId()))
+    public QcResult recordQc(QcRecordCommand command) {
+        Batch batch = Optional.ofNullable(batchService.findById(command.batchId()))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
 
-        User actor = userService.findById(param.getActorId())
+        User actor = userService.findById(command.actorId())
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.USER_NOT_FOUND));
 
         validateEngineerPermission(batch, actor);
         BatchStatus currentStatus = Optional.ofNullable(batch.getStatus())
-                .map(BatchStatus::valueOf)
                 .orElse(BatchStatus.DRAFT);
 
-        if (currentStatus == BatchStatus.REJECTED || currentStatus.isLocked()) {
+        if (currentStatus != BatchStatus.QUARANTINE && currentStatus != BatchStatus.SAMPLE_TESTING) {
             throw new ConflictException(ErrorCode.QC_BATCH_STATUS_INVALID,
-                    List.of("Lô đang ở trạng thái " + currentStatus + ", không thể thực hiện kiểm định chất lượng"));
-        }
-        Optional<QcRecord> existingRecord = Optional.ofNullable(
-                qcRecordService.findByClientEventId(request.getClientEventId()));
-        if (existingRecord.isPresent()) {
-            return toResponse(existingRecord.get(), "Bản ghi kiểm định QC đã được xử lý trước đó");
+                    List.of("Lô đang ở trạng thái " + currentStatus + ", chỉ kiểm định QC được khi lô ở QUARANTINE hoặc SAMPLE_TESTING"));
         }
 
-        if (request.getBrixSamples() == null || request.getBrixSamples().size() != 5 ||
-                request.getWeightSamples() == null || request.getWeightSamples().size() != 5) {
+        if (command.brixSamples() == null || command.brixSamples().size() != 5 ||
+                command.weightSamples() == null || command.weightSamples().size() != 5) {
             throw new ConflictException(ErrorCode.QC_SAMPLE_COUNT_INVALID);
         }
 
-        double sumBrix = request.getBrixSamples().stream().mapToDouble(Double::doubleValue).sum();
+        for (Double b : command.brixSamples()) {
+            if (b == null || Double.isNaN(b) || b < 0.0 || b > 30.0) {
+                throw new ConflictException(ErrorCode.QC_SAMPLE_VALUE_INVALID,
+                        List.of("Giá trị độ Brix phải nằm trong khoảng 0.0 - 30.0"));
+            }
+        }
+        for (Double w : command.weightSamples()) {
+            if (w == null || Double.isNaN(w) || w < 0.1 || w > 20.0) {
+                throw new ConflictException(ErrorCode.QC_SAMPLE_VALUE_INVALID,
+                        List.of("Khối lượng mẫu phải nằm trong khoảng 0.1 - 20.0 kg"));
+            }
+        }
+
+        double sumBrix = command.brixSamples().stream().mapToDouble(Double::doubleValue).sum();
         double avgBrix = Math.round((sumBrix / 5.0) * 10.0) / 10.0;
 
-        double sumWeight = request.getWeightSamples().stream().mapToDouble(Double::doubleValue).sum();
+        double sumWeight = command.weightSamples().stream().mapToDouble(Double::doubleValue).sum();
         double avgWeight = Math.round((sumWeight / 5.0) * 100.0) / 100.0;
 
-        int previousAttempts = qcRecordService.countByBatchId(param.getBatchId());
+        int previousAttempts = qcRecordService.countByBatchId(command.batchId());
         int currentAttempt = previousAttempts + 1;
         if (currentAttempt > 3) {
             throw new ConflictException(ErrorCode.QC_MAX_ATTEMPTS_EXCEEDED);
         }
 
-        List<CultivationEvent> events = cultivationEventService.findByBatchIdOrderBySeqAsc(param.getBatchId());
+        List<CultivationEvent> events = cultivationEventService.findByBatchIdOrderBySeqAsc(command.batchId());
         EvaluateQcParam evalParam = EvaluateQcParam.builder()
                 .batch(batch)
                 .events(events)
-                .request(request)
+                .command(command)
                 .currentAttempt(currentAttempt)
                 .avgBrix(avgBrix)
                 .avgWeight(avgWeight)
                 .build();
         QcAssessment assessment = evaluateQc(evalParam);
 
-        if ("REJECTED".equals(assessment.status())) {
-            batch.setStatus(BatchStatus.REJECTED.name());
-        } else if ("QC_PASSED".equals(assessment.status())) {
-            batch.setStatus(BatchStatus.QC_PASSED.name());
+        if (QcRecordStatus.REJECTED == assessment.status()) {
+            batch.applyStatus(BatchStatus.REJECTED);
+        } else if (currentStatus == BatchStatus.QUARANTINE) {
+            batch.fire(BatchEvent.START_SAMPLE_TESTING);
         }
 
-        supersedePreviousQcRecordsAndEvents(events, param.getBatchId());
+        supersedePreviousQcRecordsAndEvents(events, command.batchId());
 
         long now = System.currentTimeMillis();
+        int sampleSize = command.brixSamples().size();
+        int passCount = countPassingSamples(command.brixSamples(), command.weightSamples());
+        int failCount = sampleSize - passCount;
+
+        Map<String, Object> testResultsMap = new LinkedHashMap<>();
+        testResultsMap.put("avgBrix", avgBrix);
+        testResultsMap.put("avgWeightKg", avgWeight);
+        testResultsMap.put("passed", assessment.passed());
+        testResultsMap.put("attemptNumber", currentAttempt);
+        testResultsMap.put("failureReason", assessment.failureReason());
+        testResultsMap.put("quarantineDaysRequired", assessment.requiredIsolationDays());
+        testResultsMap.put("quarantineDaysActual", assessment.actualIsolationDays());
+        testResultsMap.put("quarantineDaysDeficit", assessment.deficitDays());
+        testResultsMap.put("brixSamples", command.brixSamples());
+        testResultsMap.put("weightSamples", command.weightSamples());
+        testResultsMap.put("photoHashes", Optional.ofNullable(command.photoHashes()).orElse(List.of()));
+        testResultsMap.put("systemSuggestedPassed", assessment.systemSuggestedPassed());
+        testResultsMap.put("expectedHarvestDate", assessment.expectedHarvestDate());
+        testResultsMap.put("daysSinceSowing", assessment.daysSinceSowing());
+        testResultsMap.put("criteriaEvaluation", assessment.criteriaEvaluation());
+
         QcRecord newQcRecord = QcRecord.builder()
                 .batch(batch)
-                .brix(avgBrix)
-                .avgWeightKg(avgWeight)
-                .passed(assessment.passed())
                 .inspectedByUser(actor)
                 .inspectedAt(now)
-                .attemptNumber(currentAttempt)
-                .failureReason(assessment.failureReason())
-                .deficitDays(assessment.deficitDays())
-                .sampleBrix(toJson(request.getBrixSamples()))
-                .sampleWeights(toJson(request.getWeightSamples()))
                 .status(assessment.status())
-                .clientEventId(request.getClientEventId())
-                .photoHashes(Optional.ofNullable(request.getPhotoHashes()).map(QcServiceImpl::toJson).orElse(null))
-                .systemSuggestedPassed(assessment.systemSuggestedPassed())
-                .criteriaEvaluation(toJson(assessment.criteriaEvaluation()))
+                .sampleSize(sampleSize)
+                .passCount(passCount)
+                .failCount(failCount)
+                .testResults(toJson(testResultsMap))
+                .notes(command.notes())
                 .build();
         qcRecordService.persist(newQcRecord);
 
-        String actorRef = "usr_" + param.getActorId();
-        String batchKey = Optional.ofNullable(batch.getBatchCode()).orElse(String.valueOf(param.getBatchId()));
+        String actorRef = "usr_" + command.actorId();
+        String batchKey = Optional.ofNullable(batch.getBatchCode()).orElse(String.valueOf(command.batchId()));
         String batchIdHash = Hash.sha3String(batchKey);
         int nextSeq = outboxEventService.findNextSeqByBatchIdHash(batchIdHash);
+        String prevHash = resolvePrevHash(batch.getId());
 
         Map<String, Object> payloadMap = buildQcPayload(evalParam, assessment, actorRef, now);
-        String eventPayloadJson = toJson(payloadMap);
-        String eventHash = Hash.sha3String(eventPayloadJson);
+        payloadMap.put("prevHash", prevHash);
+        String eventPayloadJson = CanonicalJsonUtil.toCanonicalJson(payloadMap);
+        String eventHash = CanonicalJsonUtil.hashJson(eventPayloadJson);
 
-        EventChainStatus chainStatus = "PENDING_REVIEW".equals(assessment.status()) ? EventChainStatus.PENDING : EventChainStatus.CONFIRMED;
-        EventReviewStatus reviewStatus = "PENDING_REVIEW".equals(assessment.status()) ? EventReviewStatus.UNREVIEWED : EventReviewStatus.APPROVED;
+        EventChainStatus chainStatus = QcRecordStatus.PENDING_REVIEW == assessment.status()
+                ? EventChainStatus.PENDING : EventChainStatus.CONFIRMED;
+        EventReviewStatus reviewStatus = QcRecordStatus.PENDING_REVIEW == assessment.status()
+                ? EventReviewStatus.UNREVIEWED : EventReviewStatus.APPROVED;
 
         CultivationEvent cultivationEvent = CultivationEvent.builder()
                 .batch(batch)
                 .seq(nextSeq)
                 .eventType(EventType.QC)
-                .payload(eventPayloadJson)
-                .eventHash(eventHash)
                 .status(chainStatus)
                 .reviewStatus(reviewStatus)
-                .occurredAt(Optional.ofNullable(request.getOccurredAt()).orElse(now))
                 .recordedBy(actor)
-                .recordedAt(now)
-                .clientEventId(request.getClientEventId())
+                .recordedAt(Optional.ofNullable(command.occurredAt()).orElse(now))
+                .eventData(eventPayloadJson)
+                .notes(command.notes())
+                .prevHash(prevHash)
                 .build();
         cultivationEventService.save(cultivationEvent);
 
-        int outboxSeq = nextSeq;
-
+        String outboxPayloadJson = buildBesuOutboxPayload(batchIdHash, cultivationEvent.getId(), eventHash, prevHash, payloadMap);
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
-                .seq(outboxSeq)
-                .eventData(eventPayloadJson)
+                .seq(nextSeq)
+                .targetChain(OutboxTarget.PRIVATE)
+                .payload(outboxPayloadJson)
                 .status(OutboxEvent.OutboxStatus.PENDING)
-                .attempts(0)
+                .retryCount(0)
                 .build();
         outboxEventService.persist(outbox);
 
@@ -208,10 +235,10 @@ public class QcServiceImpl implements QcService {
         AuditLog auditLog = AuditLog.builder()
                 .actor(actor)
                 .action("QC_RECORD")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batch.getId())
-                .detail(toJson(Map.of(
-                        "qcRecordId", newQcRecord.getId(),
+                .changes(toJson(Map.of(
+                        "qcRecordId", Optional.ofNullable(newQcRecord.getId()).orElse(0L),
                         "status", assessment.status(),
                         "passed", assessment.passed(),
                         "failureReason", Optional.ofNullable(assessment.failureReason()).orElse("NONE"),
@@ -219,70 +246,80 @@ public class QcServiceImpl implements QcService {
                         "avgBrix", avgBrix,
                         "avgWeightKg", avgWeight
                 )))
-                .ipAddr(param.getClientIp())
+                .ipAddress(command.clientIp())
+                .timestamp(now)
                 .build();
         auditLogService.persist(auditLog);
 
-        return toResponse(newQcRecord, assessment.message());
+        batchTaskFacade.autoCompleteTasksForBatch(command.batchId(), EventType.START_SAMPLE_TESTING);
+
+        return new QcResult(newQcRecord, assessment.message(), cultivationEvent.getId());
     }
 
     @Override
-    public QcResponse reviewQc(ReviewQcParam param) {
-        ReviewQcRequest request = param.getRequest();
-
-        User reviewer = userService.findById(param.getAdminId())
+    public QcResult reviewQc(QcReviewCommand command) {
+        User reviewer = userService.findById(command.adminId())
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.USER_NOT_FOUND));
 
         boolean canReview = reviewer.getRoles().stream()
-                .anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN || r.getRoleName() == RoleEnum.ENGINEER || r.getRoleName() == RoleEnum.QUALITY_CONTROL);
+                .anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN
+                        || r.getRoleName() == RoleEnum.ENGINEER
+                        || r.getRoleName() == RoleEnum.QUALITY_CONTROL);
         if (!canReview) {
             throw new PermissionDeniedException(ErrorCode.PERMISSION_DENIED);
         }
-        String adminNote = Optional.ofNullable(request.getNote())
+        String adminNote = Optional.ofNullable(command.note())
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .orElseThrow(() -> new ConflictException(ErrorCode.QC_ADMIN_NOTE_REQUIRED));
 
-        Batch batch = Optional.ofNullable(batchService.findById(param.getBatchId()))
+        Batch batch = Optional.ofNullable(batchService.findById(command.batchId()))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
 
-        QcRecord pendingQc = Optional.ofNullable(qcRecordService.findLatestByBatchId(param.getBatchId()))
-                .filter(q -> "PENDING_REVIEW".equalsIgnoreCase(q.getStatus()))
+        QcRecord pendingQc = Optional.ofNullable(qcRecordService.findLatestByBatchId(command.batchId()))
+                .filter(q -> q.getStatus() == QcRecordStatus.PENDING_REVIEW)
                 .orElseThrow(() -> new ConflictException(ErrorCode.QC_RECORD_NOT_FOUND,
                         List.of("Không có lần kiểm định QC nào của lô đang ở trạng thái chờ kiểm duyệt")));
 
         long now = System.currentTimeMillis();
-        boolean approved = "APPROVED".equalsIgnoreCase(request.getDecision());
+        boolean approved = command.action() == ReviewAction.APPROVE;
+
+        Map<String, Object> testResultsMap = Optional.ofNullable(
+                        fromJson(pendingQc.getTestResults(), new TypeReference<Map<String, Object>>() {}))
+                .orElseGet(LinkedHashMap::new);
 
         if (approved) {
-            pendingQc.setStatus("QC_PASSED");
-            pendingQc.setPassed(true);
-            pendingQc.setFailureReason(null);
-            batch.setStatus(BatchStatus.QC_PASSED.name());
+            pendingQc.applyStatus(QcRecordStatus.QC_PASSED);
+            testResultsMap.put("passed", true);
+            testResultsMap.put("failureReason", null);
+            batch.applyStatus(BatchStatus.SAMPLE_TESTING);
         } else {
-            pendingQc.setStatus("REJECTED");
-            pendingQc.setPassed(false);
-            pendingQc.setFailureReason("REVIEW_REJECTED: " + adminNote);
-            batch.setStatus(BatchStatus.REJECTED.name());
+            pendingQc.applyStatus(QcRecordStatus.REJECTED);
+            testResultsMap.put("passed", false);
+            testResultsMap.put("failureReason", "REVIEW_REJECTED: " + adminNote);
+            batch.applyStatus(BatchStatus.REJECTED);
         }
+        testResultsMap.put("adminDecision", command.action().code());
+        testResultsMap.put("adminNote", adminNote);
 
-        pendingQc.setAdminDecision(request.getDecision().toUpperCase());
-        pendingQc.setAdminNote(adminNote);
+        pendingQc.setTestResults(toJson(testResultsMap));
+        pendingQc.setNotes(adminNote);
         pendingQc.setReviewedByUser(reviewer);
         pendingQc.setReviewedAt(now);
 
         qcRecordService.merge(pendingQc);
         batchService.save(batch);
 
-        Optional.ofNullable(pendingQc.getClientEventId())
-                .flatMap(cultivationEventService::findByClientEventId)
+        cultivationEventService.findByBatchIdOrderBySeqAsc(batch.getId()).stream()
+                .filter(e -> e.getEventType() == EventType.QC && e.getReviewStatus() == EventReviewStatus.UNREVIEWED)
+                .reduce((first, second) -> second)
                 .ifPresent(event -> {
                     event.setReviewStatus(approved ? EventReviewStatus.APPROVED : EventReviewStatus.REJECTED);
                     event.setStatus(approved ? EventChainStatus.CONFIRMED : EventChainStatus.SUPERSEDED);
                     event.setReviewedBy(reviewer);
                     event.setReviewedAt(now);
                     if (!approved) {
-                        event.setRejectReason(adminNote);
+                        event.setNotes(adminNote);
                     }
                     cultivationEventService.save(event);
                 });
@@ -290,194 +327,206 @@ public class QcServiceImpl implements QcService {
         AuditLog auditLog = AuditLog.builder()
                 .actor(reviewer)
                 .action("QC_REVIEW")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batch.getId())
-                .detail(toJson(Map.of(
-                        "qcRecordId", pendingQc.getId(),
-                        "decision", request.getDecision(),
-                        "note", adminNote,
+                .changes(toJson(Map.of(
+                        "qcRecordId", Optional.ofNullable(pendingQc.getId()).orElse(0L),
+                        "decision", command.action().code(),
+                        "notes", adminNote,
                         "finalStatus", pendingQc.getStatus()
                 )))
-                .ipAddr(param.getClientIp())
+                .ipAddress(command.clientIp())
+                .timestamp(now)
                 .build();
         auditLogService.persist(auditLog);
 
-        String msg = approved ? "Đã duyệt kết quả kiểm định QC; Lô chuyển sang trạng thái QC_PASSED" : "Đã từ chối kiểm định QC; lô đã bị hủy";
-        return toResponse(pendingQc, msg);
+        String msg = approved
+                ? "Đã duyệt kết quả kiểm định QC; lô sẵn sàng thu hoạch"
+                : "Đã từ chối kiểm định QC; lô đã bị hủy";
+        return new QcResult(pendingQc, msg);
     }
 
     @Override
-    public QcResponse getLatestQc(Long batchId) {
+    public QcRecord getLatestQc(Long batchId) {
         Optional.ofNullable(batchService.findById(batchId))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
 
-        return Optional.ofNullable(qcRecordService.findLatestByBatchId(batchId))
-                .map(r -> toResponse(r, "Lấy thông tin QC mới nhất thành công"))
-                .orElse(null);
+        return qcRecordService.findLatestByBatchId(batchId);
     }
 
     @Override
-    public HarvestResponse harvestBatch(HarvestBatchParam param) {
-        HarvestRequest request = param.getRequest();
-
-        Batch batch = Optional.ofNullable(batchService.findById(param.getBatchId()))
+    public HarvestResult harvestBatch(HarvestCommand command) {
+        Batch batch = Optional.ofNullable(batchService.findById(command.batchId()))
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND));
 
-        User actor = userService.findById(param.getActorId())
+        User actor = userService.findById(command.actorId())
                 .orElseThrow(() -> new EntityNotFoundException(ErrorCode.USER_NOT_FOUND));
 
         validateHarvestPermission(batch, actor);
 
-        if (!BatchStatus.QC_PASSED.name().equalsIgnoreCase(batch.getStatus())) {
+        QcRecord latestQc = qcRecordService.findLatestByBatchId(command.batchId());
+        if (batch.getStatus() != BatchStatus.SAMPLE_TESTING
+                || latestQc == null
+                || latestQc.getStatus() != QcRecordStatus.QC_PASSED) {
             throw new ConflictException(ErrorCode.PRE_HARVEST_QC_REQUIRED,
                     List.of("Lô " + batch.getBatchCode() + " chưa đạt kiểm định chất lượng trước thu hoạch (trạng thái: "
-                            + batch.getStatus() + "). Chỉ cho phép thu hoạch khi lô ở trạng thái QC_PASSED."));
+                            + batch.getStatus() + "). Chỉ cho phép thu hoạch khi lô ở trạng thái SAMPLE_TESTING và đã đạt QC."));
         }
-
-        Optional<CultivationEvent> existingHarvest =
-                cultivationEventService.findByClientEventId(request.getClientEventId());
-        if (existingHarvest.isPresent()) {
-            return HarvestResponse.builder()
-                    .batchId(param.getBatchId())
-                    .batchCode(batch.getBatchCode())
-                    .status(batch.getStatus())
-                    .harvestDate(Optional.ofNullable(batch.getHarvestDate()).map(LocalDate::toString).orElse(LocalDate.now().toString()))
-                    .estimatedQuantity(request.getEstimatedQuantity())
-                    .area(request.getArea())
-                    .eventHash(existingHarvest.get().getEventHash())
-                    .message("Sự kiện thu hoạch đã được ghi nhận trước đó")
-                    .build();
-        }
-
-        LocalDate harvestDate = LocalDate.now();
-        batch.setHarvestDate(harvestDate);
-        batch.setStatus(BatchStatus.HARVESTED.name());
-        batchService.save(batch);
 
         long now = System.currentTimeMillis();
-        long occurredAt = Optional.ofNullable(request.getHarvestedAt()).orElse(now);
-        String actorRef = "usr_" + param.getActorId();
-        String batchKey = Optional.ofNullable(batch.getBatchCode()).orElse(String.valueOf(param.getBatchId()));
+        long occurredAt = Optional.ofNullable(command.harvestedAt()).orElse(now);
+        LocalDate harvestDate = LocalDate.ofInstant(Instant.ofEpochMilli(occurredAt), ZoneId.systemDefault());
+
+        batch.setActualHarvestDate(occurredAt);
+        batch.fire(BatchEvent.HARVEST);
+        batchService.save(batch);
+
+        String actorRef = "usr_" + command.actorId();
+        String batchKey = Optional.ofNullable(batch.getBatchCode()).orElse(String.valueOf(command.batchId()));
         String batchIdHash = Hash.sha3String(batchKey);
         int nextSeq = outboxEventService.findNextSeqByBatchIdHash(batchIdHash);
+        String prevHash = resolvePrevHash(batch.getId());
 
-        Map<String, Object> payloadMap = Map.of(
-                "schemaVersion", "1.0",
-                "eventType", "HARVEST",
-                "batchCode", Optional.ofNullable(batch.getBatchCode()).orElse(""),
-                "occurredAt", occurredAt,
-                "actorRef", actorRef,
-                "data", Map.of(
-                        "estimatedQuantity", Optional.ofNullable(request.getEstimatedQuantity()).orElse(0),
-                        "area", Optional.ofNullable(request.getArea()).orElse(""),
-                        "harvestDate", harvestDate.toString(),
-                        "note", Optional.ofNullable(request.getNote()).orElse("")
-                )
-        );
+        Map<String, Object> harvestDataMap = new LinkedHashMap<>();
+        harvestDataMap.put("estimatedQuantity", Optional.ofNullable(command.estimatedQuantity()).orElse(0));
+        harvestDataMap.put("area", Optional.ofNullable(command.area()).orElse(""));
+        harvestDataMap.put("harvestDate", harvestDate.toString());
+        harvestDataMap.put("notes", Optional.ofNullable(command.notes()).orElse(""));
 
-        String payloadJson = toJson(payloadMap);
-        String eventHash = Hash.sha3String(payloadJson);
+        Map<String, Object> payloadMap = new LinkedHashMap<>();
+        payloadMap.put("schemaVersion", "1.0");
+        payloadMap.put("eventType", "HARVEST");
+        payloadMap.put("batchCode", Optional.ofNullable(batch.getBatchCode()).orElse(""));
+        payloadMap.put("occurredAt", occurredAt);
+        payloadMap.put("actorRef", actorRef);
+        payloadMap.put("prevHash", prevHash);
+        payloadMap.put("data", harvestDataMap);
+
+        String payloadJson = CanonicalJsonUtil.toCanonicalJson(payloadMap);
+        String eventHash = CanonicalJsonUtil.hashJson(payloadJson);
 
         CultivationEvent harvestEvent = CultivationEvent.builder()
                 .batch(batch)
                 .seq(nextSeq)
                 .eventType(EventType.HARVEST)
-                .payload(payloadJson)
-                .eventHash(eventHash)
                 .status(EventChainStatus.CONFIRMED)
                 .reviewStatus(EventReviewStatus.APPROVED)
-                .occurredAt(occurredAt)
                 .recordedBy(actor)
-                .recordedAt(now)
-                .clientEventId(request.getClientEventId())
+                .recordedAt(occurredAt)
+                .eventData(payloadJson)
+                .notes(command.notes())
+                .prevHash(prevHash)
                 .build();
         cultivationEventService.save(harvestEvent);
 
+        String outboxPayloadJson = buildBesuOutboxPayload(batchIdHash, harvestEvent.getId(), eventHash, prevHash, payloadMap);
         String besuTxHash = null;
         Long besuBlockNumber = null;
         String explorerUrl = null;
 
         try {
-            besuTxHash = besuClient.sendTransaction(payloadJson);
+            besuTxHash = besuClient.sendTransaction(outboxPayloadJson);
             besuBlockNumber = besuClient.getCurrentBlockNumber();
-            explorerUrl = "http://localhost:8545/tx/" + besuTxHash;
-
-            Anchor anchor = Anchor.builder()
-                    .txHash(besuTxHash)
-                    .status(AnchorStatus.SUBMITTED.name())
-                    .blockNumber(besuBlockNumber)
-                    .confirmations(0)
-                    .explorerUrl(explorerUrl)
-                    .anchoredAt(now)
-                    .build();
-            anchorService.persist(anchor);
+            explorerUrl = blockchainConfig != null
+                    ? blockchainConfig.privateTxUrl(besuTxHash)
+                    : "http://localhost:8545/tx/" + besuTxHash;
         } catch (Exception besuEx) {
             System.err.println("Besu anchoring error during harvest: " + besuEx.getMessage());
+        }
+
+        if (besuTxHash != null && ledgerRecordService != null && harvestEvent.getId() != null) {
+            LedgerRecord ledgerRecord = LedgerRecord.builder()
+                    .event(harvestEvent)
+                    .blockchainHash(eventHash)
+                    .transactionId(besuTxHash)
+                    .blockNumber(besuBlockNumber)
+                    .confirmedAt(now)
+                    .build();
+            ledgerRecord.applyStatus(LedgerRecordStatus.CONFIRMED);
+            ledgerRecordService.persist(ledgerRecord);
         }
 
         OutboxEvent outbox = OutboxEvent.builder()
                 .batchIdHash(batchIdHash)
                 .seq(nextSeq)
-                .eventData(payloadJson)
+                .targetChain(OutboxTarget.PRIVATE)
+                .payload(outboxPayloadJson)
                 .status(besuTxHash != null ? OutboxEvent.OutboxStatus.SUCCESS : OutboxEvent.OutboxStatus.PENDING)
-                .attempts(besuTxHash != null ? 1 : 0)
+                .processedAt(besuTxHash != null ? now : null)
+                .retryCount(besuTxHash != null ? 1 : 0)
                 .build();
         outboxEventService.persist(outbox);
 
         AuditLog auditLog = AuditLog.builder()
                 .actor(actor)
                 .action("BATCH_HARVEST")
-                .entity("batches")
+                .entityType("batches")
                 .entityId(batch.getId())
-                .detail(toJson(Map.of(
-                        "harvestDate", harvestDate.toString(),
-                        "estimatedQuantity", Optional.ofNullable(request.getEstimatedQuantity()).orElse(0),
+                .changes(toJson(Map.of(
+                        "actualHarvestDate", occurredAt,
+                        "estimatedQuantity", Optional.ofNullable(command.estimatedQuantity()).orElse(0),
                         "besuTxHash", Optional.ofNullable(besuTxHash).orElse("PENDING_OUTBOX"),
                         "status", BatchStatus.HARVESTED.name()
                 )))
-                .ipAddr(param.getClientIp())
+                .ipAddress(command.clientIp())
+                .timestamp(now)
                 .build();
         auditLogService.persist(auditLog);
 
-        return HarvestResponse.builder()
-                .batchId(param.getBatchId())
-                .batchCode(batch.getBatchCode())
-                .status(BatchStatus.HARVESTED.name())
-                .harvestDate(harvestDate.toString())
-                .estimatedQuantity(request.getEstimatedQuantity())
-                .area(request.getArea())
-                .eventHash(eventHash)
-                .besuTxHash(besuTxHash)
-                .besuBlockNumber(besuBlockNumber)
-                .explorerUrl(explorerUrl)
-                .message("Thu hoạch lô thành công và đã kích hoạt neo dữ liệu lên Besu Private Blockchain")
-                .build();
+        return new HarvestResult(
+                batch,
+                command.estimatedQuantity(),
+                command.area(),
+                eventHash,
+                besuTxHash,
+                besuBlockNumber,
+                explorerUrl,
+                "Thu hoạch lô thành công và đã kích hoạt neo dữ liệu lên Besu Private Blockchain"
+        );
+    }
+
+    private int countPassingSamples(List<Double> brixSamples, List<Double> weightSamples) {
+        int passed = 0;
+        for (int i = 0; i < brixSamples.size(); i++) {
+            double b = brixSamples.get(i);
+            double w = weightSamples.get(i);
+            if (b >= 13.0 && b <= 15.0 && w >= 1.2 && w <= 1.8) {
+                passed++;
+            }
+        }
+        return passed;
     }
 
     private QcAssessment evaluateQc(EvaluateQcParam evalParam) {
         Batch batch = evalParam.batch();
         List<CultivationEvent> events = evalParam.events();
-        RecordQcRequest request = evalParam.request();
+        QcRecordCommand command = evalParam.command();
         int currentAttempt = evalParam.currentAttempt();
         double avgBrix = evalParam.avgBrix();
         double avgWeight = evalParam.avgWeight();
 
-        int minIsolationDays = Math.max(15, Optional.ofNullable(batch.getVariety())
+        int minIsolationDays = Optional.ofNullable(batch.getVariety())
                 .map(Variety::getMinIsolationDays)
-                .orElse(15));
+                .orElse(DEFAULT_MIN_ISOLATION_DAYS);
+        int growthCycleDays = Optional.ofNullable(batch.getVariety())
+                .map(v -> v.getDaysPollinationToHarvest() != null ? v.getDaysPollinationToHarvest() : v.getGrowthCycleDays())
+                .orElse(DEFAULT_GROWTH_CYCLE_DAYS);
+        double minBrix = Optional.ofNullable(batch.getVariety())
+                .map(Variety::getMinBrix)
+                .map(BigDecimal::doubleValue)
+                .orElse(13.0);
 
-        LocalDate sowDate = Optional.ofNullable(batch.getSowDate())
-                .orElseGet(() -> events.stream()
-                        .filter(e -> e.getEventType() == EventType.SOWING)
-                        .findFirst()
-                        .map(e -> Optional.ofNullable(e.getOccurredAt()).orElse(e.getCreatedAt()))
-                        .map(epoch -> LocalDate.ofInstant(Instant.ofEpochMilli(epoch), ZoneId.systemDefault()))
-                        .orElse(null));
+        LocalDate startDate = resolveStartDate(batch, events);
+        Long expectedHarvestMs = batch.getExpectedHarvestDate() != null
+                ? batch.getExpectedHarvestDate()
+                : (startDate != null
+                ? startDate.plusDays(growthCycleDays).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                : null);
+        Long daysSinceSowing = startDate != null ? ChronoUnit.DAYS.between(startDate, LocalDate.now()) : null;
 
-        LocalDate expectedHarvestDate = sowDate != null ? sowDate.plusDays(80) : null;
-        Long daysSinceSowing = sowDate != null ? ChronoUnit.DAYS.between(sowDate, LocalDate.now()) : null;
-
-        boolean brixPass = avgBrix >= 13.0 && avgBrix <= 15.0;
+        boolean brixPass = minBrix > 15.0
+                ? avgBrix >= minBrix
+                : (avgBrix >= minBrix && avgBrix <= 15.0);
         boolean weightPass = avgWeight >= 1.2 && avgWeight <= 1.8;
 
         Optional<CultivationEvent> isolationEventOpt = events.stream()
@@ -487,19 +536,19 @@ public class QcServiceImpl implements QcService {
         if (isolationEventOpt.isEmpty()) {
             Map<String, Object> criteriaEval = buildCriteriaEvaluation(avgBrix, brixPass, avgWeight, weightPass,
                     minIsolationDays, null, null, false,
-                    sowDate, expectedHarvestDate, daysSinceSowing, false, "ENGINEER");
+                    startDate, expectedHarvestMs, daysSinceSowing, growthCycleDays, false, "ENGINEER");
 
-            if (Boolean.TRUE.equals(request.getPassed())) {
+            if (Boolean.TRUE.equals(command.passed())) {
                 return new QcAssessment(
                         true,
-                        "QC_PASSED",
+                        QcRecordStatus.QC_PASSED,
                         null,
                         0,
                         null,
                         minIsolationDays,
-                        "Kỹ sư xác nhận QC Đạt (Lô chưa ghi nhận sự kiện cách ly, kỹ sư xác nhận đạt yêu cầu chất lượng). Lô chuyển sang trạng thái QC_PASSED và ĐƯỢC PHÉP THU HOẠCH.",
+                        "Kỹ sư xác nhận QC Đạt (Lô chưa ghi nhận sự kiện cách ly, kỹ sư xác nhận đạt yêu cầu chất lượng). Lô sẵn sàng thu hoạch.",
                         false,
-                        expectedHarvestDate,
+                        expectedHarvestMs,
                         daysSinceSowing,
                         criteriaEval
                 );
@@ -507,23 +556,23 @@ public class QcServiceImpl implements QcService {
 
             return new QcAssessment(
                     false,
-                    "PENDING_REVIEW",
+                    QcRecordStatus.PENDING_REVIEW,
                     "WAITING_ADMIN_ISOLATION_APPROVAL",
                     null,
                     null,
                     minIsolationDays,
                     "Chưa có sự kiện ngừng phân cách ly; kết quả QC đang chờ kiểm duyệt",
                     false,
-                    expectedHarvestDate,
+                    expectedHarvestMs,
                     daysSinceSowing,
                     criteriaEval
             );
         }
 
         CultivationEvent isolationEvent = isolationEventOpt.get();
-        Long isolationEpoch = Optional.ofNullable(isolationEvent.getOccurredAt()).orElse(isolationEvent.getCreatedAt());
+        Long isolationEpoch = Optional.ofNullable(isolationEvent.getRecordedAt()).orElse(isolationEvent.getCreatedAt());
         LocalDate isolationDate = LocalDate.ofInstant(Instant.ofEpochMilli(isolationEpoch), ZoneId.systemDefault());
-        LocalDate harvestDate = resolveHarvestDate(request.getHarvestDate(), events, batch);
+        LocalDate harvestDate = resolveHarvestDate(command.harvestDate(), events, batch);
 
         long actualIsolationDays = Math.max(0, ChronoUnit.DAYS.between(isolationDate, harvestDate));
         int deficit = (int) Math.max(0, minIsolationDays - actualIsolationDays);
@@ -533,43 +582,43 @@ public class QcServiceImpl implements QcService {
 
         Map<String, Object> criteriaEval = buildCriteriaEvaluation(avgBrix, brixPass, avgWeight, weightPass,
                 minIsolationDays, actualIsolationDays, deficit, quarantinePass,
-                sowDate, expectedHarvestDate, daysSinceSowing, systemSuggestedPassed, "ENGINEER");
+                startDate, expectedHarvestMs, daysSinceSowing, growthCycleDays, systemSuggestedPassed, "ENGINEER");
 
         if (deficit > 0) {
-            if (Boolean.TRUE.equals(request.getPassed())) {
+            if (Boolean.TRUE.equals(command.passed())) {
                 return new QcAssessment(
                         true,
-                        "QC_PASSED",
+                        QcRecordStatus.QC_PASSED,
                         null,
                         0,
                         actualIsolationDays,
                         minIsolationDays,
-                        "Kỹ sư xác nhận QC Đạt (Thời gian cách ly thực tế: " + actualIsolationDays + "/" + minIsolationDays + " ngày; kỹ sư phê duyệt đạt chất lượng). Lô chuyển sang trạng thái QC_PASSED và ĐƯỢC PHÉP THU HOẠCH.",
+                        "Kỹ sư xác nhận QC Đạt (Thời gian cách ly thực tế: " + actualIsolationDays + "/" + minIsolationDays + " ngày; kỹ sư phê duyệt đạt chất lượng). Lô sẵn sàng thu hoạch.",
                         systemSuggestedPassed,
-                        expectedHarvestDate,
+                        expectedHarvestMs,
                         daysSinceSowing,
                         criteriaEval
                 );
             }
             return new QcAssessment(
                     false,
-                    "REJECTED",
+                    QcRecordStatus.REJECTED,
                     "QUARANTINE_NOT_MET:DEFICIT_" + deficit,
                     deficit,
                     actualIsolationDays,
                     minIsolationDays,
                     "Thời gian cách ly chưa đủ (" + deficit + " ngày còn thiếu so với quy định tối thiểu " + minIsolationDays + " ngày). Lô bị hủy và không được thu hoạch.",
                     false,
-                    expectedHarvestDate,
+                    expectedHarvestMs,
                     daysSinceSowing,
                     criteriaEval
             );
         }
-        if (!Boolean.TRUE.equals(request.getPassed())) {
+        if (!Boolean.TRUE.equals(command.passed())) {
             boolean maxExceeded = currentAttempt >= 3;
             return new QcAssessment(
                     false,
-                    maxExceeded ? "REJECTED" : "FAILED",
+                    maxExceeded ? QcRecordStatus.REJECTED : QcRecordStatus.FAILED,
                     "QUALITY_NOT_MET",
                     0,
                     actualIsolationDays,
@@ -577,7 +626,7 @@ public class QcServiceImpl implements QcService {
                     maxExceeded ? "Đã hết 3 lần QC vẫn không đạt chất lượng; lô bị hủy."
                             : "Kỹ sư đánh giá không đạt chất lượng (Lần " + currentAttempt + "/3). Cho phép QC lại.",
                     systemSuggestedPassed,
-                    expectedHarvestDate,
+                    expectedHarvestMs,
                     daysSinceSowing,
                     criteriaEval
             );
@@ -585,26 +634,38 @@ public class QcServiceImpl implements QcService {
 
         return new QcAssessment(
                 true,
-                "QC_PASSED",
+                QcRecordStatus.QC_PASSED,
                 null,
                 0,
                 actualIsolationDays,
                 minIsolationDays,
-                "QC trước thu hoạch ĐẠT (Gợi ý hệ thống: " + (systemSuggestedPassed ? "Đạt" : "Cần xem xét") + ", Kỹ sư quyết định: Đạt). Lô chuyển sang trạng thái QC_PASSED và ĐƯỢC PHÉP THU HOẠCH.",
+                "QC trước thu hoạch ĐẠT (Gợi ý hệ thống: " + (systemSuggestedPassed ? "Đạt" : "Cần xem xét") + ", Kỹ sư quyết định: Đạt). Lô sẵn sàng thu hoạch.",
                 systemSuggestedPassed,
-                expectedHarvestDate,
+                expectedHarvestMs,
                 daysSinceSowing,
                 criteriaEval
         );
     }
 
+    private LocalDate resolveStartDate(Batch batch, List<CultivationEvent> events) {
+        if (batch.getStartDate() != null) {
+            return LocalDate.ofInstant(Instant.ofEpochMilli(batch.getStartDate()), ZoneId.systemDefault());
+        }
+        return events.stream()
+                .filter(e -> e.getEventType() == EventType.SOWING)
+                .findFirst()
+                .map(e -> Optional.ofNullable(e.getRecordedAt()).orElse(e.getCreatedAt()))
+                .map(epoch -> LocalDate.ofInstant(Instant.ofEpochMilli(epoch), ZoneId.systemDefault()))
+                .orElse(null);
+    }
+
     private Map<String, Object> buildCriteriaEvaluation(double avgBrix, boolean brixPass,
-                                                       double avgWeight, boolean weightPass,
-                                                       int requiredQuarantineDays, Long actualQuarantineDays,
-                                                       Integer deficitDays, boolean quarantinePass,
-                                                       LocalDate sowDate, LocalDate expectedHarvestDate,
-                                                       Long daysSinceSowing, boolean systemSuggestedPassed,
-                                                       String decisionRole) {
+                                                         double avgWeight, boolean weightPass,
+                                                         int requiredQuarantineDays, Long actualQuarantineDays,
+                                                         Integer deficitDays, boolean quarantinePass,
+                                                         LocalDate startDate, Long expectedHarvestMs,
+                                                         Long daysSinceSowing, int growthCycleDays,
+                                                         boolean systemSuggestedPassed, String decisionRole) {
         Map<String, Object> criteria = new LinkedHashMap<>();
         criteria.put("brix", Map.of(
                 "avgBrix", avgBrix,
@@ -623,10 +684,12 @@ public class QcServiceImpl implements QcService {
                 "passed", quarantinePass
         ));
         criteria.put("harvestProjection", Map.of(
-                "sowDate", sowDate != null ? sowDate.toString() : "N/A",
-                "expectedHarvestDate", expectedHarvestDate != null ? expectedHarvestDate.toString() : "N/A",
+                "startDate", startDate != null ? startDate.toString() : "N/A",
+                "expectedHarvestDate", expectedHarvestMs != null
+                        ? LocalDate.ofInstant(Instant.ofEpochMilli(expectedHarvestMs), ZoneId.systemDefault()).toString()
+                        : "N/A",
                 "daysSinceSowing", daysSinceSowing != null ? daysSinceSowing : 0,
-                "standardGrowthDays", 80
+                "standardGrowthDays", growthCycleDays
         ));
         criteria.put("systemSuggestedPassed", systemSuggestedPassed);
         criteria.put("finalDecisionBy", decisionRole);
@@ -636,7 +699,6 @@ public class QcServiceImpl implements QcService {
     private void validateEngineerPermission(Batch batch, User actor) {
         boolean isAdmin = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ADMIN);
         boolean isEngineer = actor.getRoles().stream().anyMatch(r -> r.getRoleName() == RoleEnum.ENGINEER);
-
         boolean isQualityControl = actor.getRoles().stream()
                 .anyMatch(r -> r.getRoleName() == RoleEnum.QUALITY_CONTROL);
 
@@ -693,9 +755,9 @@ public class QcServiceImpl implements QcService {
                 });
 
         qcRecordService.findByBatchId(batchId).stream()
-                .filter(qr -> !"SUPERSEDED".equalsIgnoreCase(qr.getStatus()))
+                .filter(qr -> qr.getStatus() != QcRecordStatus.SUPERSEDED)
                 .forEach(qr -> {
-                    qr.setStatus("SUPERSEDED");
+                    qr.applyStatus(QcRecordStatus.SUPERSEDED);
                     qcRecordService.merge(qr);
                 });
     }
@@ -706,12 +768,12 @@ public class QcServiceImpl implements QcService {
         payloadMap.put("schemaVersion", "1.0");
         payloadMap.put("eventType", "QC");
         payloadMap.put("batchCode", Optional.ofNullable(evalParam.batch().getBatchCode()).orElse(""));
-        payloadMap.put("occurredAt", Optional.ofNullable(evalParam.request().getOccurredAt()).orElse(now));
+        payloadMap.put("occurredAt", Optional.ofNullable(evalParam.command().occurredAt()).orElse(now));
         payloadMap.put("actorRef", actorRef);
 
         Map<String, Object> dataMap = new LinkedHashMap<>();
-        dataMap.put("brixSamples", evalParam.request().getBrixSamples());
-        dataMap.put("weightSamples", evalParam.request().getWeightSamples());
+        dataMap.put("brixSamples", evalParam.command().brixSamples());
+        dataMap.put("weightSamples", evalParam.command().weightSamples());
         dataMap.put("avgBrix", evalParam.avgBrix());
         dataMap.put("avgWeightKg", evalParam.avgWeight());
         dataMap.put("passed", assessment.passed());
@@ -722,87 +784,55 @@ public class QcServiceImpl implements QcService {
         dataMap.put("quarantineDaysRequired", assessment.requiredIsolationDays());
         dataMap.put("quarantineDaysDeficit", assessment.deficitDays());
         dataMap.put("systemSuggestedPassed", assessment.systemSuggestedPassed());
-        dataMap.put("expectedHarvestDate", Optional.ofNullable(assessment.expectedHarvestDate()).map(LocalDate::toString).orElse(null));
+        dataMap.put("expectedHarvestDate", assessment.expectedHarvestDate());
         dataMap.put("daysSinceSowing", assessment.daysSinceSowing());
         dataMap.put("criteriaEvaluation", assessment.criteriaEvaluation());
-        dataMap.put("note", Optional.ofNullable(evalParam.request().getNote()).orElse(""));
+        dataMap.put("notes", Optional.ofNullable(evalParam.command().notes()).orElse(""));
         payloadMap.put("data", dataMap);
-        payloadMap.put("attachments", Optional.ofNullable(evalParam.request().getPhotoHashes()).orElse(List.of()));
+        payloadMap.put("attachments", Optional.ofNullable(evalParam.command().photoHashes()).orElse(List.of()));
 
         return payloadMap;
     }
 
-    private LocalDate resolveHarvestDate(String inputDate, List<CultivationEvent> events, Batch batch) {
-        if (inputDate != null && !inputDate.isBlank()) {
-            try {
-                return LocalDate.parse(inputDate);
-            } catch (Exception ignored) {
-            }
+    private LocalDate resolveHarvestDate(Long inputEpochMs, List<CultivationEvent> events, Batch batch) {
+        if (inputEpochMs != null) {
+            return LocalDate.ofInstant(Instant.ofEpochMilli(inputEpochMs), ZoneId.systemDefault());
         }
 
         return events.stream()
-                .filter(e -> e.getEventType() == EventType.HARVEST && e.getOccurredAt() != null)
+                .filter(e -> e.getEventType() == EventType.HARVEST && e.getRecordedAt() != null)
                 .findFirst()
-                .map(e -> LocalDate.ofInstant(Instant.ofEpochMilli(e.getOccurredAt()), ZoneId.systemDefault()))
-                .orElseGet(() -> Optional.ofNullable(batch.getHarvestDate()).orElse(LocalDate.now()));
+                .map(e -> LocalDate.ofInstant(Instant.ofEpochMilli(e.getRecordedAt()), ZoneId.systemDefault()))
+                .orElseGet(() -> batch.getActualHarvestDate() != null
+                        ? LocalDate.ofInstant(Instant.ofEpochMilli(batch.getActualHarvestDate()), ZoneId.systemDefault())
+                        : LocalDate.now());
     }
 
-    private QcResponse toResponse(QcRecord record, String message) {
-        List<Double> brixSamples = fromJson(record.getSampleBrix(), new TypeReference<List<Double>>() {});
-        List<Double> weightSamples = fromJson(record.getSampleWeights(), new TypeReference<List<Double>>() {});
-        List<String> photoHashes = fromJson(record.getPhotoHashes(), new TypeReference<List<String>>() {});
-        Map<String, Object> criteriaEval = fromJson(record.getCriteriaEvaluation(), new TypeReference<Map<String, Object>>() {});
+    private String resolvePrevHash(Long batchId) {
+        if (batchId == null || cultivationEventService == null) {
+            return MerkleHashUtil.ZERO_HASH;
+        }
+        Optional<CultivationEvent> latest = cultivationEventService.findTopByBatchIdOrderBySeqDesc(batchId);
+        if (latest == null) {
+            return MerkleHashUtil.ZERO_HASH;
+        }
+        return latest
+                .map(CultivationEvent::getEventData)
+                .map(CanonicalJsonUtil::hashJson)
+                .orElse(MerkleHashUtil.ZERO_HASH);
+    }
 
-        Long batchId = Optional.ofNullable(record.getBatch()).map(Batch::getId).orElse(null);
-        String batchCode = Optional.ofNullable(record.getBatch()).map(Batch::getBatchCode).orElse(null);
-        Integer requiredDays = Optional.ofNullable(record.getBatch())
-                .map(Batch::getVariety)
-                .map(Variety::getMinIsolationDays)
-                .orElse(15);
-
-        LocalDate sowDate = Optional.ofNullable(record.getBatch()).map(Batch::getSowDate).orElse(null);
-        String expectedHarvestDate = sowDate != null ? sowDate.plusDays(80).toString() : null;
-        Long daysSinceSowing = sowDate != null ? ChronoUnit.DAYS.between(sowDate, LocalDate.now()) : null;
-
-        Long inspectedById = Optional.ofNullable(record.getInspectedByUser()).map(User::getId).orElse(null);
-        Long reviewedById = Optional.ofNullable(record.getReviewedByUser()).map(User::getId).orElse(null);
-
-        String actorRef = inspectedById != null ? "usr_" + inspectedById : null;
-
-        Long eventId = cultivationEventService.findByClientEventId(record.getClientEventId())
-                .map(CultivationEvent::getId)
-                .orElse(null);
-
-        return QcResponse.builder()
-                .id(record.getId())
-                .eventId(eventId)
-                .batchId(batchId)
-                .batchCode(batchCode)
-                .avgBrix(record.getBrix())
-                .avgWeightKg(record.getAvgWeightKg())
-                .passed(record.getPassed())
-                .status(record.getStatus())
-                .attemptNumber(record.getAttemptNumber())
-                .failureReason(record.getFailureReason())
-                .quarantineDaysRequired(requiredDays)
-                .quarantineDaysDeficit(record.getDeficitDays())
-                .brixSamples(brixSamples)
-                .weightSamples(weightSamples)
-                .photoHashes(photoHashes)
-                .inspectedBy(inspectedById)
-                .inspectedAt(record.getInspectedAt())
-                .actorRef(actorRef)
-                .clientEventId(record.getClientEventId())
-                .adminDecision(record.getAdminDecision())
-                .adminNote(record.getAdminNote())
-                .reviewedBy(reviewedById)
-                .reviewedAt(record.getReviewedAt())
-                .systemSuggestedPassed(record.getSystemSuggestedPassed())
-                .expectedHarvestDate(expectedHarvestDate)
-                .daysSinceSowing(daysSinceSowing)
-                .criteriaEvaluation(criteriaEval)
-                .message(message)
-                .build();
+    private static String buildBesuOutboxPayload(String batchIdHash, Long eventId, String eventHash,
+                                                String prevHash, Map<String, Object> payloadMap) {
+        Map<String, Object> outboxMap = new LinkedHashMap<>();
+        outboxMap.put("batchId", batchIdHash);
+        if (eventId != null) {
+            outboxMap.put("eventId", eventId);
+        }
+        outboxMap.put("eventHash", eventHash);
+        outboxMap.put("prevHash", prevHash != null ? prevHash : MerkleHashUtil.ZERO_HASH);
+        outboxMap.put("payload", CanonicalJsonUtil.sortMap(payloadMap));
+        return CanonicalJsonUtil.toCanonicalJson(outboxMap);
     }
 
     private static String toJson(Object obj) {

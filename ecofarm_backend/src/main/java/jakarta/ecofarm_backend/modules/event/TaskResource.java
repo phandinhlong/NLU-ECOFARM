@@ -1,10 +1,10 @@
 package jakarta.ecofarm_backend.modules.event;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
-import jakarta.ecofarm_backend.common.dto.response.BatchTaskResponse;
-import jakarta.ecofarm_backend.common.dto.request.CancelTaskRequest;
-import jakarta.ecofarm_backend.common.dto.request.CompleteTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.BatchTaskResponse;
+import jakarta.ecofarm_backend.modules.event.dto.CancelTaskRequest;
+import jakarta.ecofarm_backend.modules.event.dto.CompleteTaskRequest;
 import jakarta.ecofarm_backend.modules.event.facade.BatchTaskFacade;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;

@@ -25,9 +25,6 @@
         <Logger name="jakarta.ecofarm_backend" level="INFO" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
-        <Logger name="vn.edu.nlu.ecofarm" level="INFO" additivity="false">
-            <AppenderRef ref="Console"/>
-        </Logger>
 
         <!-- Hibernate: tắt SQL và tham số. Bật lại tạm bằng log4j2-dev.xml. -->
         <Logger name="org.hibernate" level="WARN" additivity="false">

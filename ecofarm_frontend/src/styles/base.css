@@ -1,0 +1,145 @@
+/* =============================================================================
+   Base
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 14px;
+  -webkit-text-size-adjust: 100%;
+  background-color: var(--ground);
+}
+
+/* App shell: tài liệu KHÔNG cuộn, chỉ vùng nội dung cuộn.
+   Trước đây một phần tử .visually-hidden đặt absolute thoát khỏi vùng cuộn của
+   <main>, kéo document cao 1333px trong khi shell chỉ 900px → trang có THÊM một
+   thanh cuộn thứ hai và thanh phân trang nằm ngoài màn hình (y=1320).
+   .ef-main-content đã được đặt position: relative để nhốt phần tử đó lại. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Trang công khai (truy xuất nguồn gốc, trang QR) cuộn theo document: mở khoá
+   khi view đó được mount, khoá lại khi rời đi (xem CustomerTraceView.vue). */
+html.ef-doc-scroll,
+body.ef-doc-scroll {
+  height: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--ground);
+  color: var(--ink-900);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  color: var(--ink-900);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.011em;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0 0 var(--space-2);
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--brand-600);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: var(--brand-700);
+}
+
+::selection {
+  background: var(--brand-100);
+  color: var(--brand-800);
+}
+
+/* Scrollbars belong to the system, not to the browser default */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-300);
+  background-clip: content-box;
+}
+
+/* Focus: one visible ring everywhere */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+.btn:focus-visible,
+.nav-link:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+.page-link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: none;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  opacity: 1;
+  margin: var(--space-4) 0;
+}
+
+/* Bootstrap dùng .small = 0.875em (10.5px ở ngữ cảnh 12px) — dưới sàn 12px
+   mà DESIGN.md đặt ra. Ghim lại theo thang chữ của hệ. */
+.small,
+small {
+  font-size: var(--fs-xs);
+}
+

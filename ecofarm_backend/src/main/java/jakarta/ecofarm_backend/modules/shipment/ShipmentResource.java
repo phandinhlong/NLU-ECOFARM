@@ -1,8 +1,8 @@
 package jakarta.ecofarm_backend.modules.shipment;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.ActorContext;
-import jakarta.ecofarm_backend.common.dto.request.ShipmentCriteria;
+import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentCriteria;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.infrastructure.security.UserSecurityDetailsPrincipal;

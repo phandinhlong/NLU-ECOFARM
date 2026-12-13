@@ -1,5 +1,6 @@
 package jakarta.ecofarm_backend.modules.shipment.dto;
 
+import jakarta.ecofarm_backend.common.enums.ShipmentStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -14,12 +15,13 @@ public class ShipmentResponse {
     private Long batchId;
     private String batchCode;
     private String greenhouseName;
+    private ShipmentStatus status;
     private String destination;
-    private String vehiclePlate;
     private Long shippedAt;
-    private Long receivedAt;
-    private String status;
-    private String note;
+    private Long deliveredAt;
+    private String carrier;
+    private String trackingNumber;
+    private String notes;
     private Long createdAt;
     private Long updatedAt;
     private Long version;

@@ -1,19 +1,23 @@
 package jakarta.ecofarm_backend.modules.batch.facade;
 
-import jakarta.ecofarm_backend.common.dto.request.AssignWorkersRequest;
-import jakarta.ecofarm_backend.common.dto.request.CreateBatchRequest;
-import jakarta.ecofarm_backend.common.dto.request.HarvestRequest;
 import jakarta.ecofarm_backend.common.dto.request.PageCriteria;
-import jakarta.ecofarm_backend.common.dto.request.RecordQcRequest;
-import jakarta.ecofarm_backend.common.dto.request.ReviewQcRequest;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.common.dto.response.BatchDetailResponse;
-import jakarta.ecofarm_backend.common.dto.response.BatchListItemResponse;
-import jakarta.ecofarm_backend.common.dto.response.HarvestResponse;
-import jakarta.ecofarm_backend.common.dto.response.QcResponse;
-import jakarta.ecofarm_backend.common.dto.request.UpdateBatchRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.AssignWorkersRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.CreateBatchRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.HarvestRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.RecordQcRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.ReviewQcRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.BatchDetailResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.BatchListItemResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.HarvestResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.QcResponse;
+import jakarta.ecofarm_backend.modules.batch.dto.TransitionBatchStatusRequest;
+import jakarta.ecofarm_backend.modules.batch.dto.UpdateBatchRequest;
+import jakarta.ecofarm_backend.common.dto.response.AuditLogResponse;
 import jakarta.ecofarm_backend.common.dto.response.WorkerSummaryResponse;
+
+import java.util.List;
 
 public interface BatchFacade {
 
@@ -29,7 +33,9 @@ public interface BatchFacade {
 
     BaseResponse<Boolean> deleteBatch(Long batchId);
 
-    BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex);
+    BaseResponse<BatchDetailResponse> transitionStatus(Long batchId, TransitionBatchStatusRequest request);
+
+    BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findBatchWorkers(Long lastIndex, String role);
 
     BaseResponse<CursorPageResponse<WorkerSummaryResponse>> findAssignedWorkersByBatchId(Long batchId, Long lastIndex);
 
@@ -45,5 +51,5 @@ public interface BatchFacade {
 
     BaseResponse<HarvestResponse> harvestBatch(Long batchId, HarvestRequest request);
 
-    BaseResponse<java.util.List<jakarta.ecofarm_backend.common.dto.response.AuditLogResponse>> findHistory(Long batchId);
+    BaseResponse<List<AuditLogResponse>> findHistory(Long batchId);
 }

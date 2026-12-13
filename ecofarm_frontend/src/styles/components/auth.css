@@ -1,0 +1,160 @@
+/* =============================================================================
+   Auth shell — login / register / password reset
+   Một cột hẹp, giữa màn hình; "trust" line nằm dưới card.
+   (Bị mất khi rewrite index.css ở commit "app shell layout" — khôi phục theo token v2.)
+   ========================================================================== */
+
+.ef-auth {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--space-6) var(--space-4);
+  background: var(--color-bg-app);
+}
+
+.ef-auth__main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 440px;
+}
+
+.ef-auth__card {
+  width: 100%;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-primary-teal);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-card);
+  box-shadow: var(--shadow-md);
+}
+
+@media (min-width: 576px) {
+  .ef-auth__card {
+    padding: var(--space-8) var(--space-6);
+  }
+}
+
+.ef-auth__trust {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+.ef-auth__trust li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ef-auth__trust svg {
+  width: 13px;
+  color: var(--color-primary-teal);
+}
+
+.ef-auth__legal {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+.ef-auth__note {
+  margin: var(--space-3) 0 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+}
+
+.ef-auth__note + .ef-auth__note {
+  margin-top: var(--space-1);
+}
+
+.ef-auth__note a,
+.ef-link {
+  font-weight: 500;
+  color: var(--color-primary-teal);
+  text-decoration: none;
+}
+
+.ef-auth__note a:hover,
+.ef-link:hover {
+  color: var(--color-primary-teal-hover);
+  text-decoration: underline;
+}
+
+/* Ô mật khẩu: nút hiện/ẩn nằm TRONG input, bên phải. */
+.ef-input-eye {
+  position: relative;
+}
+
+.ef-input-eye .form-control {
+  padding-right: 40px;
+}
+
+.ef-eye {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.ef-eye:hover {
+  color: var(--color-text-primary);
+}
+
+/* Lỗi từ server: banner đọc được, không đổ chuỗi lỗi thô của backend ra UI. */
+.ef-server-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--color-risk-high-border);
+  border-radius: var(--radius-md);
+  background: var(--color-risk-high-bg);
+  color: var(--color-risk-high-hover);
+  line-height: 1.45;
+}
+
+.ef-server-error svg {
+  flex: 0 0 auto;
+  margin-top: 4px;
+}
+
+/* Trạng thái kích hoạt tài khoản (thành công / thất bại) */
+.ef-gate__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  font-size: 1.25rem;
+}
+
+.ef-gate__icon--ok {
+  background: var(--color-risk-low-bg);
+  color: var(--color-risk-low-hover);
+}
+
+.ef-gate__icon--bad {
+  background: var(--color-risk-high-bg);
+  color: var(--color-risk-high-hover);
+}
+
+

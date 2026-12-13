@@ -1,0 +1,236 @@
+name: ecofarm
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ecofarm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - ecofarm-net
+    labels:
+      - "traefik.enable=false"
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend/Dockerfile
+    image: ecofarm-backend:latest
+    container_name: ecofarm-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_PROFILE: prod
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      BESU_RPC_URL: ${BESU_RPC_URL:-http://besu-node-1:8545}
+      BESU_CHAIN_ID: ${BESU_CHAIN_ID:-1337}
+      STORAGE_PATH: /data/uploads
+    volumes:
+      - backend_uploads:/data/uploads
+      - backend_logs:/opt/jboss/wildfly/standalone/log
+    expose:
+      - "8080"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - ecofarm-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.backend.rule=PathPrefix(`/api`) || PathPrefix(`/health`)"
+      - "traefik.http.routers.backend.entrypoints=websecure"
+      - "traefik.http.routers.backend.tls=true"
+      - "traefik.http.services.backend.loadbalancer.server.port=8080"
+      - "traefik.http.middlewares.backend-rate.limit.burst=20"
+      - "traefik.http.middlewares.backend-rate.limit.average=100"
+      - "traefik.http.routers.backend.middlewares=backend-rate"
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/frontend/Dockerfile
+    image: ecofarm-frontend:latest
+    container_name: ecofarm-frontend
+    restart: unless-stopped
+    expose:
+      - "80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - ecofarm-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.frontend.entrypoints=websecure"
+      - "traefik.http.routers.frontend.tls=true"
+      - "traefik.http.routers.frontend.priority=1"
+      - "traefik.http.services.frontend.loadbalancer.server.port=80"
+
+  besu-node-1:
+    image: hyperledger/besu:26.11.0
+    container_name: besu-node-1
+    restart: unless-stopped
+    volumes:
+      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
+      - besu_node1_data:/opt/besu/data
+    expose:
+      - "8545"
+      - "30303"
+    command: >
+      --genesis-file=/opt/besu/genesis.json
+      --data-path=/opt/besu/data
+      --rpc-http-enabled
+      --rpc-http-host=0.0.0.0
+      --rpc-http-port=8545
+      --rpc-http-api=ETH,NET,QBFT,WEB3
+      --rpc-http-cors-origins="*"
+      --host-allowlist="*"
+    networks:
+      ecofarm-net:
+        ipv4_address: 172.28.0.11
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+    labels:
+      - "traefik.enable=false"
+
+  besu-node-2:
+    image: hyperledger/besu:26.11.0
+    container_name: besu-node-2
+    restart: unless-stopped
+    volumes:
+      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
+      - besu_node2_data:/opt/besu/data
+    expose:
+      - "8545"
+      - "30303"
+    command: >
+      --genesis-file=/opt/besu/genesis.json
+      --data-path=/opt/besu/data
+      --bootnodes=${BESU_BOOTNODE}
+      --rpc-http-enabled
+      --rpc-http-host=0.0.0.0
+      --rpc-http-port=8545
+      --rpc-http-api=ETH,NET,QBFT,WEB3
+      --rpc-http-cors-origins="*"
+      --host-allowlist="*"
+    networks:
+      ecofarm-net:
+        ipv4_address: 172.28.0.12
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+    labels:
+      - "traefik.enable=false"
+
+  besu-node-3:
+    image: hyperledger/besu:26.11.0
+    container_name: besu-node-3
+    restart: unless-stopped
+    volumes:
+      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
+      - besu_node3_data:/opt/besu/data
+    expose:
+      - "8545"
+      - "30303"
+    command: >
+      --genesis-file=/opt/besu/genesis.json
+      --data-path=/opt/besu/data
+      --bootnodes=${BESU_BOOTNODE}
+      --rpc-http-enabled
+      --rpc-http-host=0.0.0.0
+      --rpc-http-port=8545
+      --rpc-http-api=ETH,NET,QBFT,WEB3
+      --rpc-http-cors-origins="*"
+      --host-allowlist="*"
+    networks:
+      ecofarm-net:
+        ipv4_address: 172.28.0.13
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+    labels:
+      - "traefik.enable=false"
+
+  besu-node-4:
+    image: hyperledger/besu:26.11.0
+    container_name: besu-node-4
+    restart: unless-stopped
+    volumes:
+      - ../ecofarm_backend/block_chain/genesis.json:/opt/besu/genesis.json:ro
+      - besu_node4_data:/opt/besu/data
+    expose:
+      - "8545"
+      - "30303"
+    command: >
+      --genesis-file=/opt/besu/genesis.json
+      --data-path=/opt/besu/data
+      --bootnodes=${BESU_BOOTNODE}
+      --rpc-http-enabled
+      --rpc-http-host=0.0.0.0
+      --rpc-http-port=8545
+      --rpc-http-api=ETH,NET,QBFT,WEB3
+      --rpc-http-cors-origins="*"
+      --host-allowlist="*"
+    networks:
+      ecofarm-net:
+        ipv4_address: 172.28.0.14
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+    labels:
+      - "traefik.enable=false"
+
+networks:
+  ecofarm-net:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  postgres_data:
+  backend_uploads:
+  backend_logs:
+  besu_node1_data:
+  besu_node2_data:
+  besu_node3_data:
+  besu_node4_data:

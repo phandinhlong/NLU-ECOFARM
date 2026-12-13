@@ -38,9 +38,16 @@ class FacadeRoleLogicTest {
     }
 
     @Test
-    void cannotSelfApproveEvenAsEngineerOrAssigned() {
-
+    void pendingApproverCanOverrideSelfApproval() {
+        // BR7: pendingApprover override takes priority - user 5 is both recorder AND pendingApprover
         CultivationEvent event = eventWithRecorder(5L, 5L);
+        assertDoesNotThrow(() -> invokePrivate(events, "approvalScope", event, principal(5L, RoleEnum.ENGINEER), true));
+    }
+
+    @Test
+    void selfApprovalDeniedWhenNoPendingApproverOverride() {
+        // No pendingApprover - self-approval should be denied even for ENGINEER
+        CultivationEvent event = eventWithRecorder(5L, null);
         Integer code = denialCode(() -> invokePrivate(events, "approvalScope", event, principal(5L, RoleEnum.ENGINEER), true));
         assertEquals(ErrorCode.PERMISSION_DENIED.getCode(), code);
     }
