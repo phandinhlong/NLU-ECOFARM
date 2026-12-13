@@ -11,7 +11,6 @@ services:
       POSTGRES_PASSWORD: ${ECOFARM_DB_PASSWORD:?ECOFARM_DB_PASSWORD phai duoc set trong .env}
     volumes:
       - ./postgres/data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     networks:
       - ecofarm
     healthcheck:
@@ -22,7 +21,8 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ..
+      dockerfile: deploy/backend/Dockerfile
     image: ecofarm-backend:latest
     container_name: ecofarm-backend
     restart: unless-stopped
@@ -60,8 +60,6 @@ services:
         -Dcors.allowed.origins=https://ecofarm.aguphy.id.vn
         -Dnlu.eco.farm.storage.path=/dev_uploads
     volumes:
-      - ./backend/deployments:/opt/wildfly/standalone/deployments
-      - ./backend/logs:/opt/wildfly/standalone/log
       # Ảnh minh chứng sự kiện/QC nằm ngoài container để không mất khi restart
       - ./backend/uploads:/dev_uploads
     ports:

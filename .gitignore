@@ -4,3 +4,8 @@ CLAUDE.md
 /ecofarm_frontend/.specs
 .idea
 cookies.txt
+
+### Deployment artifacts produced by deploy.sh (deploy/ nằm ở repo root) ###
+/deploy/backend/deployments/*.war
+/deploy/backend/deployments/*.war.*
+/deploy/backend/logs/

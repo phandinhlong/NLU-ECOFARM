@@ -1,0 +1,7 @@
+.git
+ecofarm_frontend
+**/target
+**/node_modules
+deploy/backend/uploads
+deploy/backend/logs
+deploy/postgres/data

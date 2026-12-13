@@ -45,8 +45,3 @@ src/.env
 .DS_Store
 ### Uploaded files (dev storage) ###
 /uploads
-
-### Deployment artifacts produced by deploy.sh ###
-deploy/backend/deployments/*.war
-deploy/backend/deployments/*.war.*
-deploy/backend/logs/
