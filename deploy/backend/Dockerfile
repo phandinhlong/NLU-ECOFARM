@@ -21,6 +21,8 @@ RUN curl -fsSL "https://github.com/wildfly/wildfly/releases/download/${WILDFLY_V
  && rm /tmp/wildfly.tar.gz
 # PostgreSQL JDBC module (WAR khai bao org.postgresql.postgresql trong jboss-deployment-structure.xml)
 COPY deploy/backend/postgresql-module/ /opt/wildfly/modules/org/postgresql/postgresql/main/
+# JDBC driver jar trong deployments/ de WildFly auto-register driver ma ecofarm-ds.xml tro toi
+COPY deploy/backend/deployments/postgresql-42.7.14.jar ${WILDFLY_HOME}/standalone/deployments/postgresql-42.7.14.jar
 # WAR
 COPY --from=build /src/target/ecofarm_backend-1.0-SNAPSHOT.war ${WILDFLY_HOME}/standalone/deployments/ROOT.war
 # DataSource template + entrypoint
