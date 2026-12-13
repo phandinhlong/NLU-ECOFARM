@@ -1,5 +1,4 @@
 import { ref, type Ref } from 'vue'
-import { useQueryClient } from '@tanstack/vue-query'
 import { catalogService } from '@/api/services/catalog.service'
 import type { VarietyInput, VarietyQuery } from '@/api/types/catalog'
 import { useCursorList } from '@/composables/useCursorList'
@@ -8,7 +7,6 @@ export const useVarietyList = (params: Ref<VarietyQuery>) =>
   useCursorList((lastIndex) => catalogService.listVarieties({ ...params.value, lastIndex }))
 
 export const useSaveVarietyMutation = () => {
-  const queryClient = useQueryClient()
   const isSaving = ref(false)
   const saveError = ref<string | null>(null)
 
@@ -16,15 +14,9 @@ export const useSaveVarietyMutation = () => {
     isSaving.value = true
     saveError.value = null
     try {
-      const saved =
-        id == null
-          ? await catalogService.createVariety(data)
-          : await catalogService.updateVariety(id, data)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['varieties', 'count'] }),
-        queryClient.invalidateQueries({ queryKey: ['batch-lookups'] }),
-      ])
-      return saved
+      return id == null
+        ? await catalogService.createVariety(data)
+        : await catalogService.updateVariety(id, data)
     } catch (err) {
       saveError.value = err instanceof Error ? err.message : 'Đã xảy ra lỗi'
       throw err
@@ -41,7 +33,6 @@ export const useSaveVarietyMutation = () => {
 }
 
 export const useDeleteVarietyMutation = () => {
-  const queryClient = useQueryClient()
   const isDeleting = ref(false)
   const deleteError = ref<string | null>(null)
 
@@ -49,12 +40,7 @@ export const useDeleteVarietyMutation = () => {
     isDeleting.value = true
     deleteError.value = null
     try {
-      const removed = await catalogService.deleteVariety(id)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['varieties', 'count'] }),
-        queryClient.invalidateQueries({ queryKey: ['batch-lookups'] }),
-      ])
-      return removed
+      return await catalogService.deleteVariety(id)
     } catch (err) {
       deleteError.value = err instanceof Error ? err.message : 'Đã xảy ra lỗi'
       throw err

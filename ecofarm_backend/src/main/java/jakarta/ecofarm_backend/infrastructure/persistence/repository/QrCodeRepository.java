@@ -1,6 +1,5 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
-import jakarta.ecofarm_backend.common.enums.QrCodeStatus;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ejb.Stateless;
 import jakarta.persistence.EntityManager;
@@ -25,7 +24,7 @@ public class QrCodeRepository {
 
     public QrCode findByCode(String code) {
         List<QrCode> results = em.createQuery(
-                        "select q from QrCode q left join fetch q.pkg left join fetch q.pkg.batch where q.qrCode = :code",
+                        "select q from QrCode q left join fetch q.pkg left join fetch q.pkg.batch where q.code = :code",
                         QrCode.class)
                 .setParameter("code", code)
                 .setMaxResults(1)
@@ -34,18 +33,23 @@ public class QrCodeRepository {
     }
 
     public boolean existsByCode(String code) {
-        Long cnt = em.createQuery("select count(q) from QrCode q where q.qrCode = :code", Long.class)
+        Long cnt = em.createQuery("select count(q) from QrCode q where q.code = :code", Long.class)
                 .setParameter("code", code)
                 .getSingleResult();
         return cnt != null && cnt > 0;
     }
 
-    public List<QrCode> findByPackageIdOrderByIdAsc(Long packageId) {
-        return em.createQuery(
-                        "select q from QrCode q where q.pkg.id = :packageId order by q.id asc",
-                        QrCode.class)
-                .setParameter("packageId", packageId)
-                .getResultList();
+    public List<QrCode> findByPackageIdOrderBySerialAsc(Long packageId, Integer fromSerial, Integer toSerial) {
+        StringBuilder jpql = new StringBuilder("select q from QrCode q where q.pkg.id = :packageId");
+        if (fromSerial != null) jpql.append(" and q.serial >= :fromSerial");
+        if (toSerial != null) jpql.append(" and q.serial <= :toSerial");
+        jpql.append(" order by q.serial asc");
+
+        TypedQuery<QrCode> query = em.createQuery(jpql.toString(), QrCode.class)
+                .setParameter("packageId", packageId);
+        if (fromSerial != null) query.setParameter("fromSerial", fromSerial);
+        if (toSerial != null) query.setParameter("toSerial", toSerial);
+        return query.getResultList();
     }
 
     public int countByPackageId(Long packageId) {
@@ -55,7 +59,14 @@ public class QrCodeRepository {
         return cnt != null ? cnt.intValue() : 0;
     }
 
-    public int countByPackageIdAndStatus(Long packageId, QrCodeStatus status) {
+    public int findMaxSerialByPackageId(Long packageId) {
+        Integer max = em.createQuery("select max(q.serial) from QrCode q where q.pkg.id = :packageId", Integer.class)
+                .setParameter("packageId", packageId)
+                .getSingleResult();
+        return max != null ? max : 0;
+    }
+
+    public int countByPackageIdAndStatus(Long packageId, String status) {
         Long cnt = em.createQuery(
                         "select count(q) from QrCode q where q.pkg.id = :packageId and q.status = :status",
                         Long.class)
@@ -63,6 +74,15 @@ public class QrCodeRepository {
                 .setParameter("status", status)
                 .getSingleResult();
         return cnt != null ? cnt.intValue() : 0;
+    }
+
+    public long sumReprintCountByPackageId(Long packageId) {
+        Long total = em.createQuery(
+                        "select coalesce(sum(q.reprintCount), 0) from QrCode q where q.pkg.id = :packageId",
+                        Long.class)
+                .setParameter("packageId", packageId)
+                .getSingleResult();
+        return total != null ? total : 0L;
     }
 
     public List<QrCode> findPageByPackageId(Long packageId, String keyword, int offset, int limit) {
@@ -79,15 +99,41 @@ public class QrCodeRepository {
         return query.getSingleResult();
     }
 
+    public int countSignedByPackageId(Long packageId) {
+        Long cnt = em.createQuery(
+                        "select count(q) from QrCode q where q.pkg.id = :packageId and q.signature is not null",
+                        Long.class)
+                .setParameter("packageId", packageId)
+                .getSingleResult();
+        return cnt != null ? cnt.intValue() : 0;
+    }
+
+    public int findMinSerialByPackageId(Long packageId) {
+        Integer min = em.createQuery("select min(q.serial) from QrCode q where q.pkg.id = :packageId", Integer.class)
+                .setParameter("packageId", packageId)
+                .getSingleResult();
+        return min != null ? min : 0;
+    }
+
+    public long sumScanCountByPackageId(Long packageId) {
+        Long total = em.createQuery(
+                        "select coalesce(sum(q.scanCount), 0) from QrCode q where q.pkg.id = :packageId",
+                        Long.class)
+                .setParameter("packageId", packageId)
+                .getSingleResult();
+        return total != null ? total : 0L;
+    }
+
     private String pageQuery(String keyword, boolean counting) {
         StringBuilder jpql = new StringBuilder(
                 counting ? "select count(q) from QrCode q where q.pkg.id = :packageId"
                         : "select q from QrCode q where q.pkg.id = :packageId");
         if (keyword != null) {
-            jpql.append(" and lower(q.qrCode) like :keyword");
+
+            jpql.append(" and (lower(q.code) like :keyword or cast(q.serial as string) = :serialExact)");
         }
         if (!counting) {
-            jpql.append(" order by q.id asc");
+            jpql.append(" order by q.serial asc");
         }
         return jpql.toString();
     }
@@ -96,6 +142,7 @@ public class QrCodeRepository {
         query.setParameter("packageId", packageId);
         if (keyword != null) {
             query.setParameter("keyword", "%" + keyword.toLowerCase() + "%");
+            query.setParameter("serialExact", keyword);
         }
     }
 }

@@ -1,12 +1,12 @@
 package jakarta.ecofarm_backend.modules.event;
 
-import jakarta.ecofarm_backend.common.annotation.RequireRoles;
-import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
-import jakarta.ecofarm_backend.modules.event.dto.ReassignApproverRequest;
-import jakarta.ecofarm_backend.modules.event.dto.RejectEventRequest;
+import jakarta.ecofarm_backend.common.anotation.RequireRoles;
+import jakarta.ecofarm_backend.common.dto.request.AmendEventRequest;
+import jakarta.ecofarm_backend.common.dto.request.ReassignApproverRequest;
+import jakarta.ecofarm_backend.common.dto.request.RejectEventRequest;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
+import jakarta.ecofarm_backend.common.dto.response.EventResponse;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
 import jakarta.ecofarm_backend.modules.event.facade.EventFacade;
 import jakarta.inject.Inject;
@@ -80,12 +80,5 @@ public class EventReviewResource {
     @RequireRoles({"ENGINEER"})
     public BaseResponse<EventResponse> amend(@PathParam("id") @Positive Long id, @Valid AmendEventRequest request) {
         return eventFacade.amend(id, request);
-    }
-
-    @POST
-    @Path("/{id}/convert-to-task")
-    @RequireRoles({"ENGINEER", "ADMIN"})
-    public BaseResponse<EventResponse> convertToTask(@PathParam("id") @Positive Long id) {
-        return eventFacade.convertEventToTask(id);
     }
 }

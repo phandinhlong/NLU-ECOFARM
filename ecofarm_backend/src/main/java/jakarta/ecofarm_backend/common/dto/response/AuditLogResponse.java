@@ -21,17 +21,13 @@ public class AuditLogResponse {
 
     private String action;
 
-    private String entityType;
+    private String entity;
 
     private Long entityId;
 
-    private String changes;
+    private String detail;
 
-    private String ipAddress;
-
-    private String userAgent;
-
-    private Long timestamp;
+    private String ipAddr;
 
     private Long createdAt;
 }

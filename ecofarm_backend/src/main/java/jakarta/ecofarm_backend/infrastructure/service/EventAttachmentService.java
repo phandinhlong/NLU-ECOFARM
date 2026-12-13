@@ -11,7 +11,7 @@ public interface EventAttachmentService {
 
     Optional<EventAttachment> findById(Long id);
 
-    Optional<EventAttachment> findByFileUrl(String fileUrl);
+    Optional<EventAttachment> findByFileKey(String fileKey);
 
     List<EventAttachment> findByEventId(Long eventId);
 }

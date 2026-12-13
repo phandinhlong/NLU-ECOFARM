@@ -2,8 +2,11 @@ package jakarta.ecofarm_backend.modules.user.facade.impl;
 
 import jakarta.ecofarm_backend.common.dto.request.AuditLogParam;
 import jakarta.ecofarm_backend.common.dto.request.BaseCriteria;
+import jakarta.ecofarm_backend.common.dto.request.CreateUserRequest;
 import jakarta.ecofarm_backend.common.dto.request.UserAdminCriteria;
 import jakarta.ecofarm_backend.common.dto.request.UserCriteria;
+import jakarta.ecofarm_backend.common.dto.request.UserUpdateRequests;
+import jakarta.ecofarm_backend.common.dto.response.AdminUserResponse;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.dto.response.PageResponse;
@@ -23,9 +26,6 @@ import jakarta.ecofarm_backend.infrastructure.service.EmailService;
 import jakarta.ecofarm_backend.infrastructure.service.JwtService;
 import jakarta.ecofarm_backend.infrastructure.service.RoleService;
 import jakarta.ecofarm_backend.infrastructure.service.UserService;
-import jakarta.ecofarm_backend.modules.user.dto.AdminUserResponse;
-import jakarta.ecofarm_backend.modules.user.dto.CreateUserRequest;
-import jakarta.ecofarm_backend.modules.user.dto.UserUpdateRequests;
 import jakarta.ecofarm_backend.modules.user.facade.UserFacade;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -275,16 +275,13 @@ public class UserFacadeImpl implements UserFacade {
     }
 
     private void writeAudit(Long actorId, String ipAddr, String action, Long entityId, Map<String, ?> detail) {
-        String userAgent = httpRequest != null ? httpRequest.getHeader("User-Agent") : null;
         auditLogService.persist(AuditLog.builder()
                 .actor(actorId != null ? userService.findById(actorId).orElse(null) : null)
                 .action(action)
-                .entityType("users")
+                .entity("users")
                 .entityId(entityId)
-                .changes(toJson(detail))
-                .ipAddress(ipAddr)
-                .userAgent(userAgent)
-                .timestamp(System.currentTimeMillis())
+                .detail(toJson(detail))
+                .ipAddr(ipAddr)
                 .build());
     }
 

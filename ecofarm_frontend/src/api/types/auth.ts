@@ -28,7 +28,3 @@ export interface ChangePasswordRequest {
   password: string
   confirmPassword: string
 }
-
-export interface ResendActivationRequest {
-  email: string
-}

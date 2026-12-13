@@ -16,13 +16,10 @@ import type {
   ExportedBatchParams,
   ExtraQrRequest,
   ExtraQrResponse,
-  OnChainLedgerData,
   ProofBundle,
   PublicTrace,
   QrExportHistory,
   QrLabelPreview,
-  TraceLedgerResponse,
-  TransitionBatchStatusInput,
   VerifyResult,
   WorkerSummary,
 } from '@/api/types/batch'
@@ -88,14 +85,6 @@ export const batchService = {
   verifyTrace: (code: string) =>
     axios.post<VerifyResult>(`${API_V1}/block-chain/public/trace/${code}/verify`),
 
-  getTraceLedger: (code: string) =>
-    axios.get<TraceLedgerResponse>(`${API_V1}/block-chain/public/trace/${code}/ledger`),
-
-  getLedgerTransaction: (txHash: string, chain: 'besu' | 'polygon' = 'besu') =>
-    axios.get<OnChainLedgerData>(`${API_V1}/block-chain/public/ledger/tx/${txHash}`, {
-      params: { chain },
-    }),
-
   listBatches: (params: BatchListParams) =>
     axios
       .get<ApiResponse<CursorPageResponse<Batch>>>(`${API_V1}/batches`, { params })
@@ -119,11 +108,6 @@ export const batchService = {
   deleteBatch: (id: number) =>
     axios.delete<ApiResponse<boolean>>(`${API_V1}/batches/${id}`).then((r) => r.data.data),
 
-  transitionStatus: (id: number, input: TransitionBatchStatusInput) =>
-    axios
-      .post<ApiResponse<BatchDetail>>(`${API_V1}/batches/${id}/status`, input)
-      .then((r) => r.data.data),
-
   addWorkers: (batchId: number, userIds: number[]) =>
     axios
       .post<ApiResponse<boolean>>(`${API_V1}/batches/${batchId}/workers`, { userIds })
@@ -134,12 +118,12 @@ export const batchService = {
       .delete<ApiResponse<boolean>>(`${API_V1}/batches/${batchId}/workers`, { data: { userIds } })
       .then((r) => r.data.data),
 
-  listWorkers: (params?: { lastIndex?: number; role?: string }) =>
+  listWorkers: (params?: { lastIndex?: number }) =>
     axios
       .get<ApiResponse<CursorPageResponse<WorkerSummary>>>(`${API_V1}/batches/workers`, { params })
       .then((r) => r.data.data),
 
-  listAssignedWorkers: (batchId: number, params?: { lastIndex?: number; role?: string }) =>
+  listAssignedWorkers: (batchId: number, params?: { lastIndex?: number }) =>
     axios
       .get<ApiResponse<CursorPageResponse<WorkerSummary>>>(`${API_V1}/batches/${batchId}/workers`, {
         params,

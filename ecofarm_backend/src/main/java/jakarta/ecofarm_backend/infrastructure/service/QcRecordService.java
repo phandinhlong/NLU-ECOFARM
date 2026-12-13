@@ -12,6 +12,8 @@ public interface QcRecordService {
 
     QcRecord findById(Long id);
 
+    QcRecord findByClientEventId(String clientEventId);
+
     QcRecord findLatestByBatchId(Long batchId);
 
     List<QcRecord> findByBatchId(Long batchId);

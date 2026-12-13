@@ -16,7 +16,7 @@ const greenhouses = ref<Greenhouse[]>([])
 /* Lựa chọn cho ô chọn: giá trị rỗng = tất cả; windowDays là số nên kiểu number. */
 const greenhouseFilterItems = computed(() => [
   { value: '', label: 'Tất cả nhà màng' },
-  ...greenhouses.value.map((item) => ({ value: String(item.id), label: item.name, meta: item.location ?? undefined })),
+  ...greenhouses.value.map((item) => ({ value: String(item.id), label: item.code, meta: item.name })),
 ])
 const windowItems = [
   { value: 30, label: '30 ngày tới' },
@@ -103,7 +103,7 @@ const expiryBadge = (validTo: string | null) => {
 const greenhouseLabel = (id: number | null): string => {
   if (id == null) return '—'
   const greenhouse = greenhouses.value.find((item) => item.id === id)
-  return greenhouse ? greenhouse.name : `#${id}`
+  return greenhouse ? greenhouse.code : `#${id}`
 }
 
 const statCards = computed(() => [

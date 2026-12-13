@@ -4,20 +4,23 @@ import EfFilterPanel from '@/components/common/EfFilterPanel.vue'
 import EfSelect from '@/components/common/EfSelect.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import EfFocusStrip from '@/components/common/EfFocusStrip.vue'
-import SoftBadge from '@/components/common/SoftBadge.vue'
 import { useDebounced } from '@/composables/useDebounced'
 import PagerBar from '@/components/common/PagerBar.vue'
 import SortHeader from '@/components/common/SortHeader.vue'
 import { useSortable } from '@/composables/useSortable'
 import { useTablePage } from '@/composables/useTablePage'
+import SoftBadge from '@/components/common/SoftBadge.vue'
 import { useDeleteVarietyMutation, useSaveVarietyMutation, useVarietyList } from '@/composables/useVarieties'
 import { useVarietyCountQuery } from '@/composables/useListCounts'
 import type { Variety, VarietyInput, VarietyQuery } from '@/api/types/catalog'
 
-const activeFilter = ref<'' | 'true' | 'false'>('')
-const params = ref<VarietyQuery>({ active: 'all' })
+const params = ref<VarietyQuery>({})
 
 const { items, hasMore, loading, error, load, loadMore } = useVarietyList(params)
+
+// Sắp xếp 3 trạng thái + phân trang phía client.
+/** Lọc theo trạng thái sử dụng — API chỉ hỗ trợ từ khoá nên lọc tại client. */
+const activeFilter = ref<'' | 'true' | 'false'>('')
 
 const statusFilterItems = [
   { value: '', label: 'Tất cả trạng thái' },
@@ -26,7 +29,7 @@ const statusFilterItems = [
 ]
 const activeItems = [
   { value: true, label: 'Đang sử dụng' },
-  { value: false, label: 'Đã ẩn' },
+  { value: false, label: 'Đã xóa' },
 ]
 
 const filteredItems = computed(() => {
@@ -43,6 +46,9 @@ const { remove, isDeleting, deleteError, resetDeleteError } = useDeleteVarietyMu
 
 onMounted(load)
 
+/* Điểm nhắn: bao nhiêu giống đang được dùng thật (có lô tham chiếu). */
+/* Số lớn của dải = tổng giống trên toàn hệ thống (đếm ở server); dòng phụ cho biết
+   trong trang đang mở có bao nhiêu giống đang được lô sử dụng. */
 const { data: varietyTotal } = useVarietyCountQuery()
 const focus = computed(() => {
   const list = items.value ?? []
@@ -56,7 +62,6 @@ const focus = computed(() => {
 
 const showModal = ref(false)
 const editing = ref<Variety | null>(null)
-const formError = ref<string | null>(null)
 const showDeleteModal = ref(false)
 const deleteTarget = ref<Variety | null>(null)
 const searchText = ref('')
@@ -66,9 +71,10 @@ const form = reactive({
   daysPollinationToHarvest: '',
   minBrix: '',
   minIsolationDays: '',
-  description: '',
   active: true,
 })
+
+const isCodeLocked = computed(() => editing.value != null && editing.value.batchCount > 0)
 
 const resetForm = () => {
   form.code = ''
@@ -76,53 +82,35 @@ const resetForm = () => {
   form.daysPollinationToHarvest = ''
   form.minBrix = ''
   form.minIsolationDays = ''
-  form.description = ''
   form.active = true
 }
 
 const openCreate = () => {
   editing.value = null
   resetForm()
-  formError.value = null
   resetSaveError()
   showModal.value = true
 }
 
 const openEdit = (row: Variety) => {
   editing.value = row
-  form.code = row.code ?? ''
+  form.code = row.code
   form.name = row.name
-  form.daysPollinationToHarvest = (row.daysPollinationToHarvest ?? row.growthCycleDays)?.toString() ?? ''
+  form.daysPollinationToHarvest = row.daysPollinationToHarvest?.toString() ?? ''
   form.minBrix = row.minBrix?.toString() ?? ''
   form.minIsolationDays = row.minIsolationDays?.toString() ?? ''
-  form.description = row.description ?? ''
   form.active = row.active
-  formError.value = null
   resetSaveError()
   showModal.value = true
 }
 
-const toNumberOrNull = (value: string) => (value.trim() === '' ? null : Number(value))
+const toNumberOrNull = (value: string) => (value === '' ? null : Number(value))
 
 const submit = async () => {
-  formError.value = null
-  const code = form.code.trim().toUpperCase()
-  const name = form.name.trim()
-  if (!code) {
-    formError.value = 'Vui lòng nhập mã giống.'
-    return
-  }
-  if (!name) {
-    formError.value = 'Vui lòng nhập tên giống.'
-    return
-  }
-  const expectedDays = toNumberOrNull(form.daysPollinationToHarvest)
   const payload: VarietyInput = {
-    code,
-    name,
-    description: form.description.trim() || null,
-    daysPollinationToHarvest: expectedDays,
-    growthCycleDays: expectedDays,
+    code: form.code.trim(),
+    name: form.name.trim(),
+    daysPollinationToHarvest: toNumberOrNull(form.daysPollinationToHarvest),
     minBrix: toNumberOrNull(form.minBrix),
     minIsolationDays: toNumberOrNull(form.minIsolationDays),
   }
@@ -140,19 +128,19 @@ const submit = async () => {
 }
 
 const applyFilter = () => {
-  const nextKeyword = searchText.value.trim() || undefined
-  const nextActive = activeFilter.value || 'all'
-  if (nextKeyword === params.value.keyword && nextActive === params.value.active) return
-  params.value = { keyword: nextKeyword, active: nextActive }
+  const next = searchText.value.trim() || undefined
+  if (next === params.value.keyword) return
+  params.value = { keyword: next }
   load()
 }
 
+/** Lọc tự động khi ngừng gõ — bỏ nút "Lọc dữ liệu". */
 const debouncedSearch = useDebounced(searchText, 300)
 watch(debouncedSearch, applyFilter)
-watch(activeFilter, applyFilter)
 
 const hasFilters = computed(() => Boolean(searchText.value.trim() || activeFilter.value))
 
+/** Giống đã có lô tham chiếu không xóa được — cho ngừng dùng (active = false). */
 const stopTarget = ref<Variety | null>(null)
 const showStopModal = ref(false)
 const stopError = ref<string | null>(null)
@@ -170,11 +158,9 @@ const confirmStop = async () => {
     await save({
       id: row.id,
       data: {
-        code: row.code ?? `VAR-${row.id}`,
+        code: row.code,
         name: row.name,
-        description: row.description,
-        daysPollinationToHarvest: row.daysPollinationToHarvest ?? row.growthCycleDays,
-        growthCycleDays: row.growthCycleDays ?? row.daysPollinationToHarvest,
+        daysPollinationToHarvest: row.daysPollinationToHarvest,
         minBrix: row.minBrix,
         minIsolationDays: row.minIsolationDays,
         active: false,
@@ -210,22 +196,25 @@ const confirmRemove = async () => {
 const resetFilter = () => {
   searchText.value = ''
   activeFilter.value = ''
-  params.value = { active: 'all' }
+  params.value = {}
   load()
 }
 
-const expectedHarvestDays = (row: Variety) => row.daysPollinationToHarvest ?? row.growthCycleDays
-const formatDays = (value: number | null | undefined) => (value == null ? '—' : `${value} ngày`)
-const formatBrix = (value: number | null | undefined) => (value == null ? '—' : `≥ ${value}°Bx`)
-const codeLocked = computed(() => Boolean(editing.value && (editing.value.batchCount ?? 0) > 0 && editing.value.code))
-const modalError = computed(() => formError.value || saveError.value)
+const formatDays = (value: number | null) => (value == null ? '—' : `${value} ngày`)
+const formatBrix = (value: number | null) => (value == null ? '—' : `${value} °Bx`)
+
+const brixVariant = (value: number | null): 'success' | 'warning' | 'muted' => {
+  if (value == null) return 'muted'
+  if (value >= 10) return 'success'
+  return 'warning'
+}
 </script>
 
 <template>
   <div>
     <PageHeader
       title="Quản lý giống dưa"
-      subtitle="Mã giống, tên giống, số ngày thu hoạch dự kiến, độ Brix, thời gian cách ly và số lô."
+      subtitle="Thời gian sinh trưởng, ngưỡng Brix và thời gian cách ly của từng giống."
     >
       <template #actions>
         <BButton variant="primary" aria-label="+ Thêm giống" @click="openCreate">
@@ -235,8 +224,8 @@ const modalError = computed(() => formError.value || saveError.value)
     </PageHeader>
 
     <EfFocusStrip
-      lead-label="Giống dưa đang dùng (toàn hệ thống)"
-      :lead-value="varietyTotal ?? focus.active"
+      lead-label="Giống dưa (toàn hệ thống)"
+      :lead-value="varietyTotal ?? focus.total"
       :lead-hint="typeof varietyTotal === 'number'
         ? `Trong trang này: ${focus.inUse}/${focus.total} giống đang có lô canh tác.`
         : `${focus.inUse}/${focus.total} giống đã tải đang có lô canh tác.`"
@@ -292,24 +281,29 @@ const modalError = computed(() => formError.value || saveError.value)
         <table class="table">
           <thead>
             <tr>
-              <SortHeader field="code" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Mã giống</SortHeader>
-              <SortHeader field="name" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Tên giống</SortHeader>
-              <SortHeader field="daysPollinationToHarvest" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Thu hoạch dự kiến</SortHeader>
-              <SortHeader field="minBrix" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Độ Brix</SortHeader>
-              <SortHeader field="minIsolationDays" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Cách ly</SortHeader>
+              <SortHeader
+                field="code"
+                :sort-key="sortKey"
+                :sort-dir="sortDir"
+                hint="Mã giống không thể đổi khi đã có lô tham chiếu."
+                @toggle="toggleSort"
+              >Mã</SortHeader>
+              <SortHeader field="name" :sort-key="sortKey" :sort-dir="sortDir" @toggle="toggleSort">Giống dưa</SortHeader>
+              <SortHeader field="daysPollinationToHarvest" :sort-key="sortKey" :sort-dir="sortDir" class="text-end ef-nowrap" numeric @toggle="toggleSort">Thu hoạch sau thụ phấn</SortHeader>
+              <SortHeader field="minBrix" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Brix tối thiểu</SortHeader>
+              <SortHeader field="minIsolationDays" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Cách ly</SortHeader>
               <SortHeader field="batchCount" :sort-key="sortKey" :sort-dir="sortDir" class="text-end" numeric @toggle="toggleSort">Số lô</SortHeader>
-              <th scope="col">Trạng thái</th>
               <th scope="col" class="text-end">Thao tác</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-if="pageRows.length === 0">
-              <td colspan="8">
+            <tr v-if="items.length === 0">
+              <td colspan="7">
                 <div class="ef-empty">
                   <span class="ef-empty__icon">
                     <FontAwesomeIcon icon="seedling" aria-hidden="true" />
                   </span>
-                  <template v-if="hasFilters">
+                  <template v-if="params.keyword">
                     <p class="ef-empty__title">Không tìm thấy giống dưa phù hợp</p>
                     <p class="ef-empty__text">Thử từ khoá khác hoặc xoá bộ lọc.</p>
                     <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
@@ -322,25 +316,21 @@ const modalError = computed(() => formError.value || saveError.value)
               </td>
             </tr>
             <tr v-for="row in pageRows" :key="row.id">
-              <td class="ef-mono fw-semibold">{{ row.code || '—' }}</td>
+              <td class="ef-cell-strong">{{ row.code }}</td>
               <td>
-                <div class="ef-cell-strong">{{ row.name }}</div>
-                <div v-if="row.description" class="small text-body-secondary text-truncate" style="max-width: 260px">
-                  {{ row.description }}
-                </div>
+                <div class="fw-semibold">{{ row.name }}</div>
               </td>
-              <td class="ef-cell-num">{{ formatDays(expectedHarvestDays(row)) }}</td>
-              <td class="ef-cell-num">{{ formatBrix(row.minBrix) }}</td>
+              <td class="ef-cell-num">{{ formatDays(row.daysPollinationToHarvest) }}</td>
+              <td class="ef-cell-num">
+                <SoftBadge :variant="brixVariant(row.minBrix)" :label="formatBrix(row.minBrix)" />
+              </td>
               <td class="ef-cell-num">{{ formatDays(row.minIsolationDays) }}</td>
               <td class="ef-cell-num">{{ row.batchCount ?? 0 }}</td>
-              <td>
-                <SoftBadge
-                  :variant="row.active ? 'success' : 'muted'"
-                  :label="row.active ? 'Đang sử dụng' : 'Đã ẩn'"
-                />
-              </td>
               <td class="ef-cell-actions">
                 <BButton size="sm" variant="outline-primary" @click="openEdit(row)">Sửa</BButton>
+                <!-- Giống đang được lô dùng thì không xóa cứng được, nhưng vẫn phải có
+                     một thao tác mạnh MÀU ĐỎ để ngừng dùng; trước đây nút Xóa bị disable
+                     nên bảng trông như không có thao tác xóa nào. -->
                 <BButton
                   v-if="row.batchCount > 0"
                   size="sm"
@@ -367,49 +357,28 @@ const modalError = computed(() => formError.value || saveError.value)
         </table>
       </div>
 
-      <div v-if="!error && !loading && pageRows.length === 0" class="d-xl-none ef-empty">
-        <span class="ef-empty__icon">
-          <FontAwesomeIcon icon="seedling" aria-hidden="true" />
-        </span>
-        <template v-if="hasFilters">
-          <p class="ef-empty__title">Không tìm thấy giống dưa phù hợp</p>
-          <p class="ef-empty__text">Thử từ khoá khác hoặc xoá bộ lọc.</p>
-          <BButton size="sm" variant="outline-secondary" @click="resetFilter">Xóa lọc</BButton>
-        </template>
-        <template v-else>
-          <p class="ef-empty__title">Chưa có giống dưa nào</p>
-          <p class="ef-empty__text">Thêm giống đầu tiên để tạo lô canh tác.</p>
-        </template>
-      </div>
-
-      <div v-else-if="!error && pageRows.length" class="d-xl-none">
+      <!-- Điện thoại: bảng 7 cột rộng 602px, không nhét vừa màn 360–390px. -->
+      <div v-if="!error && pageRows.length" class="d-xl-none">
         <article v-for="row in pageRows" :key="`m-${row.id}`" class="ef-mcard">
           <div class="ef-mcard__head">
             <div class="ef-mcard__id">
-              <span class="ef-mcard__code">{{ row.code || '—' }} · {{ row.name }}</span>
-              <span v-if="row.description" class="ef-mcard__sub">{{ row.description }}</span>
+              <span class="ef-mcard__code">{{ row.code }}</span>
+              <span class="ef-mcard__sub">{{ row.name }}</span>
             </div>
-            <SoftBadge
-              :variant="row.active ? 'success' : 'muted'"
-              :label="row.active ? 'Đang sử dụng' : 'Đã ẩn'"
-            />
+            <SoftBadge :variant="brixVariant(row.minBrix)" :label="formatBrix(row.minBrix)" />
           </div>
 
           <dl class="ef-mcard__meta">
             <div>
-              <dt>Thu hoạch dự kiến</dt>
-              <dd>{{ formatDays(expectedHarvestDays(row)) }}</dd>
+              <dt>Thu hoạch sau thụ phấn</dt>
+              <dd>{{ formatDays(row.daysPollinationToHarvest) }}</dd>
             </div>
             <div>
-              <dt>Độ Brix tối thiểu</dt>
-              <dd>{{ formatBrix(row.minBrix) }}</dd>
-            </div>
-            <div>
-              <dt>Số ngày cách ly</dt>
+              <dt>Cách ly</dt>
               <dd>{{ formatDays(row.minIsolationDays) }}</dd>
             </div>
             <div>
-              <dt>Số lô</dt>
+              <dt>Số lô đang dùng</dt>
               <dd>{{ row.batchCount ?? 0 }}</dd>
             </div>
           </dl>
@@ -443,45 +412,34 @@ const modalError = computed(() => formError.value || saveError.value)
     </section>
 
     <BModal v-model="showModal" :title="editing ? 'Sửa giống dưa' : 'Thêm giống dưa'" centered>
-      <BAlert v-if="modalError" :model-value="true" variant="danger" dismissible>
-        {{ modalError }}
+      <BAlert v-if="saveError" :model-value="true" variant="danger" dismissible>
+        {{ saveError }}
       </BAlert>
       <form class="d-flex flex-column gap-3" novalidate @submit.prevent="submit">
-        <div class="row g-3">
-          <div class="col-12 col-sm-5">
-            <label class="form-label" for="v-code">Mã giống</label>
-            <BFormInput
-              id="v-code"
-              v-model="form.code"
-              required
-              maxlength="32"
-              placeholder="VD: DL-NHAT01"
-              :disabled="codeLocked"
-            />
-            <div v-if="codeLocked" class="form-text">Không thể đổi mã khi đã có lô sử dụng.</div>
-          </div>
-          <div class="col-12 col-sm-7">
-            <label class="form-label" for="v-name">Tên giống</label>
-            <BFormInput id="v-name" v-model="form.name" required maxlength="255" placeholder="VD: Dưa lưới Ichiba" />
-          </div>
+        <div>
+          <label class="form-label" for="v-code">Mã giống</label>
+          <BFormInput id="v-code" v-model="form.code" required maxlength="32" :disabled="isCodeLocked" />
+          <p v-if="isCodeLocked" class="ef-help">
+            Không thể đổi mã khi giống đã có lô tham chiếu.
+          </p>
+        </div>
+        <div>
+          <label class="form-label" for="v-name">Tên giống</label>
+          <BFormInput id="v-name" v-model="form.name" required maxlength="128" />
         </div>
         <div class="row g-3">
-          <div class="col-12 col-sm-4">
-            <label class="form-label" for="v-days">Thu hoạch dự kiến (ngày)</label>
-            <BFormInput id="v-days" v-model="form.daysPollinationToHarvest" type="number" min="1" max="365" placeholder="VD: 45" />
+          <div class="col-6">
+            <label class="form-label" for="v-days">Ngày thụ phấn → thu hoạch</label>
+            <BFormInput id="v-days" v-model="form.daysPollinationToHarvest" type="number" min="1" max="365" />
           </div>
-          <div class="col-12 col-sm-4">
-            <label class="form-label" for="v-brix">Độ Brix tối thiểu (°Bx)</label>
-            <BFormInput id="v-brix" v-model="form.minBrix" type="number" step="0.1" min="0" max="30" placeholder="VD: 13.5" />
-          </div>
-          <div class="col-12 col-sm-4">
-            <label class="form-label" for="v-iso">Cách ly tối thiểu (ngày)</label>
-            <BFormInput id="v-iso" v-model="form.minIsolationDays" type="number" min="0" max="180" placeholder="VD: 14" />
+          <div class="col-6">
+            <label class="form-label" for="v-isolation">Ngày cách ly tối thiểu</label>
+            <BFormInput id="v-isolation" v-model="form.minIsolationDays" type="number" min="0" max="365" />
           </div>
         </div>
         <div>
-          <label class="form-label" for="v-desc">Mô tả</label>
-          <BFormTextarea id="v-desc" v-model="form.description" rows="2" maxlength="1000" />
+          <label class="form-label" for="v-brix">Ngưỡng Brix tối thiểu (°Bx)</label>
+          <BFormInput id="v-brix" v-model="form.minBrix" type="number" step="0.1" min="0" max="30" />
         </div>
         <div v-if="editing">
           <span class="form-label d-block">Trạng thái</span>
@@ -509,7 +467,8 @@ const modalError = computed(() => formError.value || saveError.value)
         {{ deleteError }}
       </BAlert>
       <p class="mb-0">
-        Bạn có chắc muốn xóa giống <strong>{{ deleteTarget?.name }}</strong>?
+        Bạn có chắc muốn xóa giống <strong>{{ deleteTarget?.code }}</strong> —
+        {{ deleteTarget?.name }}?
       </p>
       <template #footer>
         <BButton variant="outline-secondary" :disabled="isDeleting" @click="showDeleteModal = false">
@@ -524,7 +483,7 @@ const modalError = computed(() => formError.value || saveError.value)
     <BModal v-model="showStopModal" title="Ngừng dùng giống dưa" centered>
       <BAlert v-if="stopError" variant="danger" dismissible>{{ stopError }}</BAlert>
       <p class="mb-2">
-        Giống <strong>{{ stopTarget?.name }}</strong> đang được
+        Giống <strong>{{ stopTarget?.code }}</strong> — {{ stopTarget?.name }} đang được
         <strong>{{ stopTarget?.batchCount }}</strong> lô sử dụng nên không thể xóa.
       </p>
       <p class="mb-0 text-body-secondary">

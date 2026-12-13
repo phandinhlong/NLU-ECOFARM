@@ -1,7 +1,7 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -22,29 +22,23 @@ public class AuditLog extends BaseEntity {
     @JsonIgnore
     private User actor;
 
-    @Column(name = "action", nullable = false, length = 100)
+    @Column(nullable = false)
     private String action;
 
-    @Column(name = "entity_type", length = 100)
-    private String entityType;
+    @Column(nullable = false)
+    private String entity;
 
-    @Column(name = "entity_id")
+    @Column(name = "entity_id", nullable = false)
     private Long entityId;
 
-    @Column(name = "changes", columnDefinition = "TEXT")
-    private String changes;
+    @Column(columnDefinition = "TEXT")
+    private String detail;
 
-    @Column(name = "ip_address", length = 50)
-    private String ipAddress;
-
-    @Column(name = "user_agent", columnDefinition = "TEXT")
-    private String userAgent;
-
-    @Column(name = "timestamp")
-    private Long timestamp;
+    @Column(name = "ip_addr")
+    private String ipAddr;
 
     @Override
     public String toString() {
-        return "AuditLog{id=" + getId() + ", action='" + action + "', entityType='" + entityType + "'}";
+        return "AuditLog{id=" + getId() + ", action='" + action + "', entity='" + entity + "'}";
     }
 }

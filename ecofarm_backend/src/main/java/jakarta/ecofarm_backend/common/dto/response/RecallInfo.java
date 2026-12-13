@@ -14,10 +14,8 @@ import lombok.Setter;
 @AllArgsConstructor
 public class RecallInfo {
 
-    private String recallReason;
+    private String reason;
     @Positive
-    private Long initiatedAt;
-    private Long completedAt;
-    private Integer affectedQuantity;
-    private String notes;
+    private Long createdAt;
+    private String revokeTxHash;
 }

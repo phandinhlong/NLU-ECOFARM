@@ -1,26 +1,20 @@
 package jakarta.ecofarm_backend.modules.event.facade;
 
-import jakarta.ecofarm_backend.modules.event.dto.AmendEventRequest;
-import jakarta.ecofarm_backend.modules.event.dto.CreateEventRequest;
-import jakarta.ecofarm_backend.modules.event.dto.EventRecordCommand;
-import jakarta.ecofarm_backend.modules.event.dto.ReassignApproverRequest;
-import jakarta.ecofarm_backend.modules.event.dto.RejectEventRequest;
+import jakarta.ecofarm_backend.common.dto.request.AmendEventRequest;
+import jakarta.ecofarm_backend.common.dto.request.CreateEventRequest;
+import jakarta.ecofarm_backend.common.dto.request.EventRecordCommand;
+import jakarta.ecofarm_backend.common.dto.request.ReassignApproverRequest;
+import jakarta.ecofarm_backend.common.dto.request.RejectEventRequest;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
-import jakarta.ecofarm_backend.modules.event.dto.EventResponse;
+import jakarta.ecofarm_backend.common.dto.response.EventResponse;
 import jakarta.ecofarm_backend.common.enums.EventReviewStatus;
-import jakarta.ecofarm_backend.common.enums.EventType;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 
 public interface EventFacade {
     CultivationEvent record(EventRecordCommand command);
 
-    BaseResponse<EventResponse> createEvent(Long batchId, CreateEventRequest request);
-
-    void validateStageForCreation(EventType type, Batch batch);
-
-    void advanceBatchStage(EventType type, Batch batch, long occurredAt);
+    EventResponse createEvent(Long batchId, CreateEventRequest request);
 
     BaseResponse<CursorPageResponse<EventResponse>> findEvents(Long batchId, Long lastIndex, EventReviewStatus reviewStatus);
 
@@ -37,6 +31,4 @@ public interface EventFacade {
     BaseResponse<EventResponse> reassignApprover(Long id, ReassignApproverRequest request);
 
     BaseResponse<EventResponse> amend(Long id, AmendEventRequest request);
-
-    BaseResponse<EventResponse> convertEventToTask(Long id);
 }

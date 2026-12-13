@@ -20,15 +20,13 @@ public class CreateShipmentRequest {
     private Long batchId;
 
     @NotBlank(message = "Điểm đến không được trống")
-    @Size(max = 500, message = "Điểm đến tối đa 500 ký tự")
+    @Size(max = 255, message = "Điểm đến tối đa 255 ký tự")
     private String destination;
 
-    @Size(max = 255, message = "Đơn vị vận chuyển tối đa 255 ký tự")
-    private String carrier;
-
-    @Size(max = 255, message = "Mã vận đơn tối đa 255 ký tự")
-    private String trackingNumber;
+    @NotBlank(message = "Biển số xe không được trống")
+    @Size(max = 20, message = "Biển số xe tối đa 20 ký tự")
+    private String vehiclePlate;
 
     @Size(max = 1000, message = "Ghi chú tối đa 1000 ký tự")
-    private String notes;
+    private String note;
 }

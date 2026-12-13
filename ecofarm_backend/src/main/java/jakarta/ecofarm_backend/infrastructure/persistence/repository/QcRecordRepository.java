@@ -16,4 +16,6 @@ public interface QcRecordRepository {
     QcRecord findLatestByBatchId(Long batchId);
 
     int countByBatchId(Long batchId);
+
+    QcRecord findByClientEventId(String clientEventId);
 }

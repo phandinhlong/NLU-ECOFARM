@@ -54,12 +54,10 @@ public class AuditLogFacadeImpl implements AuditLogFacade {
                 .actorName(actor != null ? actor.getFullName() : null)
                 .actorEmail(actor != null ? actor.getEmail() : null)
                 .action(log.getAction())
-                .entityType(log.getEntityType())
+                .entity(log.getEntity())
                 .entityId(log.getEntityId())
-                .changes(log.getChanges())
-                .ipAddress(log.getIpAddress())
-                .userAgent(log.getUserAgent())
-                .timestamp(log.getTimestamp())
+                .detail(log.getDetail())
+                .ipAddr(log.getIpAddr())
                 .createdAt(log.getCreatedAt())
                 .build();
     }

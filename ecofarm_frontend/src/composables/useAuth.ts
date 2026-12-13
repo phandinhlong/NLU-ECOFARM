@@ -4,7 +4,7 @@ import { useUserStore } from '@/stores'
 import { homeFor } from '@/router/router'
 import { clearSessionHint, markSession } from '@/utils/session'
 import { useRoute, useRouter } from 'vue-router'
-import type { ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, ProfileResponse, RegisterRequest, ResendActivationRequest } from '@/api/types/auth'
+import type { ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, ProfileResponse, RegisterRequest } from '@/api/types/auth'
 
 export const useLoginMutation = () => {
   const router = useRouter()
@@ -40,34 +40,19 @@ export const useRegisterMutation = () => {
   })
 }
 
-export const useResendActivationMutation = () => {
-  return useMutation({
-    mutationFn: (data: ResendActivationRequest) => authService.resendActivation(data),
-  })
-}
-
 export const useLogoutMutation = () => {
   const userStore = useUserStore()
   const router = useRouter()
   const queryClient = useQueryClient()
 
-  const doLogout = async () => {
-    try {
-      await authService.logout()
-    } catch (e) {
-      // Backend logout failed (cookie already expired, network error, etc.)
-      // Continue with local cleanup — UI must not stay "logged in"
-      console.warn('[Auth] Logout API failed, clearing local state anyway:', e)
-    } finally {
+  return useMutation({
+    mutationFn: () => authService.logout(),
+    onSuccess: () => {
       clearSessionHint()
       userStore.clearUser()
       queryClient.clear()
-      await router.push('/login')
-    }
-  }
-
-  return useMutation({
-    mutationFn: doLogout,
+      router.push('/login')
+    },
   })
 }
 

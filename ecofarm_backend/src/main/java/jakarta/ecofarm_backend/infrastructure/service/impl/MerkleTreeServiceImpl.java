@@ -1,11 +1,10 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.ecofarm_backend.common.util.CanonicalJsonUtil;
-import jakarta.ecofarm_backend.common.util.MerkleHashUtil;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import jakarta.ecofarm_backend.infrastructure.service.MerkleTreeService;
 import jakarta.enterprise.context.ApplicationScoped;
+import org.web3j.crypto.Hash;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,18 +15,18 @@ public class MerkleTreeServiceImpl implements MerkleTreeService {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Override
-    public MerkleResult buildTree(String saltValue, List<CultivationEvent> events) {
-        if (events == null || events.isEmpty()) {
-            throw new IllegalArgumentException("Cannot build Merkle tree with empty events");
-        }
-
+    public MerkleResult buildTree(Long saltEnc, List<CultivationEvent> events) {
         List<String> leafHashes = new ArrayList<>();
+        String salt = saltEnc != null ? String.valueOf(saltEnc) : "0";
 
         for (CultivationEvent event : events) {
-            String computed = CanonicalJsonUtil.hashJson(event.getEventData());
-            String eventHash = computed != null ? computed : "";
-            String prevHash = MerkleHashUtil.extractPrevHash(event);
-            leafHashes.add(MerkleHashUtil.computeLeafHash(saltValue, event.getSeq(), eventHash, prevHash));
+            String eventHash = event.getEventHash() != null ? event.getEventHash() : "";
+            String leafInput = salt + ":" + event.getSeq() + ":" + eventHash;
+            leafHashes.add(Hash.sha3String(leafInput));
+        }
+
+        if (leafHashes.isEmpty()) {
+            throw new IllegalArgumentException("Cannot build Merkle tree with empty events");
         }
 
         List<String> currentLevel = new ArrayList<>(leafHashes);
@@ -36,7 +35,7 @@ public class MerkleTreeServiceImpl implements MerkleTreeService {
             for (int i = 0; i < currentLevel.size(); i += 2) {
                 String left = currentLevel.get(i);
                 String right = (i + 1 < currentLevel.size()) ? currentLevel.get(i + 1) : left;
-                nextLevel.add(MerkleHashUtil.hashPair(left, right));
+                nextLevel.add(Hash.sha3String(left + right));
             }
             currentLevel = nextLevel;
         }

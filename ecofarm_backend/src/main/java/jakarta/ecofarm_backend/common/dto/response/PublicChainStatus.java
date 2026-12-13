@@ -18,8 +18,10 @@ public class PublicChainStatus {
     Long id;
     @Positive
     Long snapshotId;
-    String chainName;
-    String blockchainTxHash;
+    @Positive
+    Integer chainId;
+    String contractAddress;
+    String txHash;
     @Positive
     Long blockNumber;
     @PositiveOrZero

@@ -199,17 +199,13 @@ export const useAssignedWorkersStore = defineStore('assignedWorkers', () => {
 export const useBatchFormStore = defineStore('batchForm', () => {
   const greenhouseId = ref<number | ''>('')
   const varietyId = ref<number | ''>('')
-  const startDate = ref('')
-  const quantityPlanted = ref<number | ''>('')
-  const notes = ref('')
+  const sowDate = ref('')
 
   const reset = () => {
     greenhouseId.value = ''
     varietyId.value = ''
-    startDate.value = ''
-    quantityPlanted.value = ''
-    notes.value = ''
+    sowDate.value = ''
   }
 
-  return { greenhouseId, varietyId, startDate, quantityPlanted, notes, reset }
+  return { greenhouseId, varietyId, sowDate, reset }
 })

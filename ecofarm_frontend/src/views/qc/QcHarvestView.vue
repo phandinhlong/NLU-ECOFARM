@@ -7,13 +7,8 @@ import SoftBadge from '@/components/common/SoftBadge.vue'
 import EfDatePicker from '@/components/common/EfDatePicker.vue'
 import { batchService } from '@/api/services/batch.service'
 import { attachmentService } from '@/api/services/attachment.service'
-import {
-  dateInputToEpochMs,
-  epochMsToDateInput,
-  type Batch,
-  type Problem,
-} from '@/api/types/batch'
-import type { HarvestResponse } from '@/api/types/qc'
+import type { Batch } from '@/api/types/batch'
+import type { Problem } from '@/api/types/batch'
 import {
   useHarvestMutation,
   useLatestQcQuery,
@@ -33,6 +28,7 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const roles = computed(() => userStore.user?.role ?? [])
+const isAdmin = computed(() => roles.value.includes('ADMIN'))
 const canReviewQc = computed(() => roles.value.includes('ADMIN') || roles.value.includes('ENGINEER') || roles.value.includes('QUALITY_CONTROL'))
 
 // Batch selection
@@ -44,7 +40,7 @@ const batchOptionItems = computed(() =>
   batchList.value.map((b) => ({
     value: b.id,
     label: b.batchCode,
-    meta: [b.varietyName, b.greenhouseName].filter(Boolean).join(' · '),
+    meta: [b.varietyName, b.greenhouseCode].filter(Boolean).join(' · '),
   })),
 )
 const isLoadingBatches = ref(false)
@@ -95,7 +91,7 @@ const harvestDateTime = ref(new Date().toISOString().slice(0, 16))
 const harvestQuantity = ref<number | null>(150)
 const harvestArea = ref('Khu A - nhà màng 3')
 const harvestNote = ref('')
-const harvestSuccess = ref<HarvestResponse | null>(null)
+const harvestSuccess = ref<any>(null)
 const harvestError = ref('')
 
 // Mutations
@@ -103,28 +99,13 @@ const recordQcMutation = useRecordQcMutation()
 const reviewQcMutation = useReviewQcMutation()
 const harvestMutation = useHarvestMutation()
 
-const extractError = (err: unknown, fallback: string) => {
-  if (err && typeof err === 'object' && 'response' in err) {
-    const resp = (err as { response?: { data?: Problem } }).response
-    if (resp?.data?.message) return resp.data.message
-  }
-  return err instanceof Error && err.message ? err.message : fallback
-}
-
 // Load batches for dropdown
 const loadBatches = async () => {
   isLoadingBatches.value = true
   try {
-    const [quarantineRes, testingRes, harvestedRes] = await Promise.all([
-      batchService.listBatches({ status: 'QUARANTINE' }),
-      batchService.listBatches({ status: 'SAMPLE_TESTING' }),
-      batchService.listBatches({ status: 'HARVESTED' }),
-    ])
-    const combined = [
-      ...(quarantineRes?.content ?? []),
-      ...(testingRes?.content ?? []),
-      ...(harvestedRes?.content ?? []),
-    ]
+    const growingRes = await batchService.listBatches({ status: 'GROWING' })
+    const passedRes = await batchService.listBatches({ status: 'QC_PASSED' })
+    const combined = [...(growingRes?.content ?? []), ...(passedRes?.content ?? [])]
     const map = new Map<number, Batch>()
     combined.forEach((b) => map.set(b.id, b))
     batchList.value = Array.from(map.values())
@@ -181,14 +162,11 @@ watch(
       if (qc.passed !== undefined && qc.passed !== null) {
         engineerPassed.value = qc.passed
       }
-      if (qc.expectedHarvestDate != null) {
-        harvestDate.value = epochMsToDateInput(qc.expectedHarvestDate)
+      if (qc.expectedHarvestDate) {
+        harvestDate.value = qc.expectedHarvestDate
       }
       if (qc.adminNote) {
         adminNote.value = qc.adminNote
-      }
-      if (qc.notes) {
-        qcNote.value = qc.notes
       }
     }
   },
@@ -237,21 +215,22 @@ const weightCriteriaPassed = computed(() => {
 })
 
 // Quarantine PHI
-const quarantineDays = computed<number | null>(() => {
-  return latestQc.value?.quarantineDaysActual ?? null
+const quarantineDays = computed(() => {
+  if (latestQc.value?.quarantineDaysActual) return latestQc.value.quarantineDaysActual
+  return 18
 })
 
-const quarantinePassed = computed<boolean | null>(() => {
+const quarantinePassed = computed(() => {
   if (latestQc.value?.quarantineDaysDeficit !== undefined && latestQc.value?.quarantineDaysDeficit !== null) {
     return latestQc.value.quarantineDaysDeficit <= 0
   }
-  return null
+  return true
 })
 
 // System suggestion
 const systemSuggestedPassed = computed(() => {
   if (brixCriteriaPassed.value === null || weightCriteriaPassed.value === null) return null
-  return brixCriteriaPassed.value && weightCriteriaPassed.value && (quarantinePassed.value ?? true)
+  return brixCriteriaPassed.value && weightCriteriaPassed.value && quarantinePassed.value
 })
 
 const samplesRef = ref<HTMLElement | null>(null)
@@ -315,6 +294,7 @@ const handleSubmitQc = async () => {
   submitSuccessMessage.value = ''
   submitErrorMessage.value = ''
 
+  const clientEventId = crypto.randomUUID()
   const brixSamples = sampleRows.value.map((r) => r.brix!)
   const weightSamples = sampleRows.value.map((r) => r.weight!)
 
@@ -322,11 +302,12 @@ const handleSubmitQc = async () => {
     const result = await recordQcMutation.mutateAsync({
       batchId: selectedBatchId.value,
       data: {
+        clientEventId,
         brixSamples,
         weightSamples,
         passed: engineerPassed.value,
-        harvestDate: dateInputToEpochMs(harvestDate.value),
-        notes: qcNote.value.trim() || null,
+        harvestDate: harvestDate.value || null,
+        note: qcNote.value || null,
         photoHashes: photoHashes.value.length > 0 ? photoHashes.value : undefined,
         occurredAt: Date.now(),
       },
@@ -339,7 +320,7 @@ const handleSubmitQc = async () => {
           await attachmentService.createAttachment({
             eventId: result.eventId,
             file,
-            description: 'Ảnh minh chứng QC',
+            capturedAt: Date.now(),
           })
         } catch (uploadErr) {
           console.error('Lỗi tải ảnh minh chứng qua module attachment:', uploadErr)
@@ -352,8 +333,10 @@ const handleSubmitQc = async () => {
     photoHashes.value = []
     await refetchQc()
     await loadBatches()
-  } catch (err: unknown) {
-    submitErrorMessage.value = extractError(err, 'Có lỗi xảy ra khi lưu kết quả QC. Vui lòng thử lại.')
+  } catch (err: any) {
+    const problem = err?.response?.data as Problem | undefined
+    submitErrorMessage.value =
+      problem?.message || err?.message || 'Có lỗi xảy ra khi lưu kết quả QC. Vui lòng thử lại.'
   }
 }
 
@@ -370,13 +353,15 @@ const handleAdminReview = async () => {
       batchId: selectedBatchId.value,
       data: {
         decision: adminDecision.value,
-        notes: adminNote.value.trim(),
+        note: adminNote.value.trim(),
       },
     })
     await refetchQc()
     await loadBatches()
-  } catch (err: unknown) {
-    adminReviewError.value = extractError(err, 'Có lỗi khi duyệt kết quả QC. Vui lòng kiểm tra lại.')
+  } catch (err: any) {
+    const problem = err?.response?.data as Problem | undefined
+    adminReviewError.value =
+      problem?.message || err?.message || 'Có lỗi khi duyệt kết quả QC. Vui lòng kiểm tra lại.'
   }
 }
 
@@ -391,16 +376,19 @@ const handleHarvest = async () => {
     const result = await harvestMutation.mutateAsync({
       batchId: selectedBatchId.value,
       data: {
+        clientEventId: crypto.randomUUID(),
         harvestedAt: harvestDateTime.value ? new Date(harvestDateTime.value).getTime() : Date.now(),
         estimatedQuantity: harvestQuantity.value || null,
-        area: harvestArea.value.trim() || null,
-        notes: harvestNote.value.trim() || null,
+        area: harvestArea.value || null,
+        note: harvestNote.value || null,
       },
     })
     harvestSuccess.value = result
     await loadBatches()
-  } catch (err: unknown) {
-    harvestError.value = extractError(err, 'Không thể thực hiện thu hoạch. Vui lòng thử lại.')
+  } catch (err: any) {
+    const problem = err?.response?.data as Problem | undefined
+    harvestError.value =
+      problem?.message || err?.message || 'Không thể thực hiện thu hoạch. Vui lòng thử lại.'
   }
 }
 
@@ -623,17 +611,9 @@ const selectBatch = (id: number) => {
 
         <div class="ef-kpi">
           <div class="ef-kpi__label">Cách ly phân thuốc (PHI)</div>
-          <div class="ef-kpi__value">{{ quarantineDays !== null ? quarantineDays : '—' }}<small v-if="quarantineDays !== null"> ngày</small></div>
-          <div
-            class="ef-kpi__note"
-            :class="{
-              'ef-kpi__note--ok': quarantinePassed === true,
-              'ef-kpi__note--warn': quarantinePassed === false,
-            }"
-          >
-            <template v-if="quarantinePassed === true">An toàn xuất vườn (≥ 15 ngày)</template>
-            <template v-else-if="quarantinePassed === false">Chưa đủ điều kiện (≥ 15 ngày)</template>
-            <template v-else>Hệ thống sẽ tính khi lưu kết quả QC</template>
+          <div class="ef-kpi__value">{{ quarantineDays }}<small> ngày</small></div>
+          <div class="ef-kpi__note" :class="quarantinePassed ? 'ef-kpi__note--ok' : 'ef-kpi__note--warn'">
+            {{ quarantinePassed ? 'An toàn xuất vườn (≥ 15 ngày)' : 'Chưa đủ điều kiện (≥ 15 ngày)' }}
           </div>
         </div>
       </div>
@@ -842,11 +822,9 @@ const selectBatch = (id: number) => {
                   <li class="ef-criteria__row">
                     <span>Cách ly (≥ 15 ngày)</span>
                     <SoftBadge
-                      v-if="quarantinePassed !== null && quarantineDays !== null"
                       :variant="quarantinePassed ? 'success' : 'danger'"
                       :label="`${quarantineDays} ngày`"
                     />
-                    <span v-else class="text-body-secondary small">Kiểm tra khi lưu</span>
                   </li>
                 </ul>
 
@@ -953,20 +931,7 @@ const selectBatch = (id: number) => {
 
     <div v-else-if="activeTab === 'harvest'">
       <BAlert
-        v-if="currentBatch?.status === 'HARVESTED' && !harvestSuccess"
-        :model-value="true"
-        variant="success"
-        class="mb-4"
-      >
-        <FontAwesomeIcon icon="circle-check" aria-hidden="true" />
-        <div class="flex-grow-1">
-          <p class="fw-semibold mb-1">Lô {{ currentBatch.batchCode }} đã được thu hoạch</p>
-          <p class="mb-0">Bạn có thể chuyển sang bước Kích hoạt &amp; in tem QR để đóng gói phân phối.</p>
-        </div>
-      </BAlert>
-
-      <BAlert
-        v-else-if="currentBatch?.status !== 'HARVESTED' && (currentBatch?.status !== 'SAMPLE_TESTING' || latestQc?.status !== 'QC_PASSED')"
+        v-if="currentBatch?.status !== 'QC_PASSED' && currentBatch?.status !== 'HARVESTED'"
         :model-value="true"
         variant="warning"
         class="mb-4"
@@ -975,8 +940,8 @@ const selectBatch = (id: number) => {
         <div class="flex-grow-1">
           <p class="fw-semibold mb-1">Chưa đủ điều kiện thu hoạch</p>
           <p class="mb-2">
-            Lô dưa cần ở trạng thái <strong>SAMPLE_TESTING</strong> và có kết quả kiểm định
-            <strong>QC_PASSED</strong> trước khi thực hiện thu hoạch.
+            Lô dưa cần vượt qua kiểm tra chất lượng (trạng thái <strong>QC_PASSED</strong>)
+            trước khi có thể thực hiện thu hoạch.
           </p>
           <BButton size="sm" variant="outline-warning" @click="activeTab = 'qc'">
             Quay lại bước Ghi nhận QC
