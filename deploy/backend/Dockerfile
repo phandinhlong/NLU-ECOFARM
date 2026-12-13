@@ -12,7 +12,10 @@ RUN chmod +x mvnw && ./mvnw -B -DskipTests package
 FROM quay.io/wildfly/wildfly:32.0.1.Final-jdk17
 
 USER root
-RUN microdnf update -y && microdnf install -y curl && microdnf clean all
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /build/target/ecofarm_backend-1.0-SNAPSHOT.war /opt/jboss/wildfly/standalone/deployments/ROOT.war
 
