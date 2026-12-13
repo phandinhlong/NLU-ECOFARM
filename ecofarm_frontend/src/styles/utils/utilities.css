@@ -1,0 +1,204 @@
+/* =============================================================================
+   Utilities that replace Bootstrap's default look
+   ========================================================================== */
+
+.ef-stack {
+  display: flex;  flex-direction: column;  gap: var(--space-3);}
+
+.ef-stack-sm {
+  gap: var(--space-2);}
+
+.ef-stack-lg {
+  gap: var(--space-5);}
+
+.ef-inline {
+  display: flex;  flex-wrap: wrap;  align-items: center;  gap: var(--space-2);}
+
+.ef-between {
+  display: flex;  flex-wrap: wrap;  align-items: center;  justify-content: space-between;  gap: var(--space-3);}
+
+.ef-center {
+  display: flex;  align-items: center;  justify-content: center;}
+
+.ef-grid-2 {
+  display: grid;  grid-template-columns: 1fr;  gap: var(--space-4);}
+
+@media (min-width: 768px) {
+  .ef-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));  }
+}
+
+.ef-grid-3 {
+  display: grid;  grid-template-columns: 1fr;  gap: var(--space-4);}
+
+@media (min-width: 768px) {
+  .ef-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));  }
+}
+
+@media (min-width: 1200px) {
+  .ef-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));  }
+}
+
+.ef-grid-4 {
+  display: grid;  grid-template-columns: 1fr;  gap: var(--space-4);}
+
+@media (min-width: 768px) {
+  .ef-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));  }
+}
+
+@media (min-width: 1200px) {
+  .ef-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));  }
+}
+
+.ef-kpi-grid {
+  display: grid;  grid-template-columns: 1fr;  gap: var(--space-4);}
+
+@media (min-width: 768px) {
+  .ef-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));  }
+}
+
+@media (min-width: 1200px) {
+  .ef-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));  }
+}
+
+.ef-split-65-35 {
+  display: grid;  grid-template-columns: 1fr;  gap: var(--space-4);  align-items: start;}
+
+@media (min-width: 1200px) {
+  .ef-split-65-35 {
+    grid-template-columns: 1.85fr 1fr;  }
+}
+
+.ef-split-40-60 {
+  display: grid;  grid-template-columns: 1fr;  gap: var(--space-4);  align-items: start;}
+
+@media (min-width: 1200px) {
+  .ef-split-40-60 {
+    grid-template-columns: 1fr 1.5fr;  }
+}
+
+.ef-form-grid-2 {
+  display: grid;  grid-template-columns: 1fr;  gap: var(--space-4);}
+
+@media (min-width: 768px) {
+  .ef-form-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));  }
+}
+
+/* Card -------------------------------------------------------------------- */
+
+.card {
+  background: var(--color-surface-card);  border: 1px solid var(--color-border);  border-radius: var(--radius-lg);  box-shadow: var(--shadow-sm);  padding: var(--space-4);  min-width: 0;}
+
+@media (min-width: 768px) {
+  .card {
+    padding: var(--space-5);  }
+}
+
+.card-header {
+  display: flex;  flex-wrap: wrap;  align-items: center;  justify-content: space-between;  gap: var(--space-2);  margin-bottom: var(--space-4);}
+
+.card-subtitle {
+  font-size: var(--fs-xs);  color: var(--color-text-muted);  margin-top: 2px;}
+
+/* KPI Card ---------------------------------------------------------------- */
+
+.kpi-card {
+  background: var(--color-surface-card);  border: 1px solid var(--color-border);  border-radius: var(--radius-lg);  padding: var(--space-4);  box-shadow: var(--shadow-sm);  display: flex;  flex-direction: column;  gap: var(--space-1);}
+
+.kpi-label {
+  font-size: var(--fs-xs);  font-weight: 600;  color: var(--color-text-muted);  text-transform: uppercase;  letter-spacing: 0.04em;}
+
+.kpi-value {
+  font-size: var(--fs-2xl);  font-weight: 800;  color: var(--color-text-primary);  line-height: 1.2;}
+
+.kpi-meta {
+  font-size: var(--fs-xs);  color: var(--color-text-secondary);}
+
+/* Button Icon ------------------------------------------------------------- */
+
+/* .btn-ghost: nút không nền, không viền — dùng trên header/sidebar tối và trong modal.
+   Trước đây class này chỉ tồn tại scoped trong EfButton nên nút ở header bị nền trắng. */
+/* .btn.btn-ghost giữ độ ưu tiên cao hơn .btn-icon (nền trắng) — nếu không,
+   nút ghost trên header tối sẽ thành ô trắng và icon trắng biến mất. */
+.btn.btn-ghost,
+.btn-icon.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+.btn.btn-ghost:hover:not(:disabled),
+.btn-icon.btn-ghost:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.btn.btn-ghost:disabled,
+.btn-icon.btn-ghost:disabled {
+  opacity: 0.5;
+}
+
+.btn-icon {
+  width: 32px;  height: 32px;  padding: 0;  border-radius: var(--radius-md);  border: 1px solid var(--color-border-strong);  background: var(--color-surface-card);  color: var(--color-text-secondary);  display: inline-flex;  align-items: center;  justify-content: center;  transition: all var(--transition-fast);  flex-shrink: 0;}
+
+.btn-icon:hover:not(:disabled) {
+  background: var(--color-surface-muted);  color: var(--color-text-primary);  border-color: var(--color-text-muted);}
+
+.btn-icon.is-primary { color: var(--color-primary-teal); border-color: #B2EBF2; background: var(--color-primary-teal-soft); }
+.btn-icon.is-primary:hover { background: var(--color-primary-teal); color: #fff; border-color: var(--color-primary-teal); }
+
+.btn-icon.is-navy { color: var(--color-primary-navy); border-color: var(--color-border-strong); background: #F1F5F9; }
+.btn-icon.is-navy:hover { background: var(--color-primary-navy); color: #fff; border-color: var(--color-primary-navy); }
+
+.btn-icon.is-danger { color: var(--color-risk-high); border-color: var(--color-risk-high-border); background: var(--color-risk-high-bg); }
+.btn-icon.is-danger:hover { background: var(--color-risk-high); color: #fff; border-color: var(--color-risk-high); }
+
+.btn-icon.is-success { color: var(--color-risk-low-hover); border-color: var(--color-risk-low-border); background: var(--color-risk-low-bg); }
+.btn-icon.is-success:hover { background: var(--color-risk-low-hover); color: #fff; border-color: var(--color-risk-low-hover); }
+
+/* Switch ------------------------------------------------------------------ */
+
+.switch-btn {
+  position: relative;  width: 42px;  height: 24px;  border-radius: var(--radius-full);  background: var(--color-border-strong);  transition: background-color var(--transition-fast);  flex-shrink: 0;}
+
+.switch-btn::after {
+  content: '';  position: absolute;  top: 3px;  left: 3px;  width: 18px;  height: 18px;  border-radius: 50%;  background: #FFFFFF;  box-shadow: var(--shadow-sm);  transition: transform var(--transition-fast);}
+
+.switch-btn.is-on {
+  background: var(--color-risk-low-hover);}
+
+.switch-btn.is-on::after {
+  transform: translateX(18px);}
+
+/* Toast ------------------------------------------------------------------- */
+
+.toast-container {
+  position: fixed;  bottom: var(--space-4);  right: var(--space-4);  z-index: var(--z-toast);  display: flex;  flex-direction: column;  gap: var(--space-2);  max-width: calc(100vw - 32px);  width: 360px;  pointer-events: none;}
+
+.toast {
+  pointer-events: auto;  background: var(--color-primary-navy);  color: #fff;  padding: 12px 14px;  border-radius: var(--radius-md);  box-shadow: var(--shadow-lg);  border-left: 4px solid var(--color-accent-cyan);  display: flex;  align-items: flex-start;  justify-content: space-between;  gap: var(--space-3);  font-size: var(--fs-xs);  animation: fadeIn var(--transition-fast) ease-out;}
+
+.toast.is-success { border-left-color: var(--color-risk-low); }
+.toast.is-error { border-left-color: var(--color-risk-high-hover); }
+.toast.is-warning { border-left-color: var(--color-risk-med); }
+
+/* State Panels ------------------------------------------------------------ */
+
+.state-panel {
+  background: var(--color-surface-card);  border: 1px dashed var(--color-border-strong);  border-radius: var(--radius-lg);  padding: var(--space-8) var(--space-4);  text-align: center;  display: flex;  flex-direction: column;  align-items: center;  justify-content: center;  gap: var(--space-3);}
+
+.state-panel.is-error {
+  border-style: solid;  border-color: var(--color-risk-high-border);  background: var(--color-risk-high-bg);}
+
+.state-icon {
+  width: 48px;  height: 48px;  border-radius: var(--radius-full);  background: var(--color-surface-muted);  color: var(--color-text-muted);  display: flex;  align-items: center;  justify-content: center;}
+
+.state-panel.is-error .state-icon {
+  background: #FEE2E2;  color: var(--color-risk-high);}
+

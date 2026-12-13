@@ -1,0 +1,259 @@
+/* =============================================================================
+   Bootstrap: nav, tabs, pagination, dropdown, modal, progress
+   ========================================================================== */
+
+.nav-link {
+  color: var(--ink-700);
+}
+
+.nav-pills .nav-link {
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--ink-700);
+}
+
+.nav-pills .nav-link:hover:not(.active) {
+  background: var(--color-surface-muted);
+  color: var(--ink-900);
+}
+
+.nav-pills .nav-link.active {
+  background: var(--color-primary-teal);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.nav-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.nav-tabs .nav-link {
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+  border: 1px solid transparent;
+  transition: all var(--transition-fast);
+}
+
+.nav-tabs .nav-link:hover {
+  color: var(--color-text-primary);
+  background: #E2E8F0;
+}
+
+.nav-tabs .nav-link.active {
+  background: var(--color-primary-teal);
+  color: #FFFFFF;
+}
+
+.pagination {
+  --bs-pagination-font-size: var(--fs-xs);
+  gap: 4px;
+}
+
+.page-link {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-card);
+  font-weight: 600;
+  font-size: var(--fs-xs);
+}
+
+.page-link:hover:not(:disabled) {
+  border-color: var(--color-primary-teal);
+  color: var(--color-primary-teal);
+}
+
+.page-item.active .page-link {
+  background: var(--color-primary-navy);
+  border-color: var(--color-primary-navy);
+  color: #fff;
+}
+
+.page-item.disabled .page-link {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.dropdown-menu {
+  --bs-dropdown-border-color: var(--color-border);
+  --bs-dropdown-border-radius: var(--radius-xl);
+  --bs-dropdown-link-active-bg: var(--color-primary-teal);
+  --bs-dropdown-link-active-color: #fff;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-base);
+}
+
+.dropdown-item {
+  border-radius: var(--radius-md);
+  padding: 8px 8px;
+  color: var(--ink-700);
+}
+
+.dropdown-item:hover {
+  background: var(--color-surface-muted);
+  color: var(--ink-900);
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  /* KHÔNG dùng backdrop-filter ở lớp phủ modal: nó tạo containing block mới và
+     làm popup gốc của trình duyệt (danh sách <select>, lịch <input type=date>)
+     bị đặt sai toạ độ. Dùng nền mờ đặc thay thế. */
+  background: rgba(15, 23, 42, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.modal-overlay[hidden] {
+  display: none;
+}
+
+.modal-content {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  background: var(--color-surface-card);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: fadeIn var(--transition-fast) ease-out;
+}
+
+.modal-header {
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.modal-title {
+  font-size: var(--fs-base);
+  font-weight: 700;
+}
+
+.modal-body {
+  padding: var(--space-5);
+  overflow-y: auto;
+  flex: 1;
+}
+
+.modal-footer {
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg-app);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.modal-backdrop {
+  --bs-backdrop-bg: #0d1a14;
+  --bs-backdrop-opacity: 0.42;
+}
+
+.btn-close {
+  width: 0.75em;
+  height: 0.75em;
+  padding: 8px;
+  opacity: 0.5;
+  border-radius: var(--radius-sm);
+}
+
+.btn-close:hover {
+  opacity: 0.9;
+}
+
+.progress {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width 300ms ease;
+  background: var(--color-primary-teal);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.badge-high {
+  background: var(--color-risk-high-bg);
+  /* bậc 700: #C0473B chỉ đạt 4.48:1 trên nền hồng nhạt */
+  color: var(--color-risk-high-hover);
+  border: 1px solid var(--color-risk-high-border);
+}
+
+.badge-med {
+  background: var(--color-risk-med-bg);
+  color: var(--color-risk-med-hover);
+  border: 1px solid var(--color-risk-med-border);
+}
+
+.badge-low {
+  background: var(--color-risk-low-bg);
+  color: var(--color-risk-low-hover);
+  border: 1px solid var(--color-risk-low-border);}
+
+.badge-info {
+  background: var(--color-info-bg);  color: var(--color-info);  border: 1px solid var(--color-info-border);}
+
+.badge-teal {
+  /* "teal" = nhóm công nghệ: neo chuỗi, Merkle, QR */
+  background: var(--tech-soft);  color: var(--tech-700);  border: 1px solid var(--tech-border);}
+
+.spinner-border,
+.spinner-grow {
+  color: var(--brand-600);
+}
+
+.tooltip-inner {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-900);
+  font-size: var(--fs-xs);
+}
+
+.popover {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+}
+

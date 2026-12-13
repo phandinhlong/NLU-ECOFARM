@@ -1,7 +1,7 @@
 package jakarta.ecofarm_backend.modules.shipment.facade;
 
 import jakarta.ecofarm_backend.common.dto.ActorContext;
-import jakarta.ecofarm_backend.common.dto.request.ShipmentCriteria;
+import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentCriteria;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.modules.shipment.dto.CreateShipmentRequest;

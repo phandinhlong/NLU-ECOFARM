@@ -1,0 +1,384 @@
+/* =============================================================================
+   Dashboard: 4 thẻ số liệu + lối tắt nghiệp vụ (bioframe card grammar)
+   Thay dải KPI liền một khối có viền xanh trên cùng bằng 4 card rời có
+   icon chip / số lớn / phụ chú — mỗi card là một lối vào danh mục.
+   ========================================================================== */
+
+.ef-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.ef-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-4) var(--space-5);
+  background: var(--bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  color: var(--color-text-primary);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.ef-stat-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+  color: var(--color-text-primary);
+}
+
+.ef-stat-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-teal-soft);
+  color: var(--color-primary-teal);
+  font-size: var(--fs-sm);
+}
+
+.ef-stat-card.is-warn .ef-stat-card__icon {
+  background: var(--color-risk-med-bg);
+  color: var(--color-risk-med-hover);
+}
+
+.ef-stat-card__label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.ef-stat-card__value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  /* Số liệu giữ TRUNG TÍNH: nếu mọi con số đều xanh thì xanh hết ý nghĩa.
+     Màu chỉ xuất hiện khi con số mang trạng thái (is-warn / is-danger). */
+  color: var(--color-text-primary);
+}
+
+.ef-stat-card.is-warn .ef-stat-card__value {
+  color: var(--color-risk-med-hover);
+}
+
+.ef-stat-card__note {
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+/* Lối tắt nghiệp vụ ------------------------------------------------------- */
+
+.ef-quick-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.ef-quick-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  color: var(--color-text-primary);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.ef-quick-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text-primary);
+}
+
+.ef-quick-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+}
+
+.ef-quick-card--agri .ef-quick-card__icon {
+  background: var(--color-primary-teal-soft);
+  color: var(--color-primary-teal);
+}
+
+.ef-quick-card--tech .ef-quick-card__icon {
+  background: var(--tech-soft);
+  color: var(--tech-600);
+}
+
+.ef-quick-card__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ef-quick-card__label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ef-quick-card__hint {
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+.ef-quick-card__chevron {
+  flex: 0 0 auto;
+  font-size: var(--fs-xs);
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 575px) {
+  .ef-stat-grid,
+  .ef-quick-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Thiết bị cảm ứng: chặn iOS tự phóng to trang ------------------------
+   Safari trên iPhone/iPad tự zoom khi chạm vào ô nhập có cỡ chữ < 16px, làm
+   trang "nhảy" và lệch khung sau mỗi lần nhập liệu (đo được: .form-control
+   14px). Đặt 16px cho mọi ô nhập trên thiết bị cảm ứng. */
+@media (pointer: coarse) {
+  .form-control,
+  .form-select,
+  .form-control-sm,
+  .form-select-sm,
+  textarea.form-control,
+  .ef-bpicker__input {
+    font-size: 16px;
+  }
+
+  /* Liên kết/tiêu đề bấm được trong thẻ: cao 18–21px là quá nhỏ cho ngón tay
+     (đo được trên iPhone 13). Nới vùng chạm lên 40px mà không đổi cỡ chữ. */
+  .ef-linklike,
+  .ef-mcard__code,
+  .ef-panel__head > a.small,
+  .ef-timeline__title,
+  .ef-breadcrumb__link,
+  .ef-breadcrumb,
+  .ef-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+}
+
+/* ---- Điện thoại: bớt "chrome" trước khi tới nội dung ---------------------
+   Đo ở 390px: header 45 + breadcrumb 69–99 + tiêu đề trang 132 = ~280px, tức
+   1/3 màn hình chỉ để điều hướng. Breadcrumb lặp lại đúng tên trang đang mở
+   (điều hướng đã có menu ☰ và nút quay lại ở các trang chi tiết), nên ẩn ở
+   điện thoại; tiêu đề trang thu gọn lại. */
+@media (max-width: 767.98px) {
+  .ef-breadcrumbs-bar {
+    display: none;
+  }
+
+  .ef-page-head {
+    margin-bottom: var(--space-4);
+  }
+
+  .ef-page-title {
+    font-size: 20px;
+  }
+
+  .ef-page-sub {
+    font-size: var(--fs-xs);
+  }
+}
+
+/* ---- Điện thoại / tablet: chữ to hơn ------------------------------------
+   Ở 390–1199px người dùng cầm máy trên tay, khoảng cách mắt–màn hình ngắn hơn
+   nhưng màn nhỏ: cỡ 12–14px đo được là khó đọc. Nâng nhẹ thang chữ cho vùng
+   này (desktop giữ nguyên), và nâng rõ hơn cho thẻ danh sách vì đó là nội dung
+   chính phải đọc trên điện thoại. */
+@media (max-width: 1199.98px) {
+  :root {
+    --fs-2xs: 0.786rem; /* 11px — vẫn dùng cho nhãn in hoa */
+    --fs-xs: 0.929rem; /* 13px */
+    --fs-sm: 1.071rem; /* 15px */
+    --fs-base: 1.071rem; /* 15px */
+  }
+
+  .ef-mcard__code {
+    font-size: 1.143rem; /* 16px */
+  }
+
+  .ef-mcard__sub {
+    font-size: 0.929rem; /* 13px */
+  }
+
+  .ef-mcard__meta dt {
+    font-size: 0.929rem; /* 13px */
+  }
+
+  .ef-mcard__meta dd {
+    font-size: 1.071rem; /* 15px */
+  }
+
+  .ef-label {
+    font-size: 0.929rem; /* 13px */
+  }
+}
+
+/* Ba chỉ số xếp 2 cột trên điện thoại thì ô thứ ba để lại một ô trống bên cạnh
+   (đo được ở 390px: lưới 2 cột, 3 phần tử). Cho ô lẻ cuối chiếm hết hàng. */
+@media (max-width: 575.98px) {
+  .ef-kpi-row--3 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- Dấu hiệu "bấm được" rõ ràng ----------------------------------------
+   Trước đây mã lô, số chứng nhận, tên sự kiện… là nút/link nhưng tô màu chữ
+   đậm như nhãn thường, người dùng không biết bấm được. Cho chúng màu thương
+   hiệu + gạch chân khi trỏ vào, và thêm mũi tên cho thẻ dẫn tới trang chi tiết. */
+/* Mặc định TRUNG TÍNH: mã chỉ là nhãn, không bấm được (mã giống, mã nhà màng…).
+   Chỉ khi phần tử thật sự là link/nút (a/button) mới tô xanh + gạch chân, để
+   người dùng không bấm vào chỗ không có gì xảy ra. */
+.ef-mcard__code {
+  color: var(--ink-900);
+  text-decoration: none;
+}
+
+a.ef-mcard__code,
+button.ef-mcard__code {
+  color: var(--brand-600);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--brand-600) 45%, transparent);
+  text-underline-offset: 3px;
+}
+
+a.ef-mcard__code:hover,
+button.ef-mcard__code:hover {
+  color: var(--brand-800);
+  text-decoration-color: currentColor;
+}
+
+/* Thẻ có thể bấm để mở chi tiết: hiện mũi tên ở góc phải đầu thẻ. */
+.ef-mcard--link {
+  position: relative;
+}
+
+.ef-mcard--link .ef-mcard__head {
+  padding-right: 20px;
+}
+
+.ef-mcard--link .ef-mcard__head::after {
+  content: '›';
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-4);
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--brand-700);
+}
+
+.ef-mcard--link:hover {
+  border-color: var(--brand-300);
+}
+
+/* ---- Chặn "containing block" làm lệch popup gốc của trình duyệt ----------
+   Các thuộc tính transform / filter / backdrop-filter / contain /
+   will-change / perspective trên tổ tiên của ô nhập khiến trình duyệt vẽ
+   danh sách <select> và lịch <input type="date"> ở toạ độ sai (văng ra ngoài
+   Modal, lệch sang trái màn hình). Modal dùng flex căn giữa nên KHÔNG cần
+   transform để căn; ở đây gỡ bỏ hẳn các thuộc tính đó khỏi mọi lớp của modal
+   và dialog của BootstrapVueNext. */
+.modal,
+.modal-dialog,
+.modal-content,
+.modal-body,
+.modal-overlay,
+.modal-header,
+.modal-footer,
+.offcanvas,
+.offcanvas-body {
+  transform: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  perspective: none !important;
+  contain: none !important;
+  will-change: auto !important;
+}
+
+/* BootstrapVueNext giữ hiệu ứng trượt bằng transform; đổi sang mờ dần để
+   không tạo containing block trên .modal-dialog. */
+.modal.fade .modal-dialog {
+  transform: none !important;
+  transition: opacity var(--transition-fast) ease-out !important;
+}
+
+.modal-backdrop {
+  backdrop-filter: none !important;
+}
+
+/* ---- Điện thoại / tablet: thẻ số liệu dashboard gọn lại ------------------
+   Trước đây mỗi thẻ chiếm gần 150px chiều cao và xếp dọc: 4 thẻ nuốt gần hết
+   màn hình mà chỉ chứa 1 con số. Chuyển sang lưới 2 cột, icon + nhãn cùng hàng,
+   số nhỏ lại — vẫn đọc rõ nhưng chỉ tốn nửa chiều cao. */
+@media (max-width: 1199.98px) {
+  .ef-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .ef-stat-card {
+    padding: var(--space-3);
+  }
+
+  .ef-stat-card__icon {
+    width: 26px;
+    height: 26px;
+    margin-bottom: 4px;
+    font-size: var(--fs-xs);
+  }
+
+  .ef-stat-card__value {
+    font-size: 22px;
+  }
+
+  .ef-stat-card__note {
+    font-size: var(--fs-2xs);
+    line-height: 1.3;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .ef-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Popup Teleport nằm ngoài cây modal: phải tự bật pointer-events vì nhiều thư
+   viện modal (BootstrapVueNext, Radix…) gắn pointer-events: none cho body. */
+.ef-select__pop,
+.ef-date__pop,
+.ef-ss__pop {
+  pointer-events: auto;
+}

@@ -1,0 +1,130 @@
+.ef-ledger {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.ef-ledger__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.ef-ledger__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+/* Danh sách key/value nhiều dòng (modal chi tiết). Trước đây modal đặt nhiều cặp
+   vào một .ef-kv duy nhất nên chúng xếp ngang thành một hàng bảng phải cuộn ngang. */
+/* Chữ bấm được trong bảng: trông như liên kết nhưng là <button> để không tạo
+   đường dẫn giả khi chưa có URL thật (ví dụ tệp chứng nhận chưa có downloadUrl). */
+.ef-linklike {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary-teal);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ef-linklike:hover {
+  text-decoration: underline;
+}
+
+.ef-linklike:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ef-linklike--sm {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.ef-kv-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.ef-kv-list .ef-kv {
+  padding: 10px 0;
+}
+
+.ef-kv-list .ef-kv dt {
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.ef-kv-list .ef-kv dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.ef-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+  color: var(--ink-500);
+}
+
+.ef-kv:last-child {
+  border-bottom: 0;
+}
+
+.ef-kv > :last-child {
+  color: var(--ink-900);
+  text-align: right;
+}
+
+.ef-callout {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-700);
+}
+
+.ef-callout__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.ef-callout--danger {
+  border-color: var(--line-bad);
+  background: var(--bad-050);
+  color: var(--bad-700);
+}
+
+.ef-signer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+

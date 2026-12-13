@@ -224,7 +224,7 @@ public class OpenApiGenerator {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
         if (cl == null) cl = OpenApiGenerator.class.getClassLoader();
 
-        String[] scanPackages = {"jakarta.ecofarm_backend", "vn.edu.nlu.ecofarm"};
+        String[] scanPackages = {"jakarta.ecofarm_backend"};
         for (String pkg : scanPackages) {
             try {
                 String path = pkg.replace('.', '/');

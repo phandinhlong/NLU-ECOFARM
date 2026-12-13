@@ -1,0 +1,193 @@
+/* =============================================================================
+   Bootstrap: tables
+   ========================================================================== */
+
+/* Ghi chú quy tắc của cột (ví dụ: mã không đổi được) nằm trong icon (i) thay vì
+   một dòng phụ dưới tiêu đề bảng — bảng gọn hơn, ghi chú vẫn tra được. */
+.ef-sort__hint {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+  cursor: help;
+}
+
+.ef-sort__hint:hover,
+.ef-sort__hint:focus-visible {
+  color: var(--color-primary-teal);
+}
+
+.ef-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-card);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  /* Nội dung bảng 14px theo spec (header vẫn 12px uppercase). */
+  font-size: var(--fs-sm);
+  min-width: 640px;
+}
+
+.table > thead > tr > th {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.table > tbody > tr > td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+  /* Ô hai dòng (mã lô + tên giống) trước đây line-height 1.25 quá chặt. */
+  line-height: 1.45;
+}
+
+.table > tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+.table > tbody > tr:hover {
+  background: #F8FAFC;
+}
+
+.table > tbody > tr.is-selected {
+  background: var(--color-primary-teal-soft);
+}
+
+/* Sortable column: header is a button with direction arrow */
+.ef-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  /* Nút sắp xếp không được cao hơn nhãn: trước đây padding dọc 8px làm hàng tiêu
+     đề cao 62px — ngang một hàng dữ liệu, nặng hơn cả nội dung. */
+  padding: 0;
+  min-height: 18px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.ef-sort:hover {
+  color: var(--ink-900);
+}
+
+.ef-sort svg {
+  width: 10px;
+  opacity: 0.55;
+}
+
+th.is-sorted .ef-sort {
+  color: var(--brand-700);
+}
+
+th.is-sorted .ef-sort svg {
+  opacity: 1;
+}
+
+/* Shared pager bar */
+.ef-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.ef-pager__summary {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-500);
+}
+
+.ef-pager__hint {
+  color: var(--ink-400);
+}
+
+.ef-pager__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ef-pager__size {
+  margin: 0;
+}
+
+.ef-pager__size .form-select {
+  width: auto;
+  min-width: 104px;
+}
+
+.ef-table-empty {
+  /* Bảng rỗng không nên chiếm 40% chiều cao trang (nhịp thị giác bị loãng). */
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+  color: var(--ink-500);
+  font-size: var(--fs-sm);
+}
+
+/* =============================================================================
+   Bảng trên màn hình hẹp (<= 767px)
+   Trước đây bảng giữ min-width 640px + nowrap nên header/cell bị cắt cụt ở mép
+   phải và phải cuộn ngang. Trên mobile cho phép xuống dòng và thu padding.
+   ========================================================================== */
+
+@media (max-width: 767px) {
+  .table {
+    min-width: 100%;
+    font-size: 13px;
+  }
+
+  .table > thead > tr > th {
+    white-space: normal;
+    padding: 8px 10px;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+
+  .table > tbody > tr > td {
+    padding: 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table .ef-nowrap,
+  .table .ef-variety {
+    white-space: normal;
+    max-width: none;
+  }
+
+  /* Mã lô / mã chứng nhận / hash: không bẻ giữa token, cho tràn trong ô
+     còn hơn đọc thành "CERT- / MWZ48 / CJ". */
+  .table .ef-cell-strong,
+  .table .ef-code,
+  .table .ef-mono {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .ef-table-wrap {
+    overflow-x: auto;
+  }
+}
+

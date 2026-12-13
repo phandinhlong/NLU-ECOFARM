@@ -1,6 +1,6 @@
 package jakarta.ecofarm_backend.modules.catalog.rest;
 
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.dto.request.CertificateCriteria;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;

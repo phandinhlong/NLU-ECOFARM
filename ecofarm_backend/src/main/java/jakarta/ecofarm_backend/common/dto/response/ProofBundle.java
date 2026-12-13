@@ -1,6 +1,5 @@
 package jakarta.ecofarm_backend.common.dto.response;
 
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -24,6 +23,6 @@ public class ProofBundle {
     private String merkleRoot;
     private List<ProofLeaf> leaves;
     private List<ProofEvent> events;
-    private Anchor anchor;
+    private AnchorResponse anchor;
     private long generatedAt;
 }

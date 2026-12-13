@@ -1,0 +1,71 @@
+/* =============================================================================
+   KPI strip — one surface, dividers, no four floating cards
+   ========================================================================== */
+
+.ef-kpi-row {
+  display: grid;
+  /* auto-fit: KPI row with 3, 4 or 5 cells all share space evenly and no
+     empty cell (which would show divider colour), so no nth-child selector needed. */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 4px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  /* Accent: single green bar at top of data strip, no fill. */
+  border-top: 3px solid var(--brand-600);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  margin-bottom: var(--space-5);
+}
+
+.ef-kpi {
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.ef-kpi__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--ink-500);
+}
+
+.ef-kpi__label svg {
+  color: var(--brand-500);
+  width: 13px;
+  height: 13px;
+}
+
+.ef-kpi__value {
+  margin-top: var(--space-2);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--brand-700);
+  font-variant-numeric: tabular-nums;
+}
+
+.ef-kpi__value small {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--brand-700);
+  letter-spacing: 0;
+}
+
+.ef-kpi__note {
+  margin-top: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--ink-500);
+}
+
+.ef-kpi__note--warn {
+  color: var(--warn-600);
+}
+
+.ef-kpi__note--ok {
+  color: var(--color-risk-low-hover);
+}
+

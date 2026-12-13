@@ -1,10 +1,5 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.repository;
 
-import jakarta.ecofarm_backend.common.dto.response.CertificateInfo;
-import jakarta.ecofarm_backend.common.dto.response.EventData;
-import jakarta.ecofarm_backend.common.dto.response.PublicChainStatus;
-import jakarta.ecofarm_backend.common.dto.response.QcMetricInfo;
-import jakarta.ecofarm_backend.common.dto.response.RecallInfo;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.CultivationEvent;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Getter
@@ -21,44 +17,42 @@ import java.util.List;
 @AllArgsConstructor
 public class TraceData {
 
-    private String code;
-    private Integer serial;
+    private String qrCode;
     private String qrStatus;
+    private Long generatedAt;
+    private Long activatedAt;
     private String packageCode;
+    private BigDecimal weightKg;
+    private Integer unitCount;
 
     private Long batchId;
     private String batchCode;
     private String batchStatus;
-    private String sowDate;
-    private String harvestDate;
-    private Long activatedAt;
-    private Long saltEnc;
+    private Long startDate;
+    private Long expectedHarvestDate;
+    private Long actualHarvestDate;
+    private Integer quantityPlanted;
 
     private Long greenhouseId;
-    private String greenhouseCode;
     private String greenhouseName;
+    private String greenhouseLocation;
 
-    private String varietyCode;
     private String varietyName;
+    private String varietyDescription;
+    private Integer growthCycleDays;
 
-    private List<CertificateInfo> certificates;
-    private List<EventData> timeline;
+    private List<CertificateData> certificates;
+    private List<TraceEventData> timeline;
     private List<CultivationEvent> events;
-    private QcMetricInfo metrics;
+    private QcMetricData metrics;
 
-    private String merkleRoot;
-    private Integer leafCount;
+    private String rootHash;
+    private Integer eventCount;
     private Long snapshotId;
+    private String snapshotMetadata;
 
-    private String signingKid;
-    private String signedPayload;
-    private String signature;
-    private Long signedAt;
-    private String signatureAlg;
-
-    private List<PublicChainStatus> anchors;
-    private List<RecallInfo> recalls;
+    private List<AnchorData> anchors;
+    private List<RecallData> recalls;
     private Boolean batchActive;
-    private Boolean publishPublic;
     private Boolean recalled;
 }

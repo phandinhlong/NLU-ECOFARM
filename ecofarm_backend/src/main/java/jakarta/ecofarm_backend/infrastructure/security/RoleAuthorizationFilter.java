@@ -1,7 +1,7 @@
 package jakarta.ecofarm_backend.infrastructure.security;
 
 import jakarta.annotation.Priority;
-import jakarta.ecofarm_backend.common.anotation.RequireRoles;
+import jakarta.ecofarm_backend.common.annotation.RequireRoles;
 import jakarta.ecofarm_backend.common.enums.ErrorCode;
 import jakarta.ecofarm_backend.common.exception.PermissionDeniedException;
 import jakarta.ws.rs.Priorities;

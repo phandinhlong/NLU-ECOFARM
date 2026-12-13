@@ -1,0 +1,319 @@
+/* =============================================================================
+   EcoFarm — Design System v2.0 (BioFrame-adapted)
+   "Field Ledger": a quiet, high-density operations console.
+   Navy/Teal agricultural palette; state colours carry meaning.
+   Elevation via shadows scale; radii system; 14px base.
+   Source of truth: .ulpi/design/DESIGN.md
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ========================================================================
+     DESIGN.md v2.0 — BioFrame-adapted Design Tokens
+     ======================================================================== */
+
+  /* ---- 3 tầng không gian (Depth & Layering) -------------------------------
+     canvas (nền trang) → sidebar (tách bằng viền) → surface (card/bảng/modal) */
+  /* ── 3 tầng bề mặt: mỏ neo tối → nền sáng → thẻ trắng ───────────────── */
+  --bg-canvas: #F7F9F7;
+  --bg-sidebar: #0E1F17;          /* "pine ink" – mỏ neo figure-ground (L≈12%) */
+  --bg-sidebar-raised: #16301F;   /* nền nổi trong sidebar */
+
+  /* Chữ & viền khi đặt trên mỏ neo tối */
+  --text-on-dark: #C9D6CE;
+  --text-on-dark-strong: #FFFFFF;
+  --text-on-dark-muted: #8FA79A;
+  --border-on-dark: rgba(255, 255, 255, 0.10);
+
+  /* Màu nhấn DUY NHẤT: dùng cho CTA chính + mục đang chọn.
+     Bản tối #15803D cho nền/chữ (đạt AA), bản sáng #4ADE80 chỉ đặt trên nền tối. */
+  --accent-bright: #4ADE80;
+  --accent-on-dark-soft: rgba(74, 222, 128, 0.14);
+  --tech-on-dark-soft: rgba(45, 212, 191, 0.16);
+  --tech-on-dark: #5EEAD4;
+  --bg-surface: #FFFFFF;
+
+  --color-bg-app: var(--bg-canvas);          /* Nền trang chính */
+  --color-surface-card: var(--bg-surface);   /* Panel, card, modal, dropdown */
+  --color-surface-muted: #F1F5F9;            /* Nền phụ, hover row, input disabled */
+  --color-border: #E2E8F0;                   /* Viền card, table, input */
+  --color-border-strong: #CBD5E1;            /* Viền input focus, divider mạnh */
+
+  /* ---- Text Colors ------------------------------------------------------- */
+  --color-text-primary: #0F172A;     /* Tiêu đề, số liệu chính */
+  --color-text-secondary: #475569;   /* Nội dung, metadata */
+  --color-text-muted: #566479;       /* Nhãn phụ (AA cả trên #F1F5F2 lẫn #F1F5F9) */
+  --color-text-inverse: #FFFFFF;     /* Chữ trên nền primary/tech */
+
+  /* ---- Brand (AgriTech): xanh VietGAP ------------------------------------
+     Tên token giữ nguyên để component không phải sửa, giá trị đổi theo spec. */
+  --color-primary-navy: #14532D;      /* Xanh đậm: active/hover sâu, toast */
+  --color-primary-navy-dark: #0F3D22;
+  --color-primary-navy-light: #166534;
+  --color-primary-teal: #15803D;      /* PRIMARY ACTION (CTA, active nav, link) */
+  --color-primary-teal-hover: #166534;
+  --color-primary-teal-soft: #F0FDF4; /* Nền nhấn nhạt của brand */
+
+  /* ---- Tech (Blockchain / Merkle / Hash / QR) ----------------------------
+     Tách trực quan giữa nghiệp vụ canh tác (xanh lá) và công nghệ xác thực. */
+  --tech-600: #0F766E;
+  --tech-700: #115E59;
+  --tech-soft: #F0FDFA;
+  --tech-border: #CCFBF1;
+
+  --color-accent-cyan: var(--tech-600);   /* FOCUS RING + accent công nghệ */
+  --color-accent-strong: var(--tech-700); /* Accent làm chữ trên nền sáng */
+  --color-accent-on-dark: #5EEAD4;        /* Accent làm chữ trên nền tối */
+
+  /* ---- Semantic / Risk Colors (WCAG AA) ---------------------------------- */
+  /* Danger / Lỗi / Chưa đạt */
+  --color-risk-high: #B91C1C;
+  --color-risk-high-hover: #991B1B;
+  --color-risk-high-bg: #FEE2E2;
+  --color-risk-high-border: #FECACA;
+
+  /* Warning / Chờ duyệt / Cách ly */
+  --color-risk-med: #B45309;
+  --color-risk-med-hover: #92400E;
+  --color-risk-med-bg: #FEF3C7;
+  --color-risk-med-border: #FDE68A;
+
+  /* Success / Đạt chuẩn / Đã neo */
+  --color-risk-low: #166534;
+  --color-risk-low-hover: #14532D;
+  --color-risk-low-bg: #DCFCE7;
+  --color-risk-low-border: #BBF7D0;
+
+  /* Info / Nháp / Trung tính */
+  --color-info: #475569;
+  --color-info-hover: #334155;
+  --color-info-bg: #F1F5F9;
+  --color-info-border: #E2E8F0;
+
+  /* ---- Legacy Plate Colors (kept for compatibility) ----------------------
+     Trỏ thẳng về token semantic để đổi palette một chỗ là đổi toàn hệ. */
+  --plate-vermilion: var(--color-risk-high);
+  --plate-chrome: var(--color-risk-med);
+  --plate-emerald: var(--color-risk-low);
+  --plate-ultramarine: var(--color-info);
+  --plate-rule: var(--color-border-strong);
+
+  /* State semantic tokens (600/700/050) — legacy names mapped */
+  --ok-700: var(--color-risk-low-hover);
+  --ok-600: var(--color-risk-low);
+  --ok-050: var(--color-risk-low-bg);
+  --warn-700: var(--color-risk-med-hover);
+  --warn-600: var(--color-risk-med);
+  --warn-050: var(--color-risk-med-bg);
+  --bad-700: var(--color-risk-high-hover);
+  --bad-600: var(--color-risk-high);
+  --bad-050: var(--color-risk-high-bg);
+  --info-700: var(--color-info-hover);
+  --info-600: var(--color-info);
+  --info-050: var(--color-info-bg);
+
+  /* ---- Type -------------------------------------------------------------- */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+
+  /* 14px base → rem values (1rem = 14px) */
+  --fs-2xs: 0.857rem;   /* 12px */
+  --fs-xs: 0.857rem;    /* 12px */
+  --fs-sm: 1rem;        /* 14px */
+  --fs-base: 1rem;      /* 14px — BODY BASE */
+  --fs-md: 1.286rem;    /* 18px */
+  --fs-lg: 1.286rem;    /* 18px */
+  --fs-xl: 1.429rem;    /* 20px */
+  --fs-2xl: 1.714rem;   /* 24px */
+
+  /* ---- Spacing (lưới 4px, đơn vị px) -------------------------------------
+     TRƯỚC ĐÂY viết bằng rem với giả định html 16px, nhưng dự án đặt
+     html { font-size: 14px } nên 0.5rem = 7px, 0.75rem = 10.5px…: toàn bộ
+     nhịp khoảng cách lệch khỏi lưới 4px (691 chỗ dùng 11px đo được).
+     Dùng px để token luôn đúng bất kể cỡ chữ gốc. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ---- Radii System ------------------------------------------------------ */
+  --radius-sm: 6px;    /* badge, chip, btn-icon */
+  --radius-md: 8px;    /* button, input, card (default), popover */
+  --radius-lg: 12px;   /* modal dialog, card elevated */
+  --radius-xl: 16px;   /* modal large, sheet */
+  --radius-full: 9999px;  /* pill, avatar, switch, badge */
+
+  /* ---- Shadows ----------------------------------------------------------- */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+
+  /* ---- Layout Dimensions ------------------------------------------------- */
+  --header-height: 64px;
+  --sidebar-width: 260px;
+  --max-content-width: 1440px;
+  --breadcrumbs-height: 48px;
+
+  /* ---- Content Padding (Responsive) --------------------------------------- */
+  --content-padding: var(--space-4);      /* 16px mobile */
+  --content-padding-md: var(--space-5);   /* 20px tablet */
+  --content-padding-lg: var(--space-6);   /* 24px desktop */
+
+  /* ---- Z-index Layers ---------------------------------------------------- */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-header: 30;
+  --z-backdrop: 40;
+  --z-drawer: 50;
+  --z-modal: 60;
+  /* Popup của ô chọn / lịch và toast: render qua Teleport ra <body> nên phải
+     nằm TRÊN cả modal. Modal của BootstrapVueNext dùng z-index 1055 (backdrop
+     1052), nên thang riêng của dự án (60/70) là không đủ — danh sách xổ xuống
+     bị chính modal đè lên: mũi tên đổi trạng thái mà không thấy danh sách. */
+  --z-popover: 99999;
+  --z-toast: 100000;
+
+  /* ---- Transitions ------------------------------------------------------- */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-base: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---- Focus Ring (Accent Cyan) ------------------------------------------ */
+  --focus-ring: 2px solid var(--color-accent-cyan);
+  --focus-ring-offset: 2px;
+
+  /* ---- Accent Alias (page head border, active rail) ---------------------- */
+  --accent: var(--color-primary-teal);
+
+  /* ---- Sidebar / Rail ---------------------------------------------------- */
+  --rail-bg: var(--color-surface-card);
+  --line-rail: var(--color-border);
+  --quiet-border: var(--color-border-strong);
+  --quiet-ink: var(--color-text-secondary);
+
+  /* ---- Bootstrap Bridge -------------------------------------------------- */
+  --bs-primary: var(--color-primary-teal);
+  --bs-primary-rgb: 76, 122, 90;
+  --bs-body-bg: var(--color-bg-app);
+  --bs-body-color: var(--color-text-primary);
+  --bs-border-color: var(--color-border);
+  --bs-link-color: var(--color-primary-teal);
+  --bs-link-hover-color: var(--color-primary-teal-hover);
+  --bs-border-radius: var(--radius-md);
+  --bs-border-radius-sm: var(--radius-sm);
+  --bs-border-radius-lg: var(--radius-lg);
+  --bs-font-sans-serif: var(--font-sans);
+  --bs-body-font-family: var(--font-sans);
+  --bs-body-font-size: var(--fs-base); /* 14px */
+  --bs-secondary-color: var(--color-text-secondary);
+  --bs-tertiary-color: var(--color-text-muted);
+
+  /* ---- Legacy Aliases (compatibility) ------------------------------------ */
+  --ef-primary: var(--color-primary-teal);
+  --ef-primary-700: var(--color-primary-teal-hover);
+  --ef-primary-800: var(--color-primary-navy);
+  --ef-bg: var(--color-bg-app);
+  --ef-bg-surface: var(--color-surface-card);
+  --ef-bg-secondary: var(--color-surface-muted);
+  --ef-text: var(--color-text-primary);
+  --ef-shadow-sm: var(--shadow-sm);
+  --ef-shadow-md: var(--shadow-md);
+  --ef-shadow-lg: var(--shadow-lg);
+  --primary-50: var(--color-primary-teal-soft);
+  --primary-100: var(--color-primary-teal-soft);
+  --primary-200: #A8C7B1;
+  --primary-500: var(--color-primary-teal);
+  --primary-600: var(--color-primary-teal);
+  --primary-700: var(--color-primary-teal-hover);
+  --primary-800: var(--color-primary-navy);
+  --accent-50: var(--color-risk-med-bg);
+  --accent-100: var(--color-risk-med-bg);
+  --accent-500: var(--color-risk-med);
+  --accent-600: var(--color-risk-med-hover);
+  --success: var(--color-risk-low);
+  --warning: var(--color-risk-med);
+  --danger: var(--color-risk-high);
+  --info: var(--color-info);
+  --bg-main: var(--color-bg-app);
+  /* --bg-surface là nguồn duy nhất (#FFFFFF); không trỏ ngược về
+     --color-surface-card vì hai biến sẽ tham chiếu vòng tròn và thành trong suốt. */
+  --text-main: var(--color-text-primary);
+  --text-muted: var(--color-text-secondary);
+  --text-light: var(--color-text-muted);
+  --border-light: var(--color-border);
+  --border-focus: var(--color-primary-teal);
+
+  /* ---- Alias tương thích cho các component khôi phục ---------------------
+     Nhóm class .ef-callout/.ef-ledger/.ef-mcard/.ef-steps/... vốn viết theo
+     tên token cũ (--sp-*, --ease-out). Giữ alias để chúng dùng đúng thang
+     khoảng cách hiện hành thay vì phải sửa từng rule. */
+  --sp-1: var(--space-1);
+  --sp-2: var(--space-2);
+  --sp-3: var(--space-3);
+  --sp-4: var(--space-4);
+  --sp-5: var(--space-5);
+  --sp-6: var(--space-6);
+  --sp-8: var(--space-8);
+  --sp-10: 2.5rem;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ---- Ink & Ground (legacy names, mapped) ------------------------------- */
+  --ink-900: var(--color-text-primary);
+  --ink-700: var(--color-text-secondary);
+  --ink-500: var(--color-text-muted);
+  --ink-400: #667061;   /* chữ chú thích mờ (trước đây trỏ nhầm vào màu viền → 1.65:1) */
+  --ink-300: var(--color-border);
+  --ink-pencil: var(--color-text-muted);
+
+  --ground: var(--color-bg-app);
+  --surface: var(--color-surface-card);
+  --surface-2: var(--color-surface-muted);
+  --surface-3: var(--color-border);
+
+  --line: var(--color-border);
+  --line-strong: var(--color-border-strong);
+
+  /* State lines */
+  --line-info: var(--color-info-border);
+  --line-ok: var(--color-risk-low-border);
+  --line-warn: var(--color-risk-med-border);
+  --line-bad: var(--color-risk-high-border);
+  --line-bad-strong: var(--color-risk-high-border);
+  --surface-hover: var(--color-surface-muted);
+  --surface-shimmer: var(--color-surface-muted);
+
+  /* Brand legacy (mapped) */
+  --brand-800: var(--color-primary-navy);
+  --brand-700: var(--color-primary-navy-dark);
+  --brand-600: var(--color-primary-teal);      /* PRIMARY ACTION */
+  --brand-500: var(--color-primary-teal-hover);
+  --brand-300: var(--color-accent-cyan);
+  --brand-100: var(--color-primary-teal-soft);
+  --brand-050: var(--color-primary-teal-soft);
+
+  /* Navy/Teal/Accent extended (BioFrame palette) */
+  --navy-900: var(--color-primary-navy);
+  --navy-700: var(--color-primary-navy-dark);
+  --navy-500: var(--color-primary-navy-light);
+  --navy-300: #3D7A9E;
+  --navy-100: #CFE3F2;
+  --navy-050: #E8F4FB;
+
+  --teal-700: var(--color-primary-teal-hover);
+  --teal-600: var(--color-primary-teal);
+  --teal-500: #14A38C;
+  --teal-300: #5CD0BE;
+  --teal-100: var(--color-primary-teal-soft);
+  --teal-050: var(--color-primary-teal-soft);
+
+  --accent-cyan-600: var(--color-accent-cyan);
+  --accent-cyan-500: var(--color-accent-cyan);
+  --accent-cyan-300: #67E8F9;
+  --accent-cyan-100: #CFF7FC;
+  --accent-cyan-050: #E8FCFE;
+}
+
