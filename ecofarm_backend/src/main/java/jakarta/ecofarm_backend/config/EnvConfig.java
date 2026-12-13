@@ -26,7 +26,8 @@ public class EnvConfig {
 
         String[] candidatePaths = {
                 "src/.env",
-                ".env"
+                ".env",
+                "/home/vinh/Vinh/Coder/NLU-ECOFARM/ecofarm_backend/src/.env"
         };
 
         for (String path : candidatePaths) {

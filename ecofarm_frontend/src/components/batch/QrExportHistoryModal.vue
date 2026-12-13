@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
 import { useQrExportHistoryQuery } from '@/composables/useBatchActivation'
-import { batchActionLabel } from '@/api/types/qr'
 
 const props = defineProps<{
   modelValue: boolean
@@ -22,24 +21,7 @@ const { data, isLoading, isError, error } = useQrExportHistoryQuery(
 const rows = computed(() => data.value ?? [])
 const errorMessage = computed(() => (error.value as Error | null)?.message ?? 'Đã xảy ra lỗi.')
 
-const formatTime = (timestamp: number | null) =>
-  timestamp ? new Date(timestamp).toLocaleString('vi-VN') : '—'
-
-const formatChanges = (raw: string | null) => {
-  if (!raw) return '—'
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    const parts: string[] = []
-    if (parsed.format) parts.push(`Định dạng: ${String(parsed.format).toUpperCase()}`)
-    if (parsed.printedCount != null) parts.push(`Đã in: ${parsed.printedCount} tem`)
-    if (parsed.addedCount != null) parts.push(`Thêm: ${parsed.addedCount} tem`)
-    if (parsed.totalUnitCount != null) parts.push(`Tổng: ${parsed.totalUnitCount} tem`)
-    if (parsed.reason) parts.push(`Lý do: ${parsed.reason}`)
-    return parts.length > 0 ? parts.join(' · ') : raw
-  } catch {
-    return raw
-  }
-}
+const formatTime = (timestamp: number) => new Date(timestamp).toLocaleString('vi-VN')
 </script>
 
 <template>
@@ -80,10 +62,10 @@ const formatChanges = (raw: string | null) => {
         </thead>
         <tbody>
           <tr v-for="item in rows" :key="item.id">
-            <td class="ef-nowrap">{{ formatTime(item.timestamp) }}</td>
-            <td>{{ batchActionLabel(item.action) }}</td>
+            <td class="ef-nowrap">{{ formatTime(item.createdAt) }}</td>
+            <td class="ef-mono">{{ item.action }}</td>
             <td>{{ item.actorName || 'Hệ thống' }}</td>
-            <td>{{ formatChanges(item.changes) }}</td>
+            <td>{{ item.detail || '—' }}</td>
           </tr>
         </tbody>
       </table>

@@ -1,17 +1,5 @@
 package jakarta.ecofarm_backend.infrastructure.service.impl;
 
-import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
-import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
-import jakarta.ecofarm_backend.config.BlockchainConfig;
-import jakarta.ecofarm_backend.infrastructure.blockchain.BesuClient;
-import jakarta.ecofarm_backend.infrastructure.blockchain.BlockchainClient;
-import jakarta.ecofarm_backend.infrastructure.blockchain.PolygonClient;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
-import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
-import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
-import jakarta.ecofarm_backend.infrastructure.service.ReconciliationService;
-import jakarta.ecofarm_backend.infrastructure.service.ReconciliationView;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
@@ -21,6 +9,20 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+
+import jakarta.ecofarm_backend.common.dto.response.ReconciliationItem;
+import jakarta.ecofarm_backend.common.util.BlockchainChainUtil;
+import jakarta.ecofarm_backend.common.util.BlockchainPayloadUtil;
+import jakarta.ecofarm_backend.config.BlockchainConfig;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
+import jakarta.ecofarm_backend.infrastructure.persistence.entity.MerkleSnapshot;
+import jakarta.ecofarm_backend.infrastructure.service.AnchorService;
+import jakarta.ecofarm_backend.infrastructure.service.MerkleSnapshotService;
+import jakarta.ecofarm_backend.infrastructure.service.ReconciliationService;
+import jakarta.ecofarm_backend.modules.blockchain.client.BesuClient;
+import jakarta.ecofarm_backend.modules.blockchain.client.BlockchainClient;
+import jakarta.ecofarm_backend.modules.blockchain.client.PolygonClient;
 
 @ApplicationScoped
 public class ReconciliationServiceImpl implements ReconciliationService {
@@ -41,9 +43,9 @@ public class ReconciliationServiceImpl implements ReconciliationService {
     private BlockchainConfig config;
 
     @Override
-    public List<ReconciliationView> reconcileAll() {
+    public List<ReconciliationItem> reconcileAll() {
         List<MerkleSnapshot> snapshots = snapshotService.findAll();
-        List<ReconciliationView> items = new ArrayList<>();
+        List<ReconciliationItem> items = new ArrayList<>();
 
         Map<String, String> rootCache = new HashMap<>();
 
@@ -58,14 +60,14 @@ public class ReconciliationServiceImpl implements ReconciliationService {
             String privateRoot = cachedRoot(privateAnchor, false, rootCache);
             String publicRoot = cachedRoot(publicAnchor, true, rootCache);
 
-            ReconciliationView item = new ReconciliationView(
-                    snapshot.getBatch() != null ? snapshot.getBatch().getId() : null,
-                    snapshot.getBatch() != null ? snapshot.getBatch().getBatchCode() : "BATCH-?",
-                    snapshot.getRootHash(),
-                    privateRoot,
-                    publicRoot,
-                    resolveResult(snapshot.getRootHash(), privateAnchor, privateRoot, publicAnchor, publicRoot)
-            );
+            ReconciliationItem item = ReconciliationItem.builder()
+                    .batchId(snapshot.getBatch() != null ? snapshot.getBatch().getId() : null)
+                    .batchCode(snapshot.getBatch() != null ? snapshot.getBatch().getBatchCode() : "BATCH-?")
+                    .dbRoot(snapshot.getMerkleRoot())
+                    .privateRoot(privateRoot)
+                    .publicRoot(publicRoot)
+                    .result(resolveResult(snapshot.getMerkleRoot(), privateAnchor, privateRoot, publicAnchor, publicRoot))
+                    .build();
 
             items.add(item);
         }
@@ -74,10 +76,10 @@ public class ReconciliationServiceImpl implements ReconciliationService {
     }
 
     private String cachedRoot(Anchor anchor, boolean publicChain, Map<String, String> cache) {
-        if (anchor == null || anchor.getBlockchainTxHash() == null || anchor.getBlockchainTxHash().isBlank()) {
+        if (anchor == null || anchor.getTxHash() == null || anchor.getTxHash().isBlank()) {
             return null;
         }
-        return cache.computeIfAbsent(anchor.getBlockchainTxHash(), key -> readRoot(anchor, publicChain));
+        return cache.computeIfAbsent(anchor.getTxHash(), key -> readRoot(anchor, publicChain));
     }
 
     private String resolveResult(String dbRoot,
@@ -90,7 +92,7 @@ public class ReconciliationServiceImpl implements ReconciliationService {
             return "MISMATCH_DB_PRIVATE";
         }
         if (publicAnchor != null) {
-            if (publicRoot == null || !dbRoot.equalsIgnoreCase(publicRoot)) {
+            if (publicRoot == null || dbRoot == null || !dbRoot.equalsIgnoreCase(publicRoot)) {
                 return "MISMATCH_DB_PUBLIC";
             }
         }
@@ -98,15 +100,15 @@ public class ReconciliationServiceImpl implements ReconciliationService {
     }
 
     private String readRoot(Anchor anchor, boolean publicChain) {
-        if (anchor == null || anchor.getBlockchainTxHash() == null || anchor.getBlockchainTxHash().isBlank()) {
+        if (anchor == null || anchor.getTxHash() == null || anchor.getTxHash().isBlank()) {
             return null;
         }
         try {
             BlockchainClient client = publicChain ? polygonClient : besuClient;
-            String input = client.getTransactionInput(anchor.getBlockchainTxHash());
+            String input = client.getTransactionInput(anchor.getTxHash());
             return BlockchainPayloadUtil.extractMerkleRootFromInput(input);
         } catch (Exception e) {
-            System.err.println("Không đọc được root từ tx " + anchor.getBlockchainTxHash()
+            System.err.println("Không đọc được root từ tx " + anchor.getTxHash()
                     + " trên chain " + (publicChain ? "public" : "private") + ": " + e.getMessage());
             return null;
         }
@@ -118,8 +120,8 @@ public class ReconciliationServiceImpl implements ReconciliationService {
         }
         return anchors.stream()
                 .filter(a -> publicChain
-                        ? BlockchainChainUtil.isPublicChainName(a.getChainName(), config)
-                        : BlockchainChainUtil.isPrivateChainName(a.getChainName(), config))
+                        ? BlockchainChainUtil.isPublicChain(a.getChainId(), config)
+                        : BlockchainChainUtil.isPrivateChain(a.getChainId(), config))
                 .max(Comparator.comparing(a -> a.getId() != null ? a.getId() : Long.MIN_VALUE))
                 .orElse(null);
     }

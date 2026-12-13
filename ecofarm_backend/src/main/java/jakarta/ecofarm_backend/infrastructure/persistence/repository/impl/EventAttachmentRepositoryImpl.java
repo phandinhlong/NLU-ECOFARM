@@ -30,14 +30,14 @@ public class EventAttachmentRepositoryImpl implements EventAttachmentRepository 
     }
 
     @Override
-    public Optional<EventAttachment> findByFileUrl(String fileUrl) {
-        if (fileUrl == null || fileUrl.isBlank()) {
+    public Optional<EventAttachment> findByFileKey(String fileKey) {
+        if (fileKey == null || fileKey.isBlank()) {
             return Optional.empty();
         }
         return em.createQuery(
-                        "select a from EventAttachment a where a.fileUrl = :fileUrl",
+                        "select a from EventAttachment a where a.fileKey = :fileKey",
                         EventAttachment.class)
-                .setParameter("fileUrl", fileUrl)
+                .setParameter("fileKey", fileKey)
                 .setMaxResults(1)
                 .getResultList()
                 .stream()

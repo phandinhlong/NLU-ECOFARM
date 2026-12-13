@@ -6,19 +6,8 @@ import java.util.Map;
 
 public enum BatchStatus {
     DRAFT,
-    SEEDED,
-    TWO_LEAVES,
-    SIX_LEAVES,
-    VINE_TRAINING,
-    TOPPING,
-    FLOWER_SELECTION,
-    POLLINATED,
-    FRUIT_SELECTION,
-    FRUIT_GROWING,
-    NETTING,
-    SWEETENING,
-    QUARANTINE,
-    SAMPLE_TESTING,
+    GROWING,
+    QC_PASSED,
     HARVESTED,
     REJECTED,
     ANCHORING(true),
@@ -44,44 +33,11 @@ public enum BatchStatus {
 
     static {
         Map<BatchStatus, Map<BatchEvent, BatchStatus>> map = new EnumMap<>(BatchStatus.class);
-        map.put(DRAFT, transitions(BatchEvent.SEED, SEEDED));
-        map.put(SEEDED, transitions(
-                BatchEvent.REACH_TWO_LEAVES, TWO_LEAVES,
+        map.put(DRAFT, transitions(BatchEvent.START_GROWING, GROWING));
+        map.put(GROWING, transitions(
+                BatchEvent.PASS_QC, QC_PASSED,
                 BatchEvent.REJECT, REJECTED));
-        map.put(TWO_LEAVES, transitions(
-                BatchEvent.REACH_SIX_LEAVES, SIX_LEAVES,
-                BatchEvent.REJECT, REJECTED));
-        map.put(SIX_LEAVES, transitions(
-                BatchEvent.TRAIN_VINE, VINE_TRAINING,
-                BatchEvent.REJECT, REJECTED));
-        map.put(VINE_TRAINING, transitions(
-                BatchEvent.TOP_VINE, TOPPING,
-                BatchEvent.REJECT, REJECTED));
-        map.put(TOPPING, transitions(
-                BatchEvent.SELECT_FLOWER, FLOWER_SELECTION,
-                BatchEvent.REJECT, REJECTED));
-        map.put(FLOWER_SELECTION, transitions(
-                BatchEvent.POLLINATE, POLLINATED,
-                BatchEvent.REJECT, REJECTED));
-        map.put(POLLINATED, transitions(
-                BatchEvent.SELECT_FRUIT, FRUIT_SELECTION,
-                BatchEvent.REJECT, REJECTED));
-        map.put(FRUIT_SELECTION, transitions(
-                BatchEvent.GROW_FRUIT, FRUIT_GROWING,
-                BatchEvent.REJECT, REJECTED));
-        map.put(FRUIT_GROWING, transitions(
-                BatchEvent.START_NETTING, NETTING,
-                BatchEvent.REJECT, REJECTED));
-        map.put(NETTING, transitions(
-                BatchEvent.START_SWEETENING, SWEETENING,
-                BatchEvent.REJECT, REJECTED));
-        map.put(SWEETENING, transitions(
-                BatchEvent.START_QUARANTINE, QUARANTINE,
-                BatchEvent.REJECT, REJECTED));
-        map.put(QUARANTINE, transitions(
-                BatchEvent.START_SAMPLE_TESTING, SAMPLE_TESTING,
-                BatchEvent.REJECT, REJECTED));
-        map.put(SAMPLE_TESTING, transitions(
+        map.put(QC_PASSED, transitions(
                 BatchEvent.HARVEST, HARVESTED,
                 BatchEvent.REJECT, REJECTED));
         map.put(HARVESTED, transitions(
@@ -94,9 +50,7 @@ public enum BatchStatus {
         map.put(ACTIVE, transitions(
                 BatchEvent.SHIP, SHIPPED,
                 BatchEvent.RECALL, RECALLED));
-        map.put(SHIPPED, transitions(
-                BatchEvent.RECALL, RECALLED,
-                BatchEvent.CANCEL_SHIPMENT, ACTIVE));
+        map.put(SHIPPED, transitions(BatchEvent.RECALL, RECALLED));
         map.put(REJECTED, transitions());
         map.put(RECALLED, transitions());
         TRANSITIONS = Collections.unmodifiableMap(map);

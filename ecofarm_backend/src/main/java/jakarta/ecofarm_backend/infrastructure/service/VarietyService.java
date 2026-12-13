@@ -20,10 +20,6 @@ public interface VarietyService {
 
     Boolean existsByCodeAndIdNot(String code, Long id);
 
-    Boolean existsByName(String name);
-
-    Boolean existsByNameAndIdNot(String name, Long id);
-
     Long countBatches(Long varietyId);
 
     void delete(Variety variety);

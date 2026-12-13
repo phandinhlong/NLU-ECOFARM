@@ -26,8 +26,8 @@ public class EventAttachmentServiceImpl implements EventAttachmentService {
     }
 
     @Override
-    public Optional<EventAttachment> findByFileUrl(String fileUrl) {
-        return eventAttachmentRepository.findByFileUrl(fileUrl);
+    public Optional<EventAttachment> findByFileKey(String fileKey) {
+        return eventAttachmentRepository.findByFileKey(fileKey);
     }
 
     @Override

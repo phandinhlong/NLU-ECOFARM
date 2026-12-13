@@ -20,16 +20,6 @@ const { data, isLoading, isError, error } = useQrCodesQuery(
 
 const rows = computed(() => data.value ?? [])
 const errorMessage = computed(() => (error.value as Error | null)?.message ?? 'Đã xảy ra lỗi.')
-const statusBadge = (status: string | null | undefined) => {
-  switch (status) {
-    case 'PRINTED':
-      return { variant: 'success' as const, label: 'Đã in' }
-    case 'SUPERSEDED':
-      return { variant: 'muted' as const, label: 'Đã thay thế' }
-    default:
-      return { variant: 'warning' as const, label: 'Chưa in' }
-  }
-}
 </script>
 
 <template>
@@ -69,13 +59,13 @@ const statusBadge = (status: string | null | undefined) => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="label in rows" :key="label.qrCode">
+          <tr v-for="label in rows" :key="label.code">
             <td>{{ label.serial }}</td>
-            <td class="ef-mono">{{ label.qrCode }}</td>
+            <td class="ef-mono">{{ label.code }}</td>
             <td>
               <SoftBadge
-                :variant="statusBadge(label.status).variant"
-                :label="statusBadge(label.status).label"
+                :variant="label.signed ? 'success' : 'warning'"
+                :label="label.signed ? 'Đã ký' : 'Chưa ký'"
               />
             </td>
             <td class="text-truncate" style="max-width: 16rem">

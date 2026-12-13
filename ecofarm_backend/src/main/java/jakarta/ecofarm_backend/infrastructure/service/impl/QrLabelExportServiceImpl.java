@@ -17,10 +17,10 @@ import com.lowagie.text.Phrase;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
+import jakarta.ecofarm_backend.common.dto.response.QrLabelResponse;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.QrCode;
 import jakarta.ecofarm_backend.infrastructure.service.QrLabelExportService;
-import jakarta.ecofarm_backend.infrastructure.service.QrLabelView;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import javax.imageio.ImageIO;
@@ -29,6 +29,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +39,7 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
     private static final String BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private static final int CODE_LENGTH = 24;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Base64.Encoder B64_URL = Base64.getUrlEncoder().withoutPadding();
 
     @Override
     public String generateRandomCode() {
@@ -49,32 +51,38 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
     }
 
     @Override
-    public String buildTraceUrl(String frontendBaseUrl, String qrCode) {
+    public String buildTraceUrl(String frontendBaseUrl, String code) {
         String base = (frontendBaseUrl == null || frontendBaseUrl.isBlank())
                 ? ""
                 : frontendBaseUrl.replaceAll("/+$", "");
-        return base + "/t/" + qrCode;
+        return base + "/t/" + code;
     }
 
     @Override
     public String buildTraceUrl(String frontendBaseUrl, QrCode qr) {
-        return buildTraceUrl(frontendBaseUrl, qr.getQrCode());
+        String url = buildTraceUrl(frontendBaseUrl, qr.getCode());
+        if (qr.getSignedPayload() == null || qr.getSignature() == null) {
+            return url;
+        }
+        return url
+                + "?p=" + B64_URL.encodeToString(qr.getSignedPayload().getBytes(StandardCharsets.UTF_8))
+                + "&s=" + qr.getSignature();
     }
 
     @Override
-    public QrLabelView buildLabelPreview(Batch batch, Long packageId, QrCode qr,
-                                         Integer serial, String frontendBaseUrl) {
-        return new QrLabelView(
-                batch != null ? batch.getId() : null,
-                batch != null ? batch.getBatchCode() : null,
-                packageId,
-                serial,
-                qr.getQrCode(),
-                qr.getStatus(),
-                qr.getGeneratedAt(),
-                qr.getActivatedAt(),
-                buildTraceUrl(frontendBaseUrl, qr)
-        );
+    public QrLabelResponse buildLabelPreview(Batch batch, Long packageId, QrCode qr,
+                                             String frontendBaseUrl) {
+        boolean signed = qr.getSignedPayload() != null && qr.getSignature() != null;
+        return QrLabelResponse.builder()
+                .batchId(batch != null ? batch.getId() : null)
+                .batchCode(batch != null ? batch.getBatchCode() : null)
+                .packageId(packageId)
+                .serial(qr.getSerial())
+                .code(qr.getCode())
+                .traceUrl(buildTraceUrl(frontendBaseUrl, qr))
+                .signed(signed)
+                .signedAt(qr.getSignedAt())
+                .build();
     }
 
     @Override
@@ -100,58 +108,11 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
             meta.setSpacingAfter(12f);
             document.add(meta);
 
-            if (codes.size() == 1) {
-                QrCode qr = codes.get(0);
-                String traceUrl = buildTraceUrl(frontendBaseUrl, qr);
-                byte[] qrPng = renderQrPng(traceUrl, 240);
-                Image img = Image.getInstance(qrPng);
-                img.scaleToFit(140, 140);
-                img.setAlignment(Element.ALIGN_CENTER);
-
-                PdfPTable singleTable = new PdfPTable(1);
-                singleTable.setWidthPercentage(60);
-                singleTable.setHorizontalAlignment(Element.ALIGN_CENTER);
-
-                PdfPCell cell = new PdfPCell();
-                cell.setPadding(16f);
-                cell.setHorizontalAlignment(Element.ALIGN_CENTER);
-                cell.addElement(img);
-
-                Paragraph pHeader = new Paragraph("TEM TRUY XUẤT NGUỒN GỐC LÔ HÀNG", labelFont);
-                pHeader.setAlignment(Element.ALIGN_CENTER);
-                pHeader.setSpacingBefore(6f);
-                cell.addElement(pHeader);
-
-                Paragraph pBatch = new Paragraph("Lô: " + batch.getBatchCode(), titleFont);
-                pBatch.setAlignment(Element.ALIGN_CENTER);
-                pBatch.setSpacingBefore(4f);
-                cell.addElement(pBatch);
-
-                Paragraph pCode = new Paragraph("/t/" + qr.getQrCode(), codeFont);
-                pCode.setAlignment(Element.ALIGN_CENTER);
-                pCode.setSpacingBefore(4f);
-                cell.addElement(pCode);
-
-                if (reprint) {
-                    Paragraph pReprint = new Paragraph("REPRINT", reprintFont);
-                    pReprint.setAlignment(Element.ALIGN_CENTER);
-                    pReprint.setSpacingBefore(4f);
-                    cell.addElement(pReprint);
-                }
-
-                singleTable.addCell(cell);
-                document.add(singleTable);
-                document.close();
-                return out.toByteArray();
-            }
-
             int cols = 3;
             PdfPTable table = new PdfPTable(cols);
             table.setWidthPercentage(100);
 
-            int idx = 0;
             for (QrCode qr : codes) {
-                idx++;
                 String traceUrl = buildTraceUrl(frontendBaseUrl, qr);
                 byte[] qrPng = renderQrPng(traceUrl, 160);
                 Image img = Image.getInstance(qrPng);
@@ -163,16 +124,16 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
                 cell.setHorizontalAlignment(Element.ALIGN_CENTER);
                 cell.addElement(img);
 
-                Paragraph pBatch = new Paragraph(batch.getBatchCode() + " | #" + String.format("%05d", idx), labelFont);
+                Paragraph pBatch = new Paragraph(batch.getBatchCode() + " | #" + String.format("%05d", qr.getSerial()), labelFont);
                 pBatch.setAlignment(Element.ALIGN_CENTER);
                 cell.addElement(pBatch);
 
-                Paragraph pCode = new Paragraph("/t/" + qr.getQrCode(), codeFont);
+                Paragraph pCode = new Paragraph("/t/" + qr.getCode(), codeFont);
                 pCode.setAlignment(Element.ALIGN_CENTER);
                 cell.addElement(pCode);
 
                 if (reprint) {
-                    Paragraph pReprint = new Paragraph("REPRINT", reprintFont);
+                    Paragraph pReprint = new Paragraph("REPRINT (#" + qr.getReprintCount() + ")", reprintFont);
                     pReprint.setAlignment(Element.ALIGN_CENTER);
                     cell.addElement(pReprint);
                 }
@@ -200,15 +161,13 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
     @Override
     public byte[] exportZpl(Batch batch, List<QrCode> codes, boolean reprint, String frontendBaseUrl) {
         StringBuilder zpl = new StringBuilder();
-        int idx = 0;
         for (QrCode qr : codes) {
-            idx++;
             String url = buildTraceUrl(frontendBaseUrl, qr);
             zpl.append("^XA\n")
                     .append("^FO30,20^BQN,2,5^FDQA,").append(url).append("^FS\n")
                     .append("^FO200,30^A0N,28,28^FD").append(batch.getBatchCode()).append("^FS\n")
-                    .append("^FO200,65^A0N,24,24^FDLabel: #").append(idx).append("^FS\n")
-                    .append("^FO200,98^A0N,20,20^FD/t/").append(qr.getQrCode()).append("^FS\n");
+                    .append("^FO200,65^A0N,24,24^FDSerial: #").append(qr.getSerial()).append("^FS\n")
+                    .append("^FO200,98^A0N,20,20^FD/t/").append(qr.getCode()).append("^FS\n");
             if (reprint) {
                 zpl.append("^FO200,128^A0N,22,22^FDREPRINT^FS\n");
             }
@@ -219,19 +178,16 @@ public class QrLabelExportServiceImpl implements QrLabelExportService {
 
     @Override
     public byte[] exportCsv(Batch batch, List<QrCode> codes, boolean reprint, String frontendBaseUrl) {
-        StringBuilder csv = new StringBuilder("index,qrCode,url,batchCode,status,generatedAt,activatedAt,reprint\n");
-        int idx = 0;
+        StringBuilder csv = new StringBuilder("serial,code,url,batchCode,status,reprint,reprintCount\n");
         for (QrCode qr : codes) {
-            idx++;
             String url = buildTraceUrl(frontendBaseUrl, qr);
-            csv.append(idx).append(',')
-                    .append(qr.getQrCode()).append(',')
+            csv.append(qr.getSerial()).append(',')
+                    .append(qr.getCode()).append(',')
                     .append(url).append(',')
                     .append(batch.getBatchCode()).append(',')
                     .append(qr.getStatus()).append(',')
-                    .append(qr.getGeneratedAt() != null ? qr.getGeneratedAt() : "").append(',')
-                    .append(qr.getActivatedAt() != null ? qr.getActivatedAt() : "").append(',')
-                    .append(reprint)
+                    .append(reprint).append(',')
+                    .append(qr.getReprintCount() != null ? qr.getReprintCount() : 0)
                     .append('\n');
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);

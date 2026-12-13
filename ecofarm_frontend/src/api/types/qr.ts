@@ -4,15 +4,16 @@
  */
 
 export interface QrCodeItem {
-  id: number
   packageId: number
   serial: number
-  qrCode: string
-  status: 'GENERATED' | 'PRINTED' | 'SUPERSEDED' | string | null
-  generatedAt: number | null
-  activatedAt: number | null
+  code: string
+  status: string | null
+  signed: boolean
+  signedAt: number | null
+  printedAt: number | null
   scanCount: number | null
   lastScannedAt: number | null
+  reprintCount: number | null
   traceUrl: string
 }
 
@@ -23,7 +24,7 @@ export interface QrCodeListResponse {
   declaredUnitCount: number
   /** Số tem thực có, gồm cả tem sinh thêm. */
   totalCodes: number
-  printedCodes: number
+  signedCodes: number
   fromSerial: number
   toSerial: number
   totalScans: number

@@ -1,14 +1,21 @@
 package jakarta.ecofarm_backend.infrastructure.service;
 
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.QcRecord;
+import jakarta.ecofarm_backend.common.dto.request.HarvestBatchParam;
+import jakarta.ecofarm_backend.common.dto.request.RecordQcParam;
+import jakarta.ecofarm_backend.common.dto.request.ReviewQcParam;
+import jakarta.ecofarm_backend.common.dto.response.HarvestResponse;
+import jakarta.ecofarm_backend.common.dto.response.QcResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 public interface QcService {
 
-    QcResult recordQc(QcRecordCommand command);
+    QcResponse recordQc(@NotNull @Valid RecordQcParam param);
 
-    QcResult reviewQc(QcReviewCommand command);
+    QcResponse reviewQc(@NotNull @Valid ReviewQcParam param);
 
-    QcRecord getLatestQc(Long batchId);
+    QcResponse getLatestQc(@NotNull @Positive Long batchId);
 
-    HarvestResult harvestBatch(HarvestCommand command);
+    HarvestResponse harvestBatch(@NotNull @Valid HarvestBatchParam param);
 }

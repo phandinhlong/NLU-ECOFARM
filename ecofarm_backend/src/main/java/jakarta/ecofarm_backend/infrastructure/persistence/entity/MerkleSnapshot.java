@@ -1,12 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.persistence.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import jakarta.validation.constraints.Positive;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.*;
 import lombok.experimental.SuperBuilder;
 
 import java.util.ArrayList;
@@ -21,22 +18,17 @@ import java.util.List;
 @NoArgsConstructor
 public class MerkleSnapshot extends BaseEntity {
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "batch_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @Column(name = "merkle_root", nullable = false)
+    private String merkleRoot;
+
+    @Column(name = "leaf_count", nullable = false)
+    @Positive
+    private int leafCount;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "batch_id", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @JsonIgnore
     private Batch batch;
-
-    @Column(name = "root_hash", nullable = false, length = 255)
-    private String rootHash;
-
-    @Column(name = "snapshot_at")
-    private Long snapshotAt;
-
-    @Column(name = "event_count")
-    private Integer eventCount;
-
-    @Column(name = "metadata", columnDefinition = "TEXT")
-    private String metadata;
 
     @OneToMany(mappedBy = "snapshot", fetch = FetchType.LAZY)
     @Builder.Default
@@ -44,6 +36,6 @@ public class MerkleSnapshot extends BaseEntity {
 
     @Override
     public String toString() {
-        return "MerkleSnapshot{id=" + getId() + ", rootHash='" + rootHash + "', eventCount=" + eventCount + "}";
+        return "MerkleSnapshot{id=" + getId() + ", merkleRoot='" + merkleRoot + "', leafCount=" + leafCount + "}";
     }
 }

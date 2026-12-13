@@ -18,17 +18,8 @@ public class VarietyRepositoryImpl implements VarietyRepository {
     @PersistenceContext
     private EntityManager em;
 
-    private void appendActiveClause(StringBuilder jpql, VarietyCriteria criteria) {
-        switch (criteria.getActiveMode()) {
-            case "all" -> jpql.append(" WHERE 1 = 1");
-            case "false" -> jpql.append(" WHERE v.isActive = false");
-            default -> jpql.append(" WHERE (v.isActive IS NULL OR v.isActive = true)");
-        }
-    }
-
     private void appendFilters(StringBuilder jpql, VarietyCriteria criteria) {
-        criteria.getKeywordFilter().ifPresent(value ->
-                jpql.append(" AND (LOWER(COALESCE(v.code, '')) LIKE :keyword OR LOWER(v.name) LIKE :keyword OR LOWER(COALESCE(v.description, '')) LIKE :keyword)"));
+        criteria.getKeywordFilter().ifPresent(value -> jpql.append(" AND (LOWER(v.code) LIKE :keyword OR LOWER(v.name) LIKE :keyword)"));
     }
 
     private void bindFilters(TypedQuery<?> query, VarietyCriteria criteria) {
@@ -37,23 +28,23 @@ public class VarietyRepositoryImpl implements VarietyRepository {
 
     @Override
     public List<Variety> findPage(VarietyCriteria criteria) {
-        StringBuilder jpql = new StringBuilder("SELECT v FROM Variety v");
-        appendActiveClause(jpql, criteria);
+        StringBuilder jpql = new StringBuilder("""
+                SELECT v FROM Variety v
+                WHERE v.isActive = true
+                """);
         appendFilters(jpql, criteria);
-        criteria.getLastIdFilter().ifPresent(value -> jpql.append(" AND v.id < :lastId"));
-        jpql.append(" ORDER BY v.id DESC");
+        jpql.append(" AND (:lastId IS NULL OR v.id < :lastId) ORDER BY v.id DESC");
 
         TypedQuery<Variety> query = em.createQuery(jpql.toString(), Variety.class);
         bindFilters(query, criteria);
-        criteria.getLastIdFilter().ifPresent(value -> query.setParameter("lastId", value));
+        query.setParameter("lastId", criteria.getLastIdFilter().orElse(null));
         query.setMaxResults(VarietyCriteria.LENGTH + 1);
         return query.getResultList();
     }
 
     @Override
     public Long countActive(VarietyCriteria criteria) {
-        StringBuilder jpql = new StringBuilder("SELECT COUNT(v) FROM Variety v");
-        appendActiveClause(jpql, criteria);
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(v) FROM Variety v WHERE v.isActive = true");
         appendFilters(jpql, criteria);
 
         TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
@@ -70,7 +61,6 @@ public class VarietyRepositoryImpl implements VarietyRepository {
         List<Object[]> rows = em.createQuery("""
                 SELECT b.variety.id, COUNT(b) FROM Batch b
                 WHERE b.variety.id IN :varietyIds
-                  AND (b.isActive IS NULL OR b.isActive = true)
                 GROUP BY b.variety.id
                 """, Object[].class)
                 .setParameter("varietyIds", varietyIds)
@@ -93,34 +83,12 @@ public class VarietyRepositoryImpl implements VarietyRepository {
 
     @Override
     public boolean existsByCodeAndIdNot(String code, Long id) {
-        if (code == null || code.isBlank()) {
-            return false;
-        }
-        StringBuilder jpql = new StringBuilder("SELECT COUNT(v) FROM Variety v WHERE LOWER(v.code) = LOWER(:code)");
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(v) FROM Variety v WHERE v.code = :code");
         if (id != null) {
             jpql.append(" AND v.id <> :id");
         }
         TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
-        query.setParameter("code", code.trim());
-        if (id != null) {
-            query.setParameter("id", id);
-        }
-        return query.getSingleResult() > 0;
-    }
-
-    @Override
-    public boolean existsByName(String name) {
-        return existsByNameAndIdNot(name, null);
-    }
-
-    @Override
-    public boolean existsByNameAndIdNot(String name, Long id) {
-        StringBuilder jpql = new StringBuilder("SELECT COUNT(v) FROM Variety v WHERE LOWER(v.name) = LOWER(:name)");
-        if (id != null) {
-            jpql.append(" AND v.id <> :id");
-        }
-        TypedQuery<Long> query = em.createQuery(jpql.toString(), Long.class);
-        query.setParameter("name", name);
+        query.setParameter("code", code);
         if (id != null) {
             query.setParameter("id", id);
         }
@@ -130,7 +98,7 @@ public class VarietyRepositoryImpl implements VarietyRepository {
     @Override
     public Long countBatches(Long varietyId) {
         TypedQuery<Long> query = em.createQuery(
-                "SELECT COUNT(b) FROM Batch b WHERE b.variety.id = :varietyId AND (b.isActive IS NULL OR b.isActive = true)",
+                "SELECT COUNT(b) FROM Batch b WHERE b.variety.id = :varietyId",
                 Long.class);
         query.setParameter("varietyId", varietyId);
         return query.getSingleResult();

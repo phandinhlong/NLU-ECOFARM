@@ -1,6 +1,7 @@
 package jakarta.ecofarm_backend.modules.shipment.facade.impl;
 
 import jakarta.ecofarm_backend.common.dto.ActorContext;
+import jakarta.ecofarm_backend.common.dto.request.ShipmentCriteria;
 import jakarta.ecofarm_backend.common.dto.response.BaseResponse;
 import jakarta.ecofarm_backend.common.dto.response.CursorPageResponse;
 import jakarta.ecofarm_backend.common.enums.BatchStatus;
@@ -12,13 +13,11 @@ import jakarta.ecofarm_backend.common.exception.EntityNotFoundException;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.AuditLog;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Batch;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Shipment;
-import jakarta.ecofarm_backend.infrastructure.persistence.entity.User;
-import jakarta.ecofarm_backend.infrastructure.service.AuditLogService;
-import jakarta.ecofarm_backend.infrastructure.service.BatchService;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.AuditLogRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.BatchRepository;
+import jakarta.ecofarm_backend.infrastructure.persistence.repository.UserRepository;
 import jakarta.ecofarm_backend.infrastructure.service.ShipmentService;
-import jakarta.ecofarm_backend.infrastructure.service.UserService;
 import jakarta.ecofarm_backend.modules.shipment.dto.CreateShipmentRequest;
-import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentCriteria;
 import jakarta.ecofarm_backend.modules.shipment.dto.ShipmentResponse;
 import jakarta.ecofarm_backend.modules.shipment.dto.UpdateShipmentRequest;
 import jakarta.ecofarm_backend.modules.shipment.facade.ShipmentFacade;
@@ -35,13 +34,13 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
     private ShipmentService shipmentService;
 
     @Inject
-    private BatchService batchService;
+    private BatchRepository batchRepository;
 
     @Inject
-    private AuditLogService auditLogService;
+    private AuditLogRepository auditLogRepository;
 
     @Inject
-    private UserService userService;
+    private UserRepository userRepository;
 
     @Override
     public BaseResponse<CursorPageResponse<ShipmentResponse>> findShipments(ShipmentCriteria criteria) {
@@ -74,7 +73,7 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
     @Override
     @Transactional
     public BaseResponse<ShipmentResponse> createShipment(CreateShipmentRequest request, ActorContext actor) {
-        Batch batch = batchService.findById(request.getBatchId());
+        Batch batch = batchRepository.findById(request.getBatchId());
         if (batch == null) {
             throw new EntityNotFoundException(ErrorCode.BATCH_NOT_FOUND);
         }
@@ -87,10 +86,9 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
         Shipment shipment = new Shipment();
         shipment.setBatch(batch);
         shipment.setDestination(request.getDestination().trim());
-        shipment.setCarrier(trimToNull(request.getCarrier()));
-        shipment.setTrackingNumber(trimToNull(request.getTrackingNumber()));
-        shipment.setNotes(request.getNotes());
-        shipment.applyStatus(ShipmentStatus.PENDING);
+        shipment.setVehiclePlate(request.getVehiclePlate().trim());
+        shipment.setNote(request.getNote());
+        shipment.setStatus(ShipmentStatus.PENDING.name());
         shipment.setActive(true);
 
         Shipment saved = shipmentService.save(shipment);
@@ -103,10 +101,10 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
     @Transactional
     public BaseResponse<ShipmentResponse> updateShipment(Long id, UpdateShipmentRequest request, ActorContext actor) {
         Shipment shipment = requireShipment(id);
-        ShipmentStatus current = shipment.getStatus();
-        if (current != ShipmentStatus.PENDING && current != null) {
+        ShipmentStatus status = ShipmentStatus.fromString(shipment.getStatus());
+        if (status != ShipmentStatus.PENDING) {
             throw new ConflictException(ErrorCode.SHIPMENT_STATUS_INVALID,
-                    List.of("Chỉ sửa được phiếu đang PENDING (hiện tại: " + current + ")"));
+                    List.of("Chỉ sửa được phiếu đang PENDING (hiện tại: " + status + ")"));
         }
         if (request.getVersion() != null && shipment.getVersion() != null
                 && !request.getVersion().equals(shipment.getVersion())) {
@@ -114,9 +112,8 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
         }
 
         shipment.setDestination(request.getDestination().trim());
-        shipment.setCarrier(trimToNull(request.getCarrier()));
-        shipment.setTrackingNumber(trimToNull(request.getTrackingNumber()));
-        shipment.setNotes(request.getNotes());
+        shipment.setVehiclePlate(request.getVehiclePlate().trim());
+        shipment.setNote(request.getNote());
 
         Shipment saved = shipmentService.save(shipment);
         audit(actor, "SHIPMENT_UPDATED", saved.getId(), null);
@@ -127,20 +124,20 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
     @Transactional
     public BaseResponse<ShipmentResponse> dispatchShipment(Long id, ActorContext actor) {
         Shipment shipment = requireShipment(id);
-        ShipmentStatus current = shipment.getStatus();
-        if (current == null || !current.canFire(ShipmentEvent.DISPATCH)) {
+        ShipmentStatus current = ShipmentStatus.fromString(shipment.getStatus());
+        if (!current.canFire(ShipmentEvent.DISPATCH)) {
             throw new ConflictException(ErrorCode.SHIPMENT_STATUS_INVALID,
                     List.of("Không thể xuất kho từ trạng thái " + current));
         }
 
-        shipment.fire(ShipmentEvent.DISPATCH);
+        shipment.setStatus(current.fire(ShipmentEvent.DISPATCH).name());
         shipment.setShippedAt(System.currentTimeMillis());
         Shipment saved = shipmentService.save(shipment);
 
         Batch batch = shipment.getBatch();
         if (batch != null && statusOf(batch) == BatchStatus.ACTIVE) {
-            batch.applyStatus(BatchStatus.SHIPPED);
-            batchService.save(batch);
+            batch.setStatus(BatchStatus.SHIPPED.name());
+            batchRepository.save(batch);
         }
 
         audit(actor, "SHIPMENT_DISPATCHED", saved.getId(),
@@ -152,14 +149,14 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
     @Transactional
     public BaseResponse<ShipmentResponse> receiveShipment(Long id, ActorContext actor) {
         Shipment shipment = requireShipment(id);
-        ShipmentStatus current = shipment.getStatus();
-        if (current == null || !current.canFire(ShipmentEvent.RECEIVE)) {
+        ShipmentStatus current = ShipmentStatus.fromString(shipment.getStatus());
+        if (!current.canFire(ShipmentEvent.RECEIVE)) {
             throw new ConflictException(ErrorCode.SHIPMENT_STATUS_INVALID,
                     List.of("Không thể xác nhận nhận hàng từ trạng thái " + current));
         }
 
-        shipment.fire(ShipmentEvent.RECEIVE);
-        shipment.setDeliveredAt(System.currentTimeMillis());
+        shipment.setStatus(current.fire(ShipmentEvent.RECEIVE).name());
+        shipment.setReceivedAt(System.currentTimeMillis());
         Shipment saved = shipmentService.save(shipment);
 
         audit(actor, "SHIPMENT_DELIVERED", saved.getId(), null);
@@ -170,20 +167,20 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
     @Transactional
     public BaseResponse<ShipmentResponse> cancelShipment(Long id, ActorContext actor) {
         Shipment shipment = requireShipment(id);
-        ShipmentStatus current = shipment.getStatus();
-        if (current == null || !current.canFire(ShipmentEvent.CANCEL)) {
+        ShipmentStatus current = ShipmentStatus.fromString(shipment.getStatus());
+        if (!current.canFire(ShipmentEvent.CANCEL)) {
             throw new ConflictException(ErrorCode.SHIPMENT_STATUS_INVALID,
                     List.of("Không thể huỷ phiếu ở trạng thái " + current));
         }
 
-        shipment.fire(ShipmentEvent.CANCEL);
+        shipment.setStatus(current.fire(ShipmentEvent.CANCEL).name());
         Shipment saved = shipmentService.save(shipment);
 
         Batch batch = saved.getBatch();
         if (batch != null && statusOf(batch) == BatchStatus.SHIPPED
                 && shipmentService.countActiveByBatchId(batch.getId()) == 0) {
-            batch.applyStatus(BatchStatus.ACTIVE);
-            batchService.save(batch);
+            batch.setStatus(BatchStatus.ACTIVE.name());
+            batchRepository.save(batch);
         }
 
         audit(actor, "SHIPMENT_CANCELLED", saved.getId(), null);
@@ -199,30 +196,27 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
     }
 
     private BatchStatus statusOf(Batch batch) {
-        return batch == null || batch.getStatus() == null ? BatchStatus.DRAFT : batch.getStatus();
-    }
-
-    private void audit(ActorContext actor, String action, Long shipmentId, String changes) {
-        User actorUser = actor != null && actor.actorId() != null
-                ? userService.findById(actor.actorId()).orElse(null) : null;
-        AuditLog log = AuditLog.builder()
-                .actor(actorUser)
-                .action(action)
-                .entityType("shipments")
-                .entityId(shipmentId)
-                .changes(changes)
-                .ipAddress(actor != null ? actor.ipAddr() : null)
-                .timestamp(System.currentTimeMillis())
-                .build();
-        auditLogService.persist(log);
-    }
-
-    private String trimToNull(String value) {
-        if (value == null) {
-            return null;
+        if (batch == null || batch.getStatus() == null || batch.getStatus().isBlank()) {
+            return BatchStatus.DRAFT;
         }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        try {
+            return BatchStatus.valueOf(batch.getStatus().trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return BatchStatus.DRAFT;
+        }
+    }
+
+    private void audit(ActorContext actor, String action, Long shipmentId, String detail) {
+        AuditLog log = AuditLog.builder()
+                .actor(actor != null && actor.actorId() != null
+                        ? userRepository.findById(actor.actorId()).orElse(null) : null)
+                .action(action)
+                .entity("shipments")
+                .entityId(shipmentId)
+                .detail(detail)
+                .ipAddr(actor != null ? actor.ipAddr() : null)
+                .build();
+        auditLogRepository.persist(log);
     }
 
     private String escape(String value) {
@@ -237,13 +231,12 @@ public class ShipmentFacadeImpl implements ShipmentFacade {
                 .batchCode(batch != null ? batch.getBatchCode() : null)
                 .greenhouseName(batch != null && batch.getGreenhouse() != null
                         ? batch.getGreenhouse().getName() : null)
-                .status(shipment.getStatus())
                 .destination(shipment.getDestination())
+                .vehiclePlate(shipment.getVehiclePlate())
                 .shippedAt(shipment.getShippedAt())
-                .deliveredAt(shipment.getDeliveredAt())
-                .carrier(shipment.getCarrier())
-                .trackingNumber(shipment.getTrackingNumber())
-                .notes(shipment.getNotes())
+                .receivedAt(shipment.getReceivedAt())
+                .status(shipment.getStatus())
+                .note(shipment.getNote())
                 .createdAt(shipment.getCreatedAt())
                 .updatedAt(shipment.getUpdatedAt())
                 .version(shipment.getVersion())

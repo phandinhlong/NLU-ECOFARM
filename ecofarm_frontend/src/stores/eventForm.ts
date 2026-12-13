@@ -3,16 +3,20 @@ import { ref } from 'vue'
 import type { EventType } from '@/api/types/event'
 
 export const useEventFormStore = defineStore('eventForm', () => {
+  const clientEventId = ref('')
   const eventType = ref<EventType | ''>('')
   const occurredAt = ref('')
   const data = ref<Record<string, unknown>>({})
-  const notes = ref('')
+
+  const regenerateClientId = () => {
+    clientEventId.value = crypto.randomUUID()
+  }
 
   const reset = () => {
+    regenerateClientId()
     eventType.value = ''
     occurredAt.value = ''
     data.value = {}
-    notes.value = ''
   }
 
   const setEventType = (type: EventType) => {
@@ -20,5 +24,5 @@ export const useEventFormStore = defineStore('eventForm', () => {
     data.value = {}
   }
 
-  return { eventType, occurredAt, data, notes, reset, setEventType }
+  return { clientEventId, eventType, occurredAt, data, reset, regenerateClientId, setEventType }
 })

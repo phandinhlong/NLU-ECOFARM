@@ -10,7 +10,7 @@ import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 @Entity
-@Table(name = "outbox_events", uniqueConstraints = @UniqueConstraint(name = "uk_outbox_events_batch_seq", columnNames = {"batch_id_hash", "seq"}))
+@Table(name = "outbox_events", uniqueConstraints = @UniqueConstraint(columnNames = {"batch_id_hash", "seq"}))
 @Getter
 @Setter
 @SuperBuilder
@@ -18,30 +18,32 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 public class OutboxEvent extends BaseEntity {
 
-    @Column(name = "batch_id_hash", nullable = false, length = 255)
+    @Column(name = "batch_id_hash", nullable = false)
     private String batchIdHash;
 
-    @Column(name = "seq", nullable = false)
-    private Integer seq;
+    @Column(nullable = false)
+    private int seq;
+
+    @Column(columnDefinition = "TEXT")
+    private String eventData;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "target_chain", nullable = false, length = 50)
-    @Builder.Default
-    private OutboxTarget targetChain = OutboxTarget.BOTH;
-
-    @Column(name = "payload", columnDefinition = "TEXT")
-    private String payload;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", length = 50)
+    @Column(nullable = false)
     private OutboxStatus status;
 
-    @Column(name = "processed_at")
-    private Long processedAt;
+    @Column(name = "attempts")
+    private int attempts;
 
-    @Column(name = "retry_count")
+    @Column(name = "next_attempt_at")
+    private Long nextAttemptAt;
+
+    @Column(name = "event_id")
+    private Long eventId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "target_chain")
     @Builder.Default
-    private Integer retryCount = 0;
+    private OutboxTarget targetChain = OutboxTarget.BOTH;
 
     public enum OutboxStatus { PENDING, PROCESSING, SUCCESS, FAILED }
 

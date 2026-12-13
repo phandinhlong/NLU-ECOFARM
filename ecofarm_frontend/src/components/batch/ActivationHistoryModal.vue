@@ -62,9 +62,7 @@ const formatTime = (ts?: number) => {
           <div class="ef-anchor-list__line">
             TxHash:
             <span class="ef-mono">{{
-              anchorStatus?.publicChain?.blockchainTxHash ||
               anchorStatus?.publicChain?.txHash ||
-              proofBundle?.anchor?.blockchainTxHash ||
               proofBundle?.anchor?.txHash ||
               'Chưa gửi giao dịch lên Polygon'
             }}</span>

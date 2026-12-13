@@ -1,5 +1,9 @@
 package jakarta.ecofarm_backend.infrastructure.service;
 
+import jakarta.ecofarm_backend.common.dto.request.RecallRequest;
+import jakarta.ecofarm_backend.common.dto.response.AnchorStatus;
+import jakarta.ecofarm_backend.common.dto.response.PageResponse;
+import jakarta.ecofarm_backend.common.dto.response.ProofBundle;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Anchor;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.OutboxEvent;
 import jakarta.ecofarm_backend.infrastructure.persistence.entity.Recall;
@@ -8,38 +12,31 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import java.util.List;
+import java.util.Map;
 
 public interface BlockchainService {
 
-    List<Anchor> getAllAnchors(@PositiveOrZero int page, @Positive int size);
+    PageResponse<Anchor> getAllAnchors(@PositiveOrZero int page, @Positive int size);
 
-    long countAnchors();
+    Map<String, Object> getReconciliation(int page, int size, boolean onlyMismatch);
 
-    ReconciliationPageView getReconciliation(int page, int size, boolean onlyMismatch);
-
-    AnchorStatusView getAnchorStatus(@Positive Long batchId);
+    AnchorStatus getAnchorStatus(@Positive Long batchId);
 
     Anchor retryAnchor(@Positive Long anchorId);
 
-    Recall recallBatch(@Positive Long batchId, RecallCommand command, User currentUser);
+    Recall recallBatch(@Positive Long batchId, RecallRequest req, User currentUser);
 
-    ProofBundleView getProofBundle(@Positive Long batchId);
-
-    ProofVerificationView verifyProof(ProofVerificationRequest request);
+    ProofBundle getProofBundle(@Positive Long batchId);
 
     OutboxEvent createTestOutbox(String data);
 
-    PolygonStatusView getPolygonStatus() throws Exception;
+    Map<String, Object> getPolygonStatus() throws Exception;
 
-    PolygonStatusView getBesuStatus() throws Exception;
+    Map<String, Object> getPolygonConfirmations(String txHash) throws Exception;
 
-    PolygonConfirmationsView getPolygonConfirmations(String txHash) throws Exception;
+    Map<String, Object> getTransactionDetail(String txHash) throws Exception;
 
-    TransactionDetailView getTransactionDetail(String txHash) throws Exception;
-
-    OutboxProcessView triggerProcessOutbox();
-
-    DailyAnchorSummaryView triggerDailyAnchor();
+    Map<String, Object> triggerProcessOutbox();
 
     Anchor anchorToPolygon(@Positive Long batchId);
 }
