@@ -24,7 +24,7 @@ public class OutboxEvent extends BaseEntity {
     @Column(nullable = false)
     private int seq;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(name = "event_data", columnDefinition = "TEXT")
     private String eventData;
 
     @Enumerated(EnumType.STRING)
