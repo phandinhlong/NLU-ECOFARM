@@ -1,6 +1,7 @@
 -- liquibase formatted sql
 
 -- changeset thaniel:002-seed-roles-users splitStatements:false
+--validCheckSum: ANY
 -- comment: Seed 6 roles, 6 users (mat khau Ecofarm@123) va gan user_roles. Idempotent.
 
 DO $$
@@ -19,12 +20,12 @@ BEGIN
 
     -- Users (cot password; mat khau: Ecofarm@123)
     INSERT INTO users (email, password, full_name, version, is_active, created_at, updated_at) VALUES
-        ('systemadmin@gmail.com', 'bveYDLSZX7iMV3dtkAuMsQ==$mX4hO4tX+aCRJ4nOmesobBxdPMHUhcOViHk3SlW7ncU=', 'System Admin', 0, TRUE, v_now, v_now),
-        ('farmer@ecofarm.com', 'j4BvA2M26CHegOLFxkPYIw==$SpkONogrSukBeg40qmQusdI2wuvEDkRtVXNU91BIi/U=', 'Nguyễn Văn Nông', 0, TRUE, v_now, v_now),
-        ('engineer@ecofarm.com', 'I1Mn82EJDODQi9hKM24v6A==$bcMBxcRKmX6zJgH+UYqLkEkCEChk4E1SNYBX3drrqek=', 'Trần Kỹ Sư', 0, TRUE, v_now, v_now),
-        ('qc@ecofarm.com', 'QF9PFBtPI0KIXfRj+yRNDg==$bm4CRdDsIwlyJW3eZHEjGIaKBsrJhmB3gnyqN/OHAMg=', 'Lê Chất Lượng', 0, TRUE, v_now, v_now),
-        ('packer@ecofarm.com', 'w683isVxG+U9OcQVDVQ/hQ==$FydGiELQjJ0evb4fZhEx5RwdLXagMzSDhlhmMm2DES8=', 'Phạm Đóng Gói', 0, TRUE, v_now, v_now),
-        ('user@ecofarm.com', 'VR8PoCjiOaaHMo6LkRKlgQ==$Y/hM2PiArxszKJgfVaJejEBTKmsyYh91PswUP6KYXaM=', 'Người Tiêu Dùng', 0, TRUE, v_now, v_now)
+        ('systemadmin@gmail.com', 'HaQs9PsouEpY4tnd69XxHA==$Jh6ari8JTPghp9ATCSzkmqYwD/V1L2SpwDFCxjJa3AM=', 'System Admin', 0, TRUE, v_now, v_now),
+        ('farmer@ecofarm.com', 'fXlImth1w555JqzXoGJQKg==$c8G4qzNrj5VvQaE5idNI2MNm3kT+R7YEXc0sE/xaCq0=', 'Nguyễn Văn Nông', 0, TRUE, v_now, v_now),
+        ('engineer@ecofarm.com', 'XLOVhaC+nyKKsKV07O6Q4g==$07fVNC3oGtqgdIkVg5f2dBf/6LC0pZfJtOrQdtQwzFY=', 'Trần Kỹ Sư', 0, TRUE, v_now, v_now),
+        ('qc@ecofarm.com', '7xPllLOoWYFiG63GJ5AsKQ==$5oUNO0/RnMGpQ6XuLfsdGlLVWXC2VfTDoJN+6tWDCPc=', 'Lê Chất Lượng', 0, TRUE, v_now, v_now),
+        ('packer@ecofarm.com', 'Ia+q4+WBh+UBM9EfiPeBYA==$ueQ/OqfTyxxcK+twErlxC+I4MuM/Mh81poMNetlTBt0=', 'Phạm Đóng Gói', 0, TRUE, v_now, v_now),
+        ('user@ecofarm.com', 'EL22oWqr+gwE2s8NyaVRUA==$OFeamcx5inNvdZM27clb0DLqV7XOubI7lPdHsBOiG4A=', 'Người Tiêu Dùng', 0, TRUE, v_now, v_now)
     ON CONFLICT (email) DO NOTHING;
 
     -- user_roles: (user_id, role_id), PK ca hai cot
