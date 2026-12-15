@@ -5,13 +5,13 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class BlockchainConfig {
 
-    private String privateRpcEndpoint = "http://localhost:8545";
+    private String privateRpcEndpoint = EnvConfig.getKey("PRIVATE_RPC_ENDPOINT", "http://localhost:8545");
 
-    private String privateNetworkId = "1337";
+    private String privateNetworkId = EnvConfig.getKey("PRIVATE_NETWORK_ID", "1337");
 
     private String privateAccountKey = EnvConfig.getKey("PRIVATE_ACCOUNT_KEY");
 
-    private Long privateGasPrice = 1000000000L;
+    private Long privateGasPrice = Long.parseLong(EnvConfig.getKey("PRIVATE_GAS_PRICE", "1000000000"));
 
     private String publicRpcEndpoint = EnvConfig.getKey("PUBLIC_RPC_ENDPOINT", "https://polygon-amoy-bor-rpc.publicnode.com");
 
@@ -19,7 +19,7 @@ public class BlockchainConfig {
 
     private Long gasPrice = 30000000000L;
 
-    private Integer requiredConfirmations = 12;
+    private Integer requiredConfirmations = EnvConfig.getInt("REQUIRED_CONFIRMATIONS", 12);
 
     private String publicAccountKey = EnvConfig.getKey("PUBLIC_ACCOUNT_KEY");
 

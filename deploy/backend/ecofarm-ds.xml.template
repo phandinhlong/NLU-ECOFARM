@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Template cho datasource; deploy.sh render các placeholder __DB_*__ từ .env -->
+<!-- Template cho datasource; entrypoint.sh render ${ECOFARM_DB_*} bằng envsubst luc container start -->
 <datasources xmlns="http://www.jboss.org/ironjacamar/schema">
     <datasource jndi-name="java:jboss/datasources/EcofarmDS"
                 pool-name="EcofarmDS"
                 enabled="true"
                 use-java-context="true">
-        <connection-url>jdbc:postgresql://__DB_HOST__:__DB_PORT__/__DB_NAME__</connection-url>
+        <connection-url>jdbc:postgresql://${ECOFARM_DB_HOST}:${ECOFARM_DB_PORT}/${ECOFARM_DB_NAME}</connection-url>
         <!-- Driver jar duoc deploy kem trong deployments/ (postgresql-42.7.14.jar) -->
         <driver>postgresql-42.7.14.jar</driver>
         <pool>
@@ -13,8 +13,8 @@
             <max-pool-size>20</max-pool-size>
         </pool>
         <security>
-            <user-name>__DB_USER__</user-name>
-            <password>__DB_PASSWORD__</password>
+            <user-name>${ECOFARM_DB_USER}</user-name>
+            <password>${ECOFARM_DB_PASSWORD}</password>
         </security>
         <validation>
             <background-validation>true</background-validation>

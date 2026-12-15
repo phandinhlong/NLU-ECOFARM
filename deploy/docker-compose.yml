@@ -11,7 +11,6 @@ services:
       POSTGRES_PASSWORD: ${ECOFARM_DB_PASSWORD:?ECOFARM_DB_PASSWORD phai duoc set trong .env}
     volumes:
       - ./postgres/data:/var/lib/postgresql/data
-      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     networks:
       - ecofarm
     healthcheck:
@@ -22,7 +21,8 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ..
+      dockerfile: deploy/backend/Dockerfile
     image: ecofarm-backend:latest
     container_name: ecofarm-backend
     restart: unless-stopped
@@ -44,6 +44,11 @@ services:
       MAIL_USERNAME: ${ECOFARM_MAIL_USERNAME:?ECOFARM_MAIL_USERNAME phai duoc set trong .env}
       MAIL_PASSWORD: ${ECOFARM_MAIL_PASSWORD:?ECOFARM_MAIL_PASSWORD phai duoc set trong .env}
       MAIL_FROM: ${ECOFARM_MAIL_FROM:?ECOFARM_MAIL_FROM phai duoc set trong .env}
+      # Besu private chain (Coolify env: BLOCKCHAIN_RPC_URL, PRIVATE_ACCOUNT_KEY)
+      PRIVATE_RPC_ENDPOINT: ${BLOCKCHAIN_RPC_URL:-http://localhost:8545}
+      PRIVATE_ACCOUNT_KEY: ${PRIVATE_ACCOUNT_KEY:-}
+      PRIVATE_GAS_PRICE: ${PRIVATE_GAS_PRICE:-0}
+      PRIVATE_NETWORK_ID: ${PRIVATE_NETWORK_ID:-1337}
       JAVA_OPTS: >-
         -Xms512m -Xmx1024m
         -Djwt.secret=${ECOFARM_JWT_SECRET:?ECOFARM_JWT_SECRET phai duoc set trong .env}
@@ -60,8 +65,6 @@ services:
         -Dcors.allowed.origins=https://ecofarm.aguphy.id.vn
         -Dnlu.eco.farm.storage.path=/dev_uploads
     volumes:
-      - ./backend/deployments:/opt/wildfly/standalone/deployments
-      - ./backend/logs:/opt/wildfly/standalone/log
       # Ảnh minh chứng sự kiện/QC nằm ngoài container để không mất khi restart
       - ./backend/uploads:/dev_uploads
     ports:
