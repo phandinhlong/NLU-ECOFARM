@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { divIcon, map, marker, tileLayer } from 'leaflet'
+import { divIcon, latLng, map, marker, tileLayer } from 'leaflet'
 import type { Map as LMap, Marker } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -21,9 +21,12 @@ let observer: ResizeObserver | null = null
 const hasCoords = () => props.modelValue.lat != null && props.modelValue.lng != null
 
 const place = (lat: number, lng: number) => {
-  selected.value = { lat, lng }
-  markerRef?.setLatLng([lat, lng])
-  emit('update:modelValue', { lat, lng })
+  const point = latLng(lat, lng).wrap()
+  const wrappedLat = point.lat
+  const wrappedLng = point.lng
+  selected.value = { lat: wrappedLat, lng: wrappedLng }
+  markerRef?.setLatLng([wrappedLat, wrappedLng])
+  emit('update:modelValue', { lat: wrappedLat, lng: wrappedLng })
 }
 
 const syncMarker = () => {
